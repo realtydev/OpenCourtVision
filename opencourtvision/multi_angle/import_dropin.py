@@ -4,24 +4,14 @@ import copy
 import json
 import os
 import subprocess
-from pathlib import Path
 
 from ..ffmpeg import ffprobe_bin
 from .sync import compute_sync_offset
-from .timeline import build_coverage, parse_capture_time, validate_source_path, validate_timeline
+from .timeline import build_coverage, parse_capture_time, resolve_source_path, validate_source_path, validate_timeline
 
 
 def _container_metadata(source_path):
-    if source_path.startswith("$OCV_DATA/"):
-        root = os.environ.get("OCV_DATA")
-        if not root:
-            raise ValueError("set OCV_DATA to probe a drop-in path under $OCV_DATA")
-        data_dir = Path(root).resolve()
-        path = (data_dir / source_path.removeprefix("$OCV_DATA/").lstrip("/")).resolve()
-        if not path.is_relative_to(data_dir):
-            raise ValueError("drop-in path must resolve inside $OCV_DATA")
-    else:
-        path = Path(source_path).resolve()
+    path = resolve_source_path(source_path)
     if not path.is_file():
         raise ValueError(f"drop-in metadata requires an existing local file: {path}")
 
