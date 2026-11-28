@@ -1,6 +1,6 @@
 # Multi-angle recording and drop-in clips
 
-Status: design. Nothing here is implemented yet. The single-phone pipeline stays the default and must keep working with one file.
+Status: the v0 fixture, loader, and coverage helper are implemented. The remaining pipeline work is design. The single-phone pipeline stays the default.
 
 This is the shipping path. Design constraints are listed below; the per-region switches and background live in [`docs/engineering_notes.md`](engineering_notes.md) §2.5.5. This page does not add legal analysis.
 
@@ -144,6 +144,8 @@ A new document, `vamos.multi_angle.v0`, sits beside the existing match result. I
 `role` is `primary`, `paired`, or `drop_in`. `end` is a label the angle rules can read (`near` and `far` for fence ends, `court` for a court-level camera, `sideline` for a drop-in or sideline view, or unset). `offset_s` is added to that file's media time to reach the match clock. `point_ids` on a coverage row is the overlap with the point list; `null` means "covers the span, points not enumerated" and is the usual case for a whole-match file.
 
 Times are seconds. No faces, names, or biometrics. Paths are relative or `$OCV_DATA`; do not commit a personal home path.
+
+See the [four-source synthetic fixture](../examples/multi_angle/match.v0.json). Load it with `opencourtvision.multi_angle.timeline.load_timeline`. To build coverage from known media durations, pass the sources, a duration by source ID, and the existing whole-point clips (`point`, `a`, `b`) to `build_coverage`. It lists points with positive overlap for drop-ins and uses null `point_ids` for whole recordings.
 
 ### How this plugs into the edit pipeline
 
