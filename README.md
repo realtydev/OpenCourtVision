@@ -4,6 +4,12 @@ OpenCourtVision turns a tennis match you film from the fence into three things: 
 
 An older public mirror (`voantony/opencourtvision-oss`) is still AGPL and is not this licence. The audit and the exclude list are in [docs/OPEN-SOURCE-CHECKLIST.md](docs/OPEN-SOURCE-CHECKLIST.md).
 
+## Demo
+
+[![A real singles point with the court-line overlay and a score overlay](docs/media/demo-rally.webp)](docs/media/demo-rally.mp4)
+
+Real singles footage with the court-line overlay from the pipeline and a score overlay. Ball tracking is not shown.
+
 ## Help wanted
 
 The headline challenge is ball tracking on far-camera amateur footage. On real fence recordings, the current tracker finds the ball in a minority of frames and can lock onto white shoes. If you play or film racquet sports and want to help, start there.

@@ -15,6 +15,10 @@
 *.jpeg
 *.png
 !docs/**/*.png
+# Approved public README demo clip only. All other footage stays ignored.
+!docs/media/*.mp4
+!docs/media/*.webp
+!docs/media/*.jpg
 
 # Pipeline caches and outputs
 work/
