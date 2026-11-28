@@ -2,6 +2,8 @@
 
 OpenCourtVision turns a tennis match you film from the fence into three things: the points, with the dead time cut out; a score; and a highlight reel. It is public under the MIT licence, copyright Antony Vo, and runs locally on your computer today. Importing from Google Drive, Dropbox, and other cloud storage is planned. Padel is next.
 
+OpenCourtVision is a standalone open-source project. Antony Vo builds it as a passion project — he also builds and maintains Library GUI for KOReader. Vamos is one downstream consumer of this engine, not the project itself.
+
 An older public mirror (`voantony/opencourtvision-oss`) is still AGPL and is not this licence. The audit and the exclude list are in [docs/OPEN-SOURCE-CHECKLIST.md](docs/OPEN-SOURCE-CHECKLIST.md).
 
 ## Help wanted

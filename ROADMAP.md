@@ -23,7 +23,7 @@
 
 > "you should be able to identify in such a way where commonalities can rule out different players' outfits and physical features to identify who's who. and also have a way to follow the ball efficiently. it's a yellow ball that is the same size"
 
-Licence limits are lifted for development; every non-MIT/Apache item is logged for Legal in engineering notes §8. **Status (Oct 2026):** part 2 (ball) is built as ball engine v2
+Licence limits are lifted for development; every non-MIT/Apache item is logged in engineering notes §8. **Status (Oct 2026):** part 2 (ball) is built as ball engine v2
 (`opencourtvision/ball/`, branch `feature/engine-v2`): colour + motion candidates, size gate, ROI/Kalman search,
 TrackNetV3 re-acquire, audio-contact fusion and a live-ball filter, with proxy metrics in `ocv-bench-ball`. The
 acceptance metrics below still need labelled ball frames (`ocv-label-ball`). Part 1 (who's who) is built as the player-ID tracker (`opencourtvision/players/`, branch `feature/player-id`, see
