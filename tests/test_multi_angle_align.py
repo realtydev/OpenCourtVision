@@ -54,10 +54,11 @@ def test_unique_rally_snaps_from_local_audio_and_feeds_the_point_chooser(primary
     opened = []
     load = audio.load_audio
 
-    def load_drop_in(path):
+    def load_drop_in(path, *, local_only):
+        assert local_only
         opened.append(Path(path))
         assert Path(path) == tmp_path / "sideline.wav"
-        return load(path)
+        return load(path, local_only=local_only)
 
     monkeypatch.setattr(audio, "load_audio", load_drop_in)
     result = align_drop_in(imported, "drop-in-1", points, clips)
@@ -184,3 +185,21 @@ def test_missing_drop_in_audio_preserves_coarse_coverage(primary, tmp_path, monk
     assert result["state"] == "unsure" and result["reason"] == "audio_unavailable"
     assert result["whole_point_ids"] == ["p-7"]
     assert result["angle_choices"] == {"p-7": "fence-near"}
+
+
+def test_local_audio_decode_restricts_ffmpeg_input_protocols(monkeypatch):
+    invocations = []
+
+    def run(args, *, check):
+        assert check
+        invocations.append(args)
+
+    monkeypatch.setattr(audio.subprocess, "run", run)
+    audio.extract_wav("recording.mov", "rally.wav", local_only=True)
+    audio.extract_wav("recording.mov", "rally.wav")
+
+    local, default = invocations
+    assert local[local.index("-i") - 2:local.index("-i") + 2] == [
+        "-protocol_whitelist", "file", "-i", "recording.mov",
+    ]
+    assert "-protocol_whitelist" not in default

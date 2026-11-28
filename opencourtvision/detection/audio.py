@@ -18,9 +18,10 @@ from ..ffmpeg import ffmpeg_bin
 FRAME_RATE = 100  # loudness frames per second (10 ms hop)
 
 
-def extract_wav(src, out, sr=16000):
-    subprocess.run([ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-y", "-i", src, "-vn", "-ac", "1", "-ar", str(sr),
-                    "-c:a", "pcm_s16le", out], check=True)
+def extract_wav(src, out, sr=16000, *, local_only=False):
+    input_options = ["-protocol_whitelist", "file"] if local_only else []
+    subprocess.run([ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-y", *input_options, "-i", src,
+                    "-vn", "-ac", "1", "-ar", str(sr), "-c:a", "pcm_s16le", out], check=True)
 
 
 def read_wav(path):
@@ -30,14 +31,14 @@ def read_wav(path):
     return sr, x.astype(np.float32) / 32768
 
 
-def load_audio(src):
-    """WAV is read directly; anything else is decoded to 16 kHz mono via ffmpeg."""
+def load_audio(src, *, local_only=False):
+    """Read WAV directly or decode to 16 kHz mono. Local-only mode restricts FFmpeg input to files."""
     if src.lower().endswith(".wav"):
         return read_wav(src)
     fd, tmp = tempfile.mkstemp(suffix=".wav")
     os.close(fd)
     try:
-        extract_wav(src, tmp)
+        extract_wav(src, tmp, local_only=local_only)
         return read_wav(tmp)
     finally:
         os.remove(tmp)

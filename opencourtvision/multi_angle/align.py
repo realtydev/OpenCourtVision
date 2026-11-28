@@ -17,7 +17,7 @@ def _read_rally(path, duration_s):
     if not path.is_file():
         return None, "audio_unavailable"
     try:
-        sample_rate, samples = audio.load_audio(str(path))
+        sample_rate, samples = audio.load_audio(str(path), local_only=True)
         audio_end = min(duration_s, len(samples) / sample_rate)
         if audio_end <= 2 * _EDGE_MARGIN_S:
             return None, "no_usable_rally"
