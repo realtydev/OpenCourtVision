@@ -135,6 +135,11 @@ over a blurred fill) when players don't fit even at full height during a fast ne
 and gets no caption when the trigger does not pass. TrackNet weights are **not** shipped; point
 `--tracknet` at a checkout that provides `model.BallTrackerNet` and `model_best.pt`.
 
+For moments without verified contacts, the crop can follow a continuous chain of faint yellow contours bracketed by
+confident detections. Long gaps without supporting contours use player framing. Each moment's
+`camera_weak_observations` count in `ball_stats.json` reports those extra camera samples separately from raw detection
+coverage. To collect this evidence for an older detection cache, rerun with a fresh `det_cache` directory.
+
 ### Ball engine v2 *(Step 1 of the engine rewrite; `opencourtvision/ball/`)*
 
 ```bash
