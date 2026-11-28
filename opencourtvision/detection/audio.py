@@ -1,7 +1,7 @@
 """Audio-based ball-hit detection.
 
 Ball hits are short transients in the 1.5-6 kHz band. We compute band loudness per 10 ms frame,
-subtract a 3 s running median background, and keep peaks that stand >= `th` dB above it and rise
+subtract a 3 s running median background, and keep peaks that stand >= `th` dB above it (12 dB by default) and rise
 sharply (> `min_rise` dB over 30-50 ms).
 """
 import os
@@ -55,8 +55,8 @@ def loudness(sr, x, band=(1500, 6000)):
     return le, bg, lb
 
 
-def detect_hits(le, bg, th=14.0, min_rise=6.0, min_dist=30):
-    """Hit times (s) and their prominence above background (dB)."""
+def detect_hits(le, bg, th=12.0, min_rise=6.0, min_dist=30):
+    """Hit times (s) and their peak heights above background (dB)."""
     d = le - bg
     rise = le - np.maximum.reduce([np.roll(le, k) for k in (3, 4, 5)])
     pk, _ = ss.find_peaks(d, height=th, distance=min_dist)
