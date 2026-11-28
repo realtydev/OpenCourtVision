@@ -154,14 +154,35 @@ def test_size_gate(cam, gate):
     assert gate.expected_diameter_px(far)[0][0] < lo[0]                 # smaller with depth
 
 
-def test_bounce_cleanup_dedup_and_court(gate):
-    on = gate.to_image([[5.0, 15.0]])[0]; off = gate.to_image([[5.0, 30.0]])[0]
-    bs = [dict(frame=10, x=on[0], y=on[1]), dict(frame=16, x=on[0], y=on[1]),           # 200 ms apart: 2nd dropped
-          dict(frame=40, x=off[0], y=off[1]),                                           # 6 m behind the baseline
-          dict(frame=60, x=None, y=None),                                               # no position: kept (upstream)
-          dict(frame=80, x=on[0], y=on[1])]
-    kept, dropped = B.clean_bounces(bs, FPS, gate)
-    assert [b["frame"] for b in kept] == [10, 60, 80] and dropped == 2
+@pytest.mark.parametrize(
+    ("later_frame", "expected_frames"),
+    [
+        pytest.param(16, [10], id="200ms"),
+        pytest.param(22, [10, 22], id="400ms"),
+        pytest.param(25, [10, 25], id="500ms"),
+    ],
+)
+def test_bounce_cleanup_keeps_earliest_below_min_separation(later_frame, expected_frames):
+    bounces = [dict(frame=later_frame), dict(frame=10)]
+
+    kept, dropped = B.clean_bounces(bounces, FPS)
+
+    assert [bounce["frame"] for bounce in kept] == expected_frames
+    assert dropped == len(bounces) - len(expected_frames)
+
+
+def test_bounce_cleanup_filters_court_before_deduplication(gate):
+    on, off = gate.to_image([[5.0, 15.0], [5.0, gate.length + 3.0]])
+    bounces = [
+        dict(frame=10, x=off[0], y=off[1]),
+        dict(frame=16, x=on[0], y=on[1]),
+        dict(frame=40, x=None, y=None),
+    ]
+
+    kept, dropped = B.clean_bounces(bounces, FPS, gate)
+
+    assert [bounce["frame"] for bounce in kept] == [16, 40]
+    assert dropped == 1
 
 
 def test_detect_bounces_skips_contacts(cam, gate):
