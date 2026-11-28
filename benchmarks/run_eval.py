@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Detection benchmark on synthetic clips: hit precision/recall/F1 and timing error, rally count,
 and match-start error for both detectors. Generates the clips first if missing.
+Optionally evaluates ball tracking and crop coverage on synthetic reel scenes.
 
-  python benchmarks/run_eval.py [--tol 0.05] [--json results.json]
+  python benchmarks/run_eval.py [--tol 0.05] [--reel] [--json results.json]
+
+With --reel, JSON contains separate audio and reel result lists.
 """
 import argparse
 import json
@@ -75,6 +78,7 @@ def main(argv=None):
     ap.add_argument("--data", default=os.path.join(HERE, "data"))
     ap.add_argument("--tol", type=float, default=0.05, help="hit match tolerance (s)")
     ap.add_argument("--json", help="write results JSON here")
+    ap.add_argument("--reel", action="store_true", help="also run the synthetic ball-follow reel benchmark (requires OpenCV)")
     A = ap.parse_args(argv)
     rows = [evaluate(n, A.data, A.tol) for n in SCENARIOS]
     cols = ["clip", "gt_hits", "detected", "precision", "recall", "f1", "timing_err_ms_mean", "timing_err_ms_max", "gt_rallies", "detected_rallies", "detect_runtime_s"]
@@ -86,9 +90,22 @@ def main(argv=None):
             print(f"\nmatch start ({r['clip']}): truth {r['match_start_gt_s']} s | warmup_cutoff {r['warmup_cutoff_s']} s "
                   f"(err {r['warmup_cutoff_err_s']:+} s, conf {r['warmup_cutoff_conf']}) | rhythm estimate {r['rhythm_estimate_s']} s "
                   f"(err {r['rhythm_estimate_err_s']} s)")
+    results = rows
+    if A.reel:
+        from benchmarks.reel_tracking_bench import MATCH_TOLERANCE_PX, run
+
+        reel_rows = run()
+        print(f"\nReel ground truth (same-frame detection tolerance: {MATCH_TOLERANCE_PX:g} px)")
+        reel_cols = ["clip", "ball_present_frames", "candidate_backed_frames", "estimated_frames", "detection_rate_pct",
+                     "mean_matched_error_px", "true_crop_coverage_pct", "legacy_crop_proxy_pct", "wide",
+                     "max_pan_cap_ratio", "pan_cap_pass", "runtime_s"]
+        print(" | ".join(reel_cols))
+        for r in reel_rows:
+            print(" | ".join(str(r[c]) for c in reel_cols))
+        results = dict(audio=rows, reel=reel_rows)
     if A.json:
-        json.dump(rows, open(A.json, "w"), indent=1)
-    return rows
+        json.dump(results, open(A.json, "w"), indent=1)
+    return results
 
 
 if __name__ == "__main__":
