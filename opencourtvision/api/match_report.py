@@ -5,7 +5,9 @@ name only. A user score cell (`source` `user`, `locked` true) is copied through 
 """
 import copy
 import json
+import math
 import re
+from collections import Counter
 from pathlib import Path
 
 SCHEMA_ID = "vamos.match_report.v2"
@@ -82,3 +84,35 @@ def apply_model_rescore(scoring, updates):
     if out["user_overrides"] != overrides:
         raise LockedScoreError("user overrides were rewritten")
     return out
+
+
+def bin_bounce_heatmap(points, *, bin_x_m, bin_y_m, confidence=1.0):
+    """Count court-metre (x, y) bounce pairs in occupied MatchReport cells.
+
+    Bins start at the near-left court origin and include their lower edges.
+    Skip negative and nonfinite coordinates. Return cells ordered by (ix, iy).
+    Confidence applies to the count over the supplied points.
+    """
+    if not (0 < bin_x_m < math.inf and 0 < bin_y_m < math.inf):
+        raise ValueError("heatmap bin widths must be positive and finite")
+    if not 0 <= confidence <= 1:
+        raise ValueError("heatmap confidence must be between zero and one")
+
+    counts = Counter()
+    for x_m, y_m in points:
+        if 0 <= x_m < math.inf and 0 <= y_m < math.inf:
+            counts[math.floor(x_m / bin_x_m), math.floor(y_m / bin_y_m)] += 1
+
+    return [
+        {
+            "kind": "bounce",
+            "player_id": None,
+            "ix": ix,
+            "iy": iy,
+            "count": count,
+            "state": "measured",
+            "confidence": float(confidence),
+            "source": "physics",
+        }
+        for (ix, iy), count in sorted(counts.items())
+    ]
