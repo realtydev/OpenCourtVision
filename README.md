@@ -1,24 +1,22 @@
 # OpenCourtVision
 
-Vamos is an app that turns a tennis or padel match you film from the fence into three things: the points, a score, and a highlight reel. OpenCourtVision is the engine under that app. You record on a phone. The engine listens for hits, follows the ball when you give it a model, and cuts the quiet parts out. The free core runs on the device. You do not upload the video to try it.
+OpenCourtVision turns a tennis match you film from the fence into three things: the points, with the dead time cut out; a score; and a highlight reel. It is public under the MIT licence, copyright Antony Vo, and runs locally on your computer today. Importing from Google Drive, Dropbox, and other cloud storage is planned. Padel is next.
 
-This repo is public under the MIT licence, copyright Antony Vo. Contributors are welcome. Start with the [good first issues](https://github.com/voantony/OpenCourtVision/issues?q=label%3A%22good+first+issue%22) (#60-#74). An older public mirror (`voantony/opencourtvision-oss`) is still AGPL and is not this licence. The audit and the exclude list are in [docs/OPEN-SOURCE-CHECKLIST.md](docs/OPEN-SOURCE-CHECKLIST.md).
+An older public mirror (`voantony/opencourtvision-oss`) is still AGPL and is not this licence. The audit and the exclude list are in [docs/OPEN-SOURCE-CHECKLIST.md](docs/OPEN-SOURCE-CHECKLIST.md).
 
-## What Vamos is
+## Help wanted
 
-Someone sets a phone where it can see the court and hits record. Vamos later hands back:
+The headline challenge is ball tracking on far-camera amateur footage. On real fence recordings, the current tracker finds the ball in a minority of frames and can lock onto white shoes. If you play or film racquet sports and want to help, start there.
 
-1. The points, with the warm-up and the standing-around time trimmed.
-2. A score. Spoken calls and the picture can both feed it. A score a person typed is kept.
-3. A highlight reel, including a vertical cut for a phone.
+Multi-angle and drop-in clips are the other open track: a second camera, or a short sideline clip added after the match, joined into one edit. The design is in [docs/multi_angle.md](docs/multi_angle.md). Issues [#83](https://github.com/voantony/OpenCourtVision/issues/83)–[#88](https://github.com/voantony/OpenCourtVision/issues/88) break that work into steps; [#88](https://github.com/voantony/OpenCourtVision/issues/88) is the challenge.
 
-Line calls, scoring rules, and ball speed run for every match. The one exception is the whole-match score decoder's country switch in `opencourtvision/scoring/region_config.py`, which is under review. Everywhere else, scoring is forward-only plus what a person taps. A score a person typed is still kept when the model would have written a different one.
-
-Cloud storage, coach tools, club licences, and premium highlight styles are the paid product. They are not part of the open engine. The teacher that builds training labels, the trained weights, and private match footage stay private too.
+Smaller starter tasks are listed in the [good first issues](https://github.com/voantony/OpenCourtVision/issues?q=label%3A%22good+first+issue%22).
 
 ## Recording setup
 
 A phone high on the fence, behind the baseline, with the whole court in view, is the preferred setup. The higher angle gives a clearer view of the ball, the court lines, and both players, which helps tracking and the rest of the data. [SwingVision's Swing Stick](https://swing.vision/shop/swing-stick-offer) is a fence-mounted phone holder that gets you that height. This project is not affiliated with SwingVision.
+
+You can film on a phone. Processing runs on a computer, not on the phone.
 
 A phone at court level also works. A tripod, a bench, or net-post height is fine. You do not need a fence mount. Court-level recordings and short sideline clips can be added as extra angles; see [docs/multi_angle.md](docs/multi_angle.md).
 
@@ -27,8 +25,8 @@ A phone at court level also works. A tripod, a bench, or net-post height is fine
 The engine is a pipeline. Each stage reads plain data and writes plain data. A later stage does not have to trust an earlier one: a hit, a bounce, or a label is only treated as verified when two signals agree.
 
 1. **Sound.** The video's audio is read at 16 kHz. Hits are short bursts in the band a ball makes. Rallies are groups of hits. Warm-up is the long stretch of hitting before the first serve.
-2. **Picture.** The ball tracker looks in a small window it predicted, and only then asks a model to find the ball again. Players and pose are optional. Models are files you already have. `models/registry.yaml` names them and their licences. `opencourtvision.models.prepare` loads a local path. It does not download.
-3. **Score.** The rules of the sport replay the point winners. Spoken score calls are one input. A manual final score can still place the changeovers.
+2. **Picture.** The ball tracker looks in a small window it predicted, and only then asks a model to find the ball again. On far-camera amateur footage it still misses most frames and can lock onto white shoes. Players and pose are optional. Models are files you already have. `models/registry.yaml` names them and their licences. `opencourtvision.models.prepare` loads a local path. It does not download.
+3. **Score.** The rules of the sport replay the point winners. Spoken score calls and the picture can both feed it. A score a person typed is kept, even when the model would have written a different one. A manual final score can still place the changeovers. Line calls, scoring rules, and ball speed run for every match. The one exception is the whole-match score decoder's country switch in `opencourtvision/scoring/region_config.py`, which is under review. Everywhere else, scoring is forward-only plus what a person taps.
 4. **Cuts.** Point segments snap to keyframes and are copied without re-encoding. Highlights pick long rallies and loud reactions.
 5. **Reel.** A 9:16 crop can follow the ball. That part is still in progress.
 
@@ -282,7 +280,7 @@ Reproduce with `ocv-bench-ball` (see `ocv-bench-ball --help`); fps were measured
 | Ball-follow reel | WIP: HSV+motion tracker (+ optional TrackNet); coverage varies with lighting and ball colour |
 | Ball engine v2 | New: ROI tracker + TrackNetV3 re-acquire + live-ball filter. Proxy-benchmarked on one real match (SwingVision 960×540 export), no labelled ball frames yet |
 | Pose/stroke analysis, label schema, eval | New. Tested on synthetic data only, not yet on real footage |
-| Padel, 4-player doubles tracking | Not started (see `ROADMAP.md`, `.github/ISSUE_SEED/`) |
+| Padel, 4-player doubles tracking | Padel is next. Tracking is not started (see `ROADMAP.md`, `.github/ISSUE_SEED/`) |
 | Multi-angle edits and drop-in clips | Design only: a second phone, or a short sideline clip added after the match, joined into one edit. See `docs/multi_angle.md` |
 
 ## Roadmap
@@ -291,7 +289,7 @@ See [ROADMAP.md](ROADMAP.md). Multi-angle recording and drop-in clips (design): 
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Start with the [good first issues](https://github.com/voantony/OpenCourtVision/issues?q=label%3A%22good+first+issue%22) (#60-#74).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Start with the [good first issues](https://github.com/voantony/OpenCourtVision/issues?q=label%3A%22good+first+issue%22).
 
 Sign off commits with `Signed-off-by`. Do not add an AGPL dependency. Do not commit footage, labels from a real match, weights, or a face. Security issues go to the address in [SECURITY.md](SECURITY.md), not into a public issue.
 
