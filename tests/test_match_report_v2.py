@@ -17,6 +17,7 @@ from opencourtvision.api.match_report import (
     SCHEMA_VERSION,
     LockedScoreError,
     apply_model_rescore,
+    bin_bounce_heatmap,
     load_schema,
 )
 
@@ -371,6 +372,46 @@ def test_line_calls_use_the_honesty_bands_and_speeds_stay_under_the_caps(reports
     first = [s["kmh"]["value"] for s in speeds if s["stroke"] == "serve" and s["kmh"]["state"] == "measured"]
     second = [s["kmh"]["value"] for s in speeds if s["stroke"] == "second_serve" and s["kmh"]["state"] == "measured"]
     assert first and second and sum(second) / len(second) < sum(first) / len(first)
+
+
+def test_bounce_heatmap_counts_four_points_in_one_cell(reports, validator):
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    report["heatmaps"]["bin_m"] = {"x_m": 0.5, "y_m": 2.0}
+    points = iter([(0.50, 2.00), (0.75, 2.25), (0.87, 3.50), (0.99, 3.99)])
+    cells = bin_bounce_heatmap(points, bin_x_m=0.5, bin_y_m=2.0, confidence=0.9)
+
+    assert cells == [
+        {"kind": "bounce", "player_id": None, "ix": 1, "iy": 1, "count": 4,
+         "state": "measured", "confidence": 0.9, "source": "physics"}
+    ]
+    report["heatmaps"]["cells"] = cells
+    validator.validate(json.loads(json.dumps(report, allow_nan=False)))
+
+
+def test_bounce_heatmap_uses_half_open_bins_in_index_order():
+    points = [
+        (1.0, 1.0), (0.5, 2.0), (0.49, 1.99), (0.5, 1.99), (0.0, 0.0),
+        (-0.01, 1.0), (1.0, -0.01), (math.nan, 1.0), (1.0, math.inf),
+    ]
+    cells = bin_bounce_heatmap(points, bin_x_m=0.5, bin_y_m=2.0)
+    assert [(cell["ix"], cell["iy"], cell["count"]) for cell in cells] == [
+        (0, 0, 2), (1, 0, 1), (1, 1, 1), (2, 0, 1)
+    ]
+
+
+def test_bounce_heatmap_is_empty_without_points():
+    assert bin_bounce_heatmap([], bin_x_m=1.0, bin_y_m=1.0) == []
+
+
+@pytest.mark.parametrize("bin_x_m,bin_y_m", [(0.0, 1.0), (1.0, -1.0), (math.inf, 1.0), (1.0, math.nan)])
+def test_bounce_heatmap_rejects_invalid_bin_widths(bin_x_m, bin_y_m):
+    with pytest.raises(ValueError, match="bin widths"):
+        bin_bounce_heatmap([], bin_x_m=bin_x_m, bin_y_m=bin_y_m)
+
+
+def test_bounce_heatmap_rejects_invalid_confidence():
+    with pytest.raises(ValueError, match="confidence"):
+        bin_bounce_heatmap([(0.0, 0.0)], bin_x_m=1.0, bin_y_m=1.0, confidence=math.nan)
 
 
 def test_schema_rejects_drift(reports, validator):
