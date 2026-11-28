@@ -10,7 +10,7 @@ One tennis or padel video in. No taps, no tags. This document is the report that
 | `examples/match_report_v2/*.json` | Invented fixtures. No footage, no real names, no faces. |
 | `examples/match_report_v2/build_fixtures.py` | Regenerates the match fixtures from the rules engine. |
 | `examples/match_report_v2/schema_surface.json` | Structural snapshot. Tests fail if the schema's fields, enums, or consts drift from it. |
-| `opencourtvision/api/match_report.py` | Flag defaults and the user-score lock. Stdlib only. |
+| `opencourtvision/api/match_report.py` | Schema loading, court-fit construction with NumPy homography validation, and the user-score lock. |
 | `tests/test_match_report_v2.py` | Validates the fixtures and the lock. |
 
 ```bash

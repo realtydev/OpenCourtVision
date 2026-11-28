@@ -329,6 +329,25 @@ def test_court_fit_measures_reprojection_error_fraction(reprojection_error_px, c
     validator.validate(json.loads(json.dumps(report, allow_nan=False)))
 
 
+@pytest.mark.parametrize(("scale", "confidence"), [(8.0, 0.0), (-8.0, 1.0)])
+def test_court_fit_accepts_scaled_homographies_and_confidence_endpoints(scale, confidence, court_fit_payload, reports, validator):
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    matrix = scale * court_fit_payload["homography"]
+    fit = make_court_fit(**(court_fit_payload | {"homography": matrix, "confidence": confidence}))
+
+    assert fit["state"] == "measured"
+    assert fit["homography"] == matrix.tolist()
+    assert fit["confidence"] == confidence
+    report["court"]["fits"][0] = fit
+    validator.validate(json.loads(json.dumps(report, allow_nan=False)))
+
+
+@pytest.mark.parametrize("confidence", [-0.1, 1.1, math.nan, math.inf, -math.inf])
+def test_court_fit_rejects_invalid_confidence(confidence, court_fit_payload):
+    with pytest.raises(ValueError, match="court fit confidence"):
+        make_court_fit(**(court_fit_payload | {"confidence": confidence}))
+
+
 @pytest.mark.parametrize(
     "change",
     [

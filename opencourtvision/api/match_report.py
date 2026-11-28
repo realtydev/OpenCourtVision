@@ -36,9 +36,12 @@ def load_schema():
 def make_court_fit(*, fit_id, point_id, t_s, reason, homography, reprojection_error_px, frame_diagonal_px, confidence, source):
     """Build one court fit from a pixel-to-metre homography and pixel reprojection error.
 
-    The caller supplies report metadata. Without a usable projection, publish an
-    abstention with null measurements and zero confidence.
+    Raise ValueError unless confidence is finite and in [0, 1]. Without a usable
+    projection, publish an abstention with null measurements and zero confidence.
     """
+    if not 0 <= confidence <= 1:
+        raise ValueError("court fit confidence must be between zero and one")
+
     fit = {
         "id": fit_id,
         "point_id": point_id,
@@ -65,7 +68,11 @@ def make_court_fit(*, fit_id, point_id, t_s, reason, homography, reprojection_er
         matrix = np.asarray(homography, dtype=float)
     except (TypeError, ValueError, OverflowError):
         return fit
-    if matrix.shape != (3, 3) or not np.isfinite(matrix).all() or abs(np.linalg.slogdet(matrix)[0]) != 1:
+    if matrix.shape != (3, 3) or not np.isfinite(matrix).all():
+        return fit
+    # A nonzero scale factor preserves the homography. Use the determinant sign to check invertibility.
+    determinant_sign, _ = np.linalg.slogdet(matrix)
+    if determinant_sign not in (-1, 1):
         return fit
     fit.update(
         t_s=float(t_s),
