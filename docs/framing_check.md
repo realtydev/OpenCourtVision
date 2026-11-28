@@ -4,6 +4,18 @@ Setup is the biggest adoption hurdle. Before recording, and live while recording
 both teams are in frame, and warns when the phone moves, is tilted or is too low. Each check gives one verdict and one
 short instruction.
 
+## Recording setup
+
+A phone high on the fence, behind the baseline, with the whole court in view, is the preferred setup. The higher angle
+gives a clearer view of the ball, the court lines, and both players, which helps tracking and the rest of the data.
+[SwingVision's Swing Stick](https://swing.vision/shop/swing-stick-offer) is a fence-mounted phone holder that gets you
+that height. This project is not affiliated with SwingVision.
+
+A phone at court level also works. A tripod, a bench, or net-post height is fine. You do not need a fence mount. The
+framing check still runs: a low phone may get a hint that a higher spot would help with far-court calls, but recording
+is never blocked. Court-level recordings and short sideline clips can be added as extra angles; see
+[multi_angle.md](multi_angle.md).
+
 Code: `opencourtvision/framing/` (`check.py` checker, `synth.py` failure synthesis). Tests: `tests/test_framing_check.py`.
 Bench: `benchmarks/framing_check_17oct.py` → `benchmarks/results/framing_check_17oct*.json` (aggregate numbers only).
 

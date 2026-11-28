@@ -200,3 +200,20 @@ The slices 1a–1h are the MatchReport v2 sections in `docs/match_report_v2.md`.
 **Files.** `models/registry.yaml`, `NOTICE` (the id must appear there), `tests/test_model_registry.py`.
 
 **Verify.** Add a fake id with `code_license: Apache-2.0`, `weights_license: Apache-2.0`, `public_engine: true`, `public_bundle: false`. `prepare` returns `weights: None` until a local file is passed, then returns that path. A second id with `code_license: GPL-3.0` and `public_engine: false` raises `RegistryError`. `python -m pytest tests/test_model_registry.py -q`.
+
+---
+
+## Multi-angle and drop-in clips
+
+These are a second set, specified in `docs/multi_angle.md`. Labels: `multi-angle`, `good-first-issue`, `help-wanted`. The stretch issue, [#88](https://github.com/voantony/OpenCourtVision/issues/88), is labelled `challenge` instead of `good-first-issue`.
+
+| Issue | Title |
+|---|---|
+| [#83](https://github.com/voantony/OpenCourtVision/issues/83) | Describe a fence, court-level, and drop-in match in a synthetic fixture |
+| [#84](https://github.com/voantony/OpenCourtVision/issues/84) | Compute a sync offset from capture time and a stored chirp template |
+| [#85](https://github.com/voantony/OpenCourtVision/issues/85) | A merged-timeline data model for primary, paired, and drop-in sources |
+| [#86](https://github.com/voantony/OpenCourtVision/issues/86) | Import a drop-in clip's metadata without pairing |
+| [#87](https://github.com/voantony/OpenCourtVision/issues/87) | Choose an angle for each point by point rules, not tracks |
+| [#88](https://github.com/voantony/OpenCourtVision/issues/88) | Map an unpaired sideline clip onto the match timeline (challenge) |
+
+The same rules as above apply: synthetic data only, no real-match footage or labels, no AGPL or non-commercial dependency, and do not change the whole-match decoder's country switch.

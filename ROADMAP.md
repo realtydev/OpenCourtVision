@@ -52,6 +52,14 @@ truth only (no hand ID labels yet).
 
 **Expected speedup and how to measure it.** ROI search touches ~5–10 % of pixels and TrackNet runs on a minority of frames, so we expect roughly 3–8× faster ball tracking than full-frame TrackNet on every frame at the same resolution. This is an estimate, not a measurement. Measure on the M2 Pro at full resolution: fps of the ball stage (ROI+re-acquire vs TrackNet-every-frame) on the same clips, plus recall and position error against labelled ball frames via `ocv eval`. Ship only if recall is within 2 points of the full-frame baseline.
 
+## Multi-angle and drop-in clips
+
+Optional, and it does not move the single-phone milestones above.
+
+The usual primary is a high fence angle, because that height helps tracking and data quality; a court-level phone (tripod, bench, net-post height) also works, as a primary or as an extra angle. A second phone can be a planned camera at the other end, a court-level view, or a bystander's short clip of one point, dropped in later with no pairing. These land on one match timeline. The edit hard-cuts at point boundaries and picks an angle by point rules (for example the serving end, or "this sideline clip covers the whole point"). Capture timestamps plus a clock or stored-template fine sync place the files; the two recordings' audio is not cross-correlated on the shipping path.
+
+The design, the data model, and the starter issues are in [`docs/multi_angle.md`](docs/multi_angle.md).
+
 ## Constraints
 
 - **Licences.** The open engine on this branch is MIT (`LICENSE`). AGPL dependencies (Ultralytics YOLO / YOLO-Pose, BoxMOT) and non-commercial licences (keypoint-MoSeq) stay out of the public engine. Pose comes from Apple Vision or Apache-2.0 (MediaPipe). Weights are bring-your-own via `models/registry.yaml`, never committed. See `NOTICE` and `THIRD_PARTY_NOTICES.md`.

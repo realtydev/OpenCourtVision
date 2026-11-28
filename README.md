@@ -16,6 +16,12 @@ Line calls, scoring rules, and ball speed run for every match. The one exception
 
 Cloud storage, coach tools, club licences, and premium highlight styles are the paid product. They are not part of the open engine. The teacher that builds training labels, the trained weights, and private match footage stay private too.
 
+## Recording setup
+
+A phone high on the fence, behind the baseline, with the whole court in view, is the preferred setup. The higher angle gives a clearer view of the ball, the court lines, and both players, which helps tracking and the rest of the data. [SwingVision's Swing Stick](https://swing.vision/shop/swing-stick-offer) is a fence-mounted phone holder that gets you that height. This project is not affiliated with SwingVision.
+
+A phone at court level also works. A tripod, a bench, or net-post height is fine. You do not need a fence mount. Court-level recordings and short sideline clips can be added as extra angles; see [docs/multi_angle.md](docs/multi_angle.md).
+
 ## How it is built
 
 The engine is a pipeline. Each stage reads plain data and writes plain data. A later stage does not have to trust an earlier one: a hit, a bounce, or a label is only treated as verified when two signals agree.
@@ -277,10 +283,11 @@ Reproduce with `ocv-bench-ball` (see `ocv-bench-ball --help`); fps were measured
 | Ball engine v2 | New: ROI tracker + TrackNetV3 re-acquire + live-ball filter. Proxy-benchmarked on one real match (SwingVision 960×540 export), no labelled ball frames yet |
 | Pose/stroke analysis, label schema, eval | New. Tested on synthetic data only, not yet on real footage |
 | Padel, 4-player doubles tracking | Not started (see `ROADMAP.md`, `.github/ISSUE_SEED/`) |
+| Multi-angle edits and drop-in clips | Design only: a second phone, or a short sideline clip added after the match, joined into one edit. See `docs/multi_angle.md` |
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md). Third-party licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+See [ROADMAP.md](ROADMAP.md). Multi-angle recording and drop-in clips (design): [docs/multi_angle.md](docs/multi_angle.md). Third-party licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Contributing
 
