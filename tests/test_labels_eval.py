@@ -18,6 +18,16 @@ def test_enum_parsing_and_roundtrip():
         ShotLabel(shot_type="tweener")
 
 
+def test_validate_accepts_a_tennis_forehand():
+    assert validate({"shot_type": "swing", "side": "forehand"}) == []
+
+
+@pytest.mark.parametrize("shot_type", ["bandeja", "vibora", "wall_exit"])
+def test_validate_rejects_padel_only_shots_in_tennis_labels(shot_type):
+    with pytest.raises(ValueError, match="not a valid ShotType"):
+        validate({"shot_type": shot_type, "side": "forehand"})
+
+
 @pytest.mark.parametrize("hand,pos,side,ok", [
     ("right", "near_deuce", "forehand", {"cross_court", "down_the_line"}),
     ("right", "near_deuce", "backhand", {"inside_in", "inside_out"}),

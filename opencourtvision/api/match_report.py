@@ -116,3 +116,23 @@ def bin_bounce_heatmap(points, *, bin_x_m, bin_y_m, confidence=1.0):
         }
         for (ix, iy), count in sorted(counts.items())
     ]
+
+
+def make_shot(*, shot_id, point_id, stroke, hit_id=None, player_id=None, side=None, direction=None, image=None, court=None):
+    """Assemble a shot row from independent, schema-shaped observations.
+
+    Missing side and direction become model abstentions. The enclosing report
+    schema checks the stroke vocabulary for the sport.
+    """
+    abstain = {"value": None, "state": "abstain", "confidence": 0.0, "source": "model"}
+    return {
+        "id": shot_id,
+        "point_id": point_id,
+        "hit_id": hit_id,
+        "player_id": player_id,
+        "stroke": copy.deepcopy(stroke),
+        "side": copy.deepcopy(abstain if side is None else side),
+        "direction": copy.deepcopy(abstain if direction is None else direction),
+        "image": copy.deepcopy(image),
+        "court": copy.deepcopy(court),
+    }
