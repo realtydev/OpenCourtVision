@@ -281,6 +281,48 @@ def test_user_score_lock_is_not_rewritten(reports):
         }}}})
 
 
+def test_final_sets_user_lock_survives_model_rescore(reports):
+    scoring = copy.deepcopy(reports["tennis_singles.json"]["scoring"])
+    locked = scoring["published"]["final_sets"]
+    assert locked["source"] == "user"
+    assert locked["locked"] is True
+    override = next(ov for ov in scoring["user_overrides"] if ov["scope"] == "final_sets")
+    assert override["point_id"] is None
+    assert override["source"] == "user"
+    assert override["locked"] is True
+
+    before = copy.deepcopy(scoring)
+    locked_bytes = json.dumps(locked, sort_keys=True)
+    attack_value = [1, 0] if locked["value"] != [1, 0] else [0, 1]
+    assert attack_value != locked["value"]
+    updated = apply_model_rescore(scoring, {"final_sets": {
+        "value": attack_value, "state": "measured", "confidence": 0.77, "source": "model", "locked": False,
+    }})
+
+    assert updated["published"]["final_sets"] == locked
+    assert json.dumps(updated["published"]["final_sets"], sort_keys=True) == locked_bytes
+    assert updated["user_overrides"] == before["user_overrides"]
+    assert scoring == before
+
+
+def test_model_cannot_lock_final_sets(reports):
+    scoring = copy.deepcopy(reports["tennis_singles.json"]["scoring"])
+    scoring["published"]["final_sets"] = copy.deepcopy(scoring["automatic"]["final_sets"])
+    scoring["user_overrides"] = [ov for ov in scoring["user_overrides"] if ov["scope"] != "final_sets"]
+    current = scoring["published"]["final_sets"]
+    assert current["source"] == "model"
+    assert current["locked"] is False
+
+    before = copy.deepcopy(scoring)
+    attack_value = [2, 1] if current["value"] != [2, 1] else [1, 2]
+    assert attack_value != current["value"]
+    with pytest.raises(LockedScoreError):
+        apply_model_rescore(scoring, {"final_sets": {
+            "value": attack_value, "state": "measured", "confidence": 0.91, "source": "model", "locked": True,
+        }})
+    assert scoring == before
+
+
 def test_court_plane_matches_the_reported_homography(reports):
     for name, report in reports.items():
         fits = {fit["point_id"]: fit["homography"] for fit in report["court"]["fits"] if fit["state"] == "measured" and fit["homography"]}
