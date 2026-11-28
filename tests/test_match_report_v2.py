@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 from jsonschema import Draft202012Validator
 
@@ -18,6 +19,7 @@ from opencourtvision.api.match_report import (
     LockedScoreError,
     apply_model_rescore,
     load_schema,
+    make_court_fit,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -299,6 +301,60 @@ def test_court_plane_matches_the_reported_homography(reports):
             if sample["image"] is not None:
                 assert 0 <= sample["image"]["x_px"] < width
                 assert 0 <= sample["image"]["y_px"] < height
+
+
+@pytest.fixture
+def court_fit_payload(reports):
+    fit = reports["tennis_singles.json"]["court"]["fits"][0]
+    return {
+        "fit_id": fit["id"],
+        "point_id": fit["point_id"],
+        "t_s": fit["t_s"],
+        "reason": fit["reason"],
+        "homography": np.array(fit["homography"]),
+        "reprojection_error_px": 4.0,
+        "frame_diagonal_px": 1000.0,
+        "confidence": fit["confidence"],
+        "source": fit["source"],
+    }
+
+
+@pytest.mark.parametrize("reprojection_error_px", [0.0, 4.0, 1000.0])
+def test_court_fit_measures_reprojection_error_fraction(reprojection_error_px, court_fit_payload, reports, validator):
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    expected = report["court"]["fits"][0] | {"reprojection_error_frac": reprojection_error_px / 1000.0}
+    fit = make_court_fit(**(court_fit_payload | {"reprojection_error_px": reprojection_error_px}))
+    assert fit == expected
+    report["court"]["fits"][0] = fit
+    validator.validate(json.loads(json.dumps(report, allow_nan=False)))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"homography": None},
+        {"homography": [[1, 0], [0, 1]]},
+        {"homography": [[1, 0], [0, 1, 0], [0, 0, 1]]},
+        {"homography": [[float("nan"), 0, 0], [0, 1, 0], [0, 0, 1]]},
+        {"homography": [[0, 0, 0], [0, 0, 0], [0, 0, 0]]},
+        {"reprojection_error_px": None},
+        {"reprojection_error_px": -1},
+        {"reprojection_error_px": 1001},
+        {"frame_diagonal_px": None},
+        {"frame_diagonal_px": 0},
+        {"frame_diagonal_px": float("inf")},
+        {"t_s": None},
+        {"t_s": -0.1},
+    ],
+)
+def test_court_fit_abstains_without_a_usable_projection(change, court_fit_payload, reports, validator):
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    expected = next(fit for fit in report["court"]["fits"] if fit["state"] == "abstain")
+    court_fit_payload.update(fit_id=expected["id"], point_id=expected["point_id"], reason=expected["reason"])
+    fit = make_court_fit(**(court_fit_payload | change))
+    assert fit == expected
+    report["court"]["fits"][-1] = fit
+    validator.validate(json.loads(json.dumps(report, allow_nan=False)))
 
 
 def test_line_calls_use_the_honesty_bands_and_speeds_stay_under_the_caps(reports):

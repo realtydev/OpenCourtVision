@@ -5,8 +5,11 @@ name only. A user score cell (`source` `user`, `locked` true) is copied through 
 """
 import copy
 import json
+import math
 import re
 from pathlib import Path
+
+import numpy as np
 
 SCHEMA_ID = "vamos.match_report.v2"
 SCHEMA_VERSION = "2.0.0"
@@ -28,6 +31,50 @@ class LockedScoreError(ValueError):
 
 def load_schema():
     return json.loads(SCHEMA_PATH.read_text())
+
+
+def make_court_fit(*, fit_id, point_id, t_s, reason, homography, reprojection_error_px, frame_diagonal_px, confidence, source):
+    """Build one court fit from a pixel-to-metre homography and pixel reprojection error.
+
+    The caller supplies report metadata. Without a usable projection, publish an
+    abstention with null measurements and zero confidence.
+    """
+    fit = {
+        "id": fit_id,
+        "point_id": point_id,
+        "t_s": None,
+        "reason": reason,
+        "homography": None,
+        "reprojection_error_frac": None,
+        "state": "abstain",
+        "confidence": 0.0,
+        "source": source,
+    }
+    if (
+        t_s is None
+        or not math.isfinite(t_s)
+        or t_s < 0
+        or frame_diagonal_px is None
+        or not math.isfinite(frame_diagonal_px)
+        or frame_diagonal_px <= 0
+        or reprojection_error_px is None
+        or not 0 <= reprojection_error_px <= frame_diagonal_px
+    ):
+        return fit
+    try:
+        matrix = np.asarray(homography, dtype=float)
+    except (TypeError, ValueError, OverflowError):
+        return fit
+    if matrix.shape != (3, 3) or not np.isfinite(matrix).all() or abs(np.linalg.slogdet(matrix)[0]) != 1:
+        return fit
+    fit.update(
+        t_s=float(t_s),
+        homography=matrix.tolist(),
+        reprojection_error_frac=float(reprojection_error_px / frame_diagonal_px),
+        state="measured",
+        confidence=float(confidence),
+    )
+    return fit
 
 
 def project_locked(current, model_value):
