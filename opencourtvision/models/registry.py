@@ -76,8 +76,11 @@ def registry_path(explicit=None):
     cwd = Path.cwd() / "models" / "registry.yaml"
     if cwd.is_file():
         return cwd
-    bundled = Path(__file__).resolve().parents[2] / "models" / "registry.yaml"
-    return bundled
+    module = Path(__file__).resolve()
+    checkout = module.parents[2] / "models" / "registry.yaml"
+    if checkout.is_file():
+        return checkout
+    return module.with_name("registry.yaml")
 
 
 def load_registry(path=None):
