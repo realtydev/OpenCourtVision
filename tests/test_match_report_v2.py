@@ -156,6 +156,21 @@ def validator(schema):
     return Draft202012Validator(schema)
 
 
+@pytest.fixture(scope="module")
+def heatmap_margin_report(reports):
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    dimensions = report["court"]["dimensions_m"]
+    report["heatmaps"]["bin_m"] = {"x_m": 2.0, "y_m": 2.0}
+    report["heatmaps"]["margin_m"] = 0.75
+    report["heatmaps"]["cells"] = bin_bounce_heatmap(
+        [(-0.25, 0.25), (0.25, 0.25), (0.0, 0.25)],
+        bin_x_m=2.0, bin_y_m=2.0, margin_m=0.75,
+        court_width_m=dimensions["width_m"], court_length_m=dimensions["length_m"],
+        no_bounce_points=[(-0.5, 0.25), (0.5, 0.25), (0.75, 0.25)],
+    )
+    return report
+
+
 def test_schema_is_draft_2020_12(schema):
     Draft202012Validator.check_schema(schema)
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
@@ -182,11 +197,11 @@ def test_schema_surface_snapshot(schema):
     assert schema_surface(schema) == json.loads(SURFACE.read_text())
 
 
-def test_fixtures_match_the_schema_and_cover_it(schema, reports, validator):
+def test_fixtures_match_the_schema_and_cover_it(schema, reports, validator, heatmap_margin_report):
     assert set(reports) == {*EU_NAMES, "tennis_singles_us.json"}
     props, enums, consts = set(), set(), set()
     surface = schema_surface(schema)
-    for name, report in reports.items():
+    for name, report in (reports | {"heatmap margin": heatmap_margin_report}).items():
         errors = sorted(validator.iter_errors(report), key=lambda err: list(err.path))
         assert not errors, (name, [(list(err.path), err.message) for err in errors[:8]])
         props |= _fixture_paths(report)
@@ -401,6 +416,67 @@ def test_bounce_heatmap_uses_half_open_bins_in_index_order():
 
 def test_bounce_heatmap_is_empty_without_points():
     assert bin_bounce_heatmap([], bin_x_m=1.0, bin_y_m=1.0) == []
+
+
+def test_bounce_heatmap_margin_extends_all_four_sides():
+    points = iter([
+        (0.0, 0.0), (10.0, 20.0),
+        (-2.0, 5.0), (12.0, 5.0), (5.0, -2.0), (5.0, 22.0),
+        (-2.01, 5.0), (12.01, 5.0), (5.0, -2.01), (5.0, 22.01),
+        (math.nan, 5.0), (5.0, math.inf),
+    ])
+    cells = bin_bounce_heatmap(points, bin_x_m=1.0, bin_y_m=1.0, margin_m=2.0, court_width_m=10.0, court_length_m=20.0)
+
+    assert [(cell["ix"], cell["iy"], cell["in_court"], cell["count"]) for cell in cells] == [
+        (0, 7, False, 1), (2, 2, True, 1), (7, 0, False, 1),
+        (7, 24, False, 1), (12, 22, True, 1), (14, 7, False, 1),
+    ]
+
+
+def test_bounce_heatmap_keeps_in_out_and_endpoints_separate_in_one_bin(heatmap_margin_report, validator):
+    cells = heatmap_margin_report["heatmaps"]["cells"]
+
+    assert [(cell["kind"], cell["in_court"], cell["ix"], cell["iy"], cell["count"]) for cell in cells] == [
+        ("bounce", False, 0, 0, 1),
+        ("bounce", True, 0, 0, 2),
+        ("no_bounce", False, 0, 0, 1),
+        ("no_bounce", True, 0, 0, 2),
+    ]
+    validator.validate(json.loads(json.dumps(heatmap_margin_report, allow_nan=False)))
+
+
+def test_bounce_heatmap_accepts_endpoints_without_margin_or_bounces(reports, validator):
+    cells = bin_bounce_heatmap([], bin_x_m=1.0, bin_y_m=1.0, no_bounce_points=iter([(4.1, 5.2), (4.5, 5.1)]))
+
+    assert cells == [
+        {"kind": "no_bounce", "player_id": None, "ix": 4, "iy": 5, "count": 2,
+         "state": "measured", "confidence": 1.0, "source": "physics"}
+    ]
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    report["heatmaps"]["bin_m"] = {"x_m": 1.0, "y_m": 1.0}
+    report["heatmaps"]["cells"] = cells
+    validator.validate(report)
+
+
+def test_bounce_heatmap_can_explicitly_use_zero_margin():
+    cells = bin_bounce_heatmap(
+        [(-0.25, 0.5), (10.07, 5.0), (10.0, 20.0)],
+        bin_x_m=1.0, bin_y_m=1.0, margin_m=0.0, court_width_m=10.0, court_length_m=20.0,
+    )
+
+    assert [(cell["ix"], cell["iy"], cell["in_court"]) for cell in cells] == [(10, 20, True)]
+
+
+@pytest.mark.parametrize("margin", [-1.0, math.inf, math.nan])
+def test_bounce_heatmap_rejects_invalid_margin(margin):
+    with pytest.raises(ValueError, match="margin must be nonnegative and finite"):
+        bin_bounce_heatmap([], bin_x_m=1.0, bin_y_m=1.0, margin_m=margin, court_width_m=10.0, court_length_m=20.0)
+
+
+@pytest.mark.parametrize(("width", "length"), [(None, 20.0), (10.0, None), (0.0, 20.0), (10.0, math.inf)])
+def test_bounce_heatmap_margin_requires_court_dimensions(width, length):
+    with pytest.raises(ValueError, match="requires positive finite court width and length"):
+        bin_bounce_heatmap([], bin_x_m=1.0, bin_y_m=1.0, margin_m=2.0, court_width_m=width, court_length_m=length)
 
 
 @pytest.mark.parametrize("bin_x_m,bin_y_m", [(0.0, 1.0), (1.0, -1.0), (math.inf, 1.0), (1.0, math.nan)])
