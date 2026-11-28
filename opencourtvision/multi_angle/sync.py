@@ -8,6 +8,35 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy.signal import correlate
 
+_MATCH_BLOCK_SIZE = 262_144
+
+
+def _window_scores(samples: np.ndarray, template: np.ndarray) -> np.ndarray:
+    """Score the complete windows in a block against a zero-mean unit template."""
+    recording = np.array(samples, dtype=float, copy=True)
+    if not np.isfinite(recording).all():
+        raise ValueError("recording and template samples must be finite")
+    width = template.size
+    recording_peak = np.abs(recording).max()
+    if recording_peak == 0:
+        return np.zeros(recording.size - width + 1)
+    recording /= recording_peak
+    recording -= recording.mean()
+
+    # The template has zero mean, so only the window's energy needs centering.
+    sums = np.cumsum(recording)
+    sums = sums[width - 1:] - np.r_[0.0, sums[:-width]]
+    sum_squares = np.cumsum(recording ** 2)
+    energy = sum_squares[width - 1:] - np.r_[0.0, sum_squares[:-width]] - sums ** 2 / width
+    correlations = correlate(recording, template, mode="valid")
+    energy_floor = np.finfo(float).eps * max(1.0, sum_squares[-1])
+    return np.divide(
+        np.abs(correlations),
+        np.sqrt(np.maximum(energy, energy_floor)),
+        out=np.zeros_like(correlations),
+        where=energy > energy_floor,
+    )
+
 
 def match_chirp(
     recording_samples: ArrayLike,
@@ -22,53 +51,59 @@ def match_chirp(
     Each complete window is scored by absolute zero-mean normalized correlation, so input
     gain and polarity can differ. Non-overlapping hits within 0.05 of the best score
     are ambiguous if both clear the minimum score.
+    An ndarray recording stays in its input dtype while the matcher scores blocks.
     """
     if not isfinite(sample_rate) or sample_rate <= 0:
         raise ValueError("sample_rate must be a positive finite number")
     if not 0 < min_score < 1:
         raise ValueError("min_score must be strictly between 0 and 1")
 
-    recording = np.asarray(recording_samples, dtype=float)
+    recording = np.asarray(recording_samples)
     template = np.asarray(template_samples, dtype=float)
     if recording.ndim != 1 or template.ndim != 1:
         raise ValueError("recording and template must be one-dimensional mono samples")
-    if not np.isfinite(recording).all() or not np.isfinite(template).all():
+    if not np.isfinite(template).all():
         raise ValueError("recording and template samples must be finite")
     if template.size < 2 or template.min() == template.max():
         raise ValueError("template must contain at least two distinct samples")
     if recording.size < template.size:
+        if not np.isfinite(np.asarray(recording, dtype=float)).all():
+            raise ValueError("recording and template samples must be finite")
         return None
 
-    recording_peak = np.abs(recording).max()
-    if recording_peak == 0:
-        return None
-    recording = recording / recording_peak
-    recording -= recording.mean()
     template = template / np.abs(template).max()
     template -= template.mean()
     template /= np.linalg.norm(template)
 
-    # The template has zero mean, so only the window's energy needs centering.
     width = template.size
-    sums = np.cumsum(recording)
-    sums = sums[width - 1:] - np.r_[0.0, sums[:-width]]
-    sum_squares = np.cumsum(recording ** 2)
-    energy = sum_squares[width - 1:] - np.r_[0.0, sum_squares[:-width]] - sums ** 2 / width
-    correlations = correlate(recording, template, mode="valid")
-    energy_floor = np.finfo(float).eps * max(1.0, sum_squares[-1])
-    scores = np.divide(
-        np.abs(correlations),
-        np.sqrt(np.maximum(energy, energy_floor)),
-        out=np.zeros_like(correlations),
-        where=energy > energy_floor,
-    )
-    best = int(scores.argmax())
-    score = scores[best]
+    window_count = recording.size - width + 1
+    peaks = []
+    for start in range(0, window_count, _MATCH_BLOCK_SIZE):
+        stop = min(start + _MATCH_BLOCK_SIZE, window_count)
+        # Include the full final window even when it extends into the next block.
+        scores = _window_scores(recording[start:stop + width - 1], template)
+        peak = int(scores.argmax())
+        peaks.append((start, start + peak, float(scores[peak])))
+
+    _, best, score = max(peaks, key=lambda peak: peak[2])
     if score < min_score:
         return None
-    other_score = max(scores[:max(0, best - width + 1)].max(initial=0.0), scores[best + width:].max(initial=0.0))
-    if other_score >= max(min_score, score - 0.05):
-        return None
+
+    competing_score = max(min_score, score - 0.05)
+    left_stop, right_start = best - width + 1, best + width
+    for start, peak, peak_score in peaks:
+        if peak_score < competing_score:
+            continue
+        if peak < left_stop or peak >= right_start:
+            return None
+        stop = min(start + _MATCH_BLOCK_SIZE, window_count)
+        if start >= left_stop and stop <= right_start:
+            continue
+        # A block peak overlaps the winner. Check that block's disjoint windows.
+        scores = _window_scores(recording[start:stop + width - 1], template)
+        other_score = max(scores[:max(0, left_stop - start)].max(initial=0.0), scores[right_start - start:].max(initial=0.0))
+        if other_score >= competing_score:
+            return None
     return best / sample_rate
 
 

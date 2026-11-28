@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from scipy.signal import chirp
 
+from opencourtvision.multi_angle import sync
 from opencourtvision.multi_angle.sync import compute_sync_offset, match_chirp
 
 SAMPLE_RATE = 8000
@@ -45,6 +46,22 @@ def test_match_chirp_ignores_silence_and_noise(template):
 
 def test_match_chirp_abstains_on_two_equally_good_template_hits(template):
     recording = np.r_[template, np.zeros(SAMPLE_RATE), template / 2]
+
+    assert match_chirp(recording, template, SAMPLE_RATE) is None
+
+
+def test_match_chirp_finds_a_window_that_crosses_a_block_boundary(template, monkeypatch):
+    monkeypatch.setattr(sync, "_MATCH_BLOCK_SIZE", 2048)
+    start = 1920
+    recording = np.zeros(7000, dtype=np.float32)
+    recording[start:start + len(template)] = template
+
+    assert match_chirp(recording, template, SAMPLE_RATE) == start / SAMPLE_RATE
+
+
+def test_match_chirp_abstains_on_hits_in_different_blocks(template, monkeypatch):
+    monkeypatch.setattr(sync, "_MATCH_BLOCK_SIZE", 512)
+    recording = np.r_[np.zeros(91), template, np.zeros(500), template / 2]
 
     assert match_chirp(recording, template, SAMPLE_RATE) is None
 
