@@ -94,13 +94,17 @@ def test_cli_compares_the_production_timelines_and_outputs_only_aggregates(tmp_p
     cv2 = pytest.importorskip("cv2")
     doc = _manifest()
     manifest = tmp_path / "view.json"
+    doc["samples"][2]["gray"] = "blank.png"
     manifest.write_text(json.dumps(doc))
-    no_paint = np.full(IMAGE_SIZE[::-1], 64, dtype=np.uint8)
+    # Low-contrast background texture supports motion tracking without paint.
+    texture = np.random.default_rng(112).integers(60, 69, size=(45, 80), dtype=np.uint8)
+    no_paint = texture.repeat(4, axis=0).repeat(4, axis=1)
     assert cv2.imwrite(str(tmp_path / "court.png"), no_paint)
+    assert cv2.imwrite(str(tmp_path / "blank.png"), np.full_like(no_paint, 64))
     main([str(manifest)])
     output = capsys.readouterr().out
     report = json.loads(output)
-    assert "view.json" not in output and "court.png" not in output and LABEL not in output
+    assert all(key not in output for key in ("view.json", "court.png", "blank.png", LABEL))
     assert report["image_size"] == list(IMAGE_SIZE)
     assert set(report["cohorts"]) == {"all"}
     overall = report["cohorts"]["all"]
@@ -108,6 +112,7 @@ def test_cli_compares_the_production_timelines_and_outputs_only_aggregates(tmp_p
     assert overall["without_paint"]["coverage"] == 1.0
     assert overall["without_paint"]["p95_px"] < 1e-6
     assert overall["with_paint"]["coverage"] == 0.0
+    assert overall["without_paint"]["poses_on_unobservable"] == 0
     assert overall["common"]["covered_samples"] == 0
 
 
@@ -119,6 +124,7 @@ def test_rejects_manifest_that_never_establishes_a_pose(tmp_path):
     sample["fit"] = {label: sample["fit"][label]}
     manifest = tmp_path / "view.json"
     manifest.write_text(json.dumps(doc))
-    assert cv2.imwrite(str(tmp_path / "court.png"), np.full(IMAGE_SIZE[::-1], 64, dtype=np.uint8))
+    texture = np.random.default_rng(112).integers(60, 69, size=IMAGE_SIZE[::-1], dtype=np.uint8)
+    assert cv2.imwrite(str(tmp_path / "court.png"), texture)
     with pytest.raises(ValueError, match="did not establish a support-backed pose"):
         evaluate(manifest)

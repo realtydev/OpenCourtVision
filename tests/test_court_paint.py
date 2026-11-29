@@ -1428,3 +1428,31 @@ def test_reference_evaluator_reports_both_fixed_automatic_end_assignments(tmp_pa
     assert overall["automatic_half_turn"]["p95_px"] < 1.0
     assert overall["common"]["covered_samples"] >= 1
     assert "court.png" not in output and "near_centre_service" not in output
+
+
+def test_stereo_requires_fresh_pose_after_a_blank_motion_proxy():
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    times = np.arange(9) / 6
+    xyz = [5., 8., 2.]
+    views = []
+    for index, eye in enumerate(((2, -12, 6), (22, 4, 7))):
+        camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        proxy = cv2.resize(render_markings(camera), (160, 90), interpolation=cv2.INTER_AREA)
+        proxies = np.repeat(proxy[None], len(times), axis=0)
+        labels = {name: tuple(camera.project(point)) for name, point in COURT_LANDMARKS.items()}
+        if index:
+            # Between two scheduled correlation checks. A supplied ball pixel
+            # alone cannot establish that the camera pose still applies.
+            proxies[4] = 64
+        samples = [
+            CourtSample(t, tuple(camera.project(xyz)), landmarks=labels if i in (0, 6) else None)
+            for i, t in enumerate(times)
+        ]
+        views.append(CourtView(samples, proxies, camera.K, SIZE, 0.))
+
+    result = reconstruct_court(*views, sync_error_bound_s=.001)
+    assert all(pose is not None for pose in result.first.poses)
+    assert [pose is None for pose in result.second.poses] == [False] * 4 + [True, True] + [False] * 3
+    np.testing.assert_allclose([point.t_s for point in result.points], times[[0, 1, 2, 3, 6, 7, 8]])
+    np.testing.assert_allclose([point.xyz_m for point in result.points], [xyz] * 7, atol=1e-6)

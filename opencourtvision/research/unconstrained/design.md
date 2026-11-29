@@ -354,7 +354,9 @@ still needs independently verified synchronization.
 Use `court_sequence.reconstruct_court` to run both camera timelines on a sampled interval.
 Construct a `CourtView` for each source. Supply its known intrinsics, full image size, source
 offset, and one grayscale motion proxy for every `CourtSample`. Use source timestamps for all
-samples and undistorted pixel coordinates. Supply independently labelled landmark or support
+samples and undistorted pixel coordinates. A spatially uniform motion proxy clears the active
+pose even between periodic correlation checks. A later exposure needs a fresh court fit before
+its observations can enter stereo. Supply independently labelled landmark or support
 observations where available. An optional paint frame lets the timeline refit the camera.
 A separate optional net frame requests tape measurement. It can be the same image as the paint
 frame. Supply player boxes only for samples from the active-play window being classified.
