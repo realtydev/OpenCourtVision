@@ -61,6 +61,21 @@ their hip position in original-frame pixels after inference. The saved joints
 and frame size also use the original image coordinates. Use the same source
 clock for the audio contacts and pose extraction. A fixed crop can miss the
 player if they leave it or the camera moves.
+## Prepare clips for human review
+
+```sh
+ocv-pose review-hits match.mkv --contacts contacts.json --out-dir stroke-review
+```
+
+This command uses FFmpeg and ffprobe to write short video clips with source
+audio, when present, beside a blank `labels.csv`. Each row keeps the original
+audio time, the clip filename and the contact's time inside the clip. Adjust
+the clip context with `--before` and `--after` in seconds.
+
+Review the clips independently of model predictions. Fill `label` for contacts
+you can adjudicate and remove false candidates or unjudgeable rows from the
+evaluation CSV. Keep the original `time`. The evaluator accepts the CSV
+directly and ignores the clip columns. Generated review files stay local.
 
 ## Evaluate serve versus non-serve
 
