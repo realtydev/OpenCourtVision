@@ -66,6 +66,12 @@ def test_incomplete_or_different_court_evidence_abstains(sport, variant):
     assert not detect_pickleball(painted_court(sport, END_ON, variant=variant))
 
 
+@pytest.mark.parametrize(("sport", "expected"), [("pickleball", True), ("tennis", False), ("padel", False)])
+def test_baseline_endpoints_can_be_clipped_if_its_paint_remains_visible(sport, expected):
+    corners = [(-100, 332), (680, 305), (380, 132), (185, 136)]
+    assert detect_pickleball(painted_court(sport, corners)) is expected
+
+
 def test_rulebook_dimensions_and_net_height():
     model = COURTS["pickleball"]
     assert (model["W"], model["L"], model["net_height_m"]) == pytest.approx((6.096, 13.4112, 0.8636))

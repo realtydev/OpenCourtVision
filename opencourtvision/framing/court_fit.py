@@ -94,8 +94,10 @@ def _fit_court(img, sport, *, require_pickleball=False):
     if sport != "tennis":
         xpairs = [(0, W_)]
     if require_pickleball:
-        # A sport decision needs both ends and both sidelines in the same view.
-        ypairs = [(0, Lm)]
+        # Test the common full-baseline fit first. Kitchen lines also provide
+        # anchors when the ends of a baseline extend beyond the image.
+        ypairs.remove((0, Lm))
+        ypairs.insert(0, (0, Lm))
         centre = W_ / 2
         kitchen_depth = _FAR_KITCHEN - _NEAR_KITCHEN
         # Skip the middle around the net and the two kitchen-line junctions.
@@ -137,7 +139,10 @@ def _fit_court(img, sport, *, require_pickleball=False):
                             d[ok] = dist[pr[ok, 1].astype(int), pr[ok, 0].astype(int)]
                             good = (d < 3).reshape(-1, 40)
                             if require_pickleball:
-                                if good.mean(axis=1).min() < 0.65:
+                                # Score only observable paint, but require support on
+                                # every line. Entirely hidden baselines still abstain.
+                                visible = ok.reshape(-1, 40).sum(axis=1)
+                                if (visible < 16).any() or (good.sum(axis=1) < 0.65 * visible).any():
                                     continue
                                 gap_px = cv2.perspectiveTransform(gap[None], Hc2i)[0]
                                 gx, gy = np.floor(gap_px).astype(int).T
