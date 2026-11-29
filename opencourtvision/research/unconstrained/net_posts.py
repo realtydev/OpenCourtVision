@@ -9,6 +9,7 @@ from .court_calibration import (
     COURT_LANDMARKS,
     MAX_REPROJECTION_PX,
     MIN_PLANAR_SOLUTION_GAP_PX,
+    CourtPose,
     _candidate_pose,
     _fit_inputs,
     _planar_candidates,
@@ -21,6 +22,11 @@ _MIN_SHAFT_PX = 12
 _END_GAP_PX = 6
 _MIN_CONTRAST = 16
 _MAX_EDGES = 12
+_MIN_CORD_CROSSING = 0.25
+# ITF Rule 1 allows the post or stick cap to sit up to 2.5 cm above the cord.
+_MAX_CAP_ABOVE_CORD_M = 0.025
+_SIDE_ON_TAPE_OFFSETS_M = np.linspace(0.70, 3.30, 36)[:, None]
+_CAP_ROWS = np.arange(-10, 12)
 _COURT_CONTROLS = np.asarray(list(COURT_LANDMARKS.values()))
 
 
@@ -90,9 +96,12 @@ def _trace_foot(gray, top, rows, edges):
     return top + [slope * y_end + centre, y_end]
 
 
+def _foot_rows(height, top_y):
+    return np.arange(1, min(int(height * 0.28), height - int(top_y)))
+
+
 def _post_foot(gray, top, detector):
-    height = gray.shape[0]
-    rows = np.arange(1, min(int(height * 0.28), height - int(top[1])))
+    rows = _foot_rows(gray.shape[0], top[1])
     if len(rows) < _MIN_SHAFT_PX + _END_GAP_PX:
         return None
     edges = _edges_near_support(gray, top, detector)
@@ -191,7 +200,7 @@ def _cord_support(gray, top, tape, detector, search_px):
         direction = np.array([slope, 1.0])
         shaft = top + [centre, 0.0]
         crossing = normal @ direction
-        if abs(crossing) < 0.25:
+        if abs(crossing) < _MIN_CORD_CROSSING:
             continue
         pixel = shaft + direction * ((distance - normal @ shaft) / crossing)
         if (np.linalg.norm(pixel - top) <= search_px
@@ -202,6 +211,92 @@ def _cord_support(gray, top, tape, detector, search_px):
     return np.median(pixels, axis=0)
 
 
+def _shaft_cap(gray, top, shaft):
+    """Measure one silhouette onset with contrast on both sides of the same shaft."""
+    import cv2
+
+    slope, centre, width = shaft
+    if abs(centre) > max(2, width * 0.25):
+        return None
+    path = top + [centre, 0] + _CAP_ROWS[:, None] * [slope, 1]
+    flanks = [-width / 2 - 2, -width / 2 + 1, width / 2 - 1, width / 2 + 2]
+    strips = path[:, None, :] + np.column_stack((flanks, np.zeros(len(flanks))))
+    if not ((strips >= 1) & (strips < np.asarray(gray.shape[::-1]) - 1)).all():
+        return None
+    x, y = strips.astype(np.float32).transpose(2, 0, 1)
+    samples = cv2.remap(gray, x, y, cv2.INTER_LINEAR).astype(float)
+    contrasts = samples[:, [1, 2]] - samples[:, [0, 3]]
+    steady = np.median(contrasts[-6:], axis=0)
+    if steady[0] * steady[1] <= 0 or np.abs(steady).min() < 30:
+        return None
+    support = (contrasts / steady).min(axis=1)
+    crossings = np.flatnonzero((support[:-1] < 0.5) & (support[1:] >= 0.5))
+    if len(crossings) != 1 or support[-10:].min() < 0.5:
+        return None
+    onset = crossings[0]
+    if onset < 2 or support[:onset - 1].max() > 0.30:
+        return None
+    fraction = (0.5 - support[onset]) / (support[onset + 1] - support[onset])
+    return path[onset] + fraction * (path[onset + 1] - path[onset])
+
+
+def _side_on_support_error(gray, camera, support, direction, detector, search_px, max_error):
+    from .court_paint import _FLANK_PX, _observe_line
+
+    foot_world = support * [1, 1, 0]
+    cap_world = support + [0, 0, _MAX_CAP_ABOVE_CORD_M]
+    tape_world = support + _SIDE_ON_TAPE_OFFSETS_M * [direction, 0, -0.045]
+    if (camera.depth(np.vstack((support, foot_world, cap_world, tape_world))) <= 0).any():
+        return None
+    top, expected_foot, cap_limit = camera.project([support, foot_world, cap_world])
+    tape = camera.project(tape_world)
+    # The entire inward tape search must lie above the shaft's cap search.
+    # Along the net, far-side tape can project onto the same shaft pixels.
+    if tape[:, 1].max() + search_px + _FLANK_PX >= top[1] + _CAP_ROWS[0]:
+        return None
+    tape_line = _observe_line(gray, tape, search_px)
+    if tape_line is None:
+        return None
+    normal, _ = tape_line
+
+    edges = _edges_near_support(gray, top, detector)
+    if not 2 <= len(edges) <= _MAX_EDGES:
+        return None
+    rows = _foot_rows(gray.shape[0], top[1])
+    if len(rows) < _MIN_SHAFT_PX + _END_GAP_PX:
+        return None
+    cap_segment = cap_limit - top
+    cap_length_sq = cap_segment @ cap_segment
+    if cap_length_sq < 1e-9:
+        return None
+
+    observations = []
+    for pair in combinations(edges, 2):
+        pair = np.asarray(pair)
+        shaft = _shaft_geometry(pair)
+        if shaft is None or abs(normal @ [shaft[0], 1]) >= _MIN_CORD_CROSSING:
+            continue
+        cap = _shaft_cap(gray, top, shaft)
+        if cap is None:
+            continue
+        fraction = np.clip(((cap - top) @ cap_segment) / cap_length_sq, 0, 1)
+        cap_error = np.linalg.norm(cap - (top + fraction * cap_segment))
+        if cap_error > min(1.5, max_error):
+            continue
+        foot = _trace_foot(gray, top, rows, pair)
+        if foot is None:
+            continue
+        foot_error = np.linalg.norm(foot - expected_foot)
+        if foot_error <= max_error:
+            observations.append((cap, foot, max(cap_error, foot_error)))
+    if not observations:
+        return None
+    cap, foot, _ = observations[0]
+    if any(max(np.linalg.norm(c - cap), np.linalg.norm(f - foot)) > 2 for c, f, _ in observations[1:]):
+        return None
+    return float(max(error for _, _, error in observations))
+
+
 def initialize_court_pose_from_oriented_paint(
     gray, seed_h, *, intrinsics, t_s, support_layout, search_px=10, max_reprojection_px=MAX_REPROJECTION_PX,
 ):
@@ -210,7 +305,9 @@ def initialize_court_pose_from_oriented_paint(
     The seed must already use the common court orientation. Paint alone has a
     half-turn symmetry. Select the visible support layout, singles sticks or
     doubles posts, independently of match format. A visible shaft/tape
-    crossing and the shaft's foot must corroborate the final camera pose.
+    crossing and foot normally corroborate the pose. For an ill-conditioned
+    side-on crossing, a separate tape segment and the same shaft's foot and
+    cap interval can verify the paint pose without adding a cord observation.
     """
     import cv2
 
@@ -257,7 +354,15 @@ def initialize_court_pose_from_oriented_paint(
             supports[name] = tuple(top)
             feet[name] = foot
     if not supports:
-        return None
+        side_on_errors = [
+            error for name, direction in zip(names, (1, -1))
+            if (error := _side_on_support_error(
+                gray, camera, np.asarray(COURT_LANDMARKS[name]), direction, detector, search_px, max_reprojection_px,
+            )) is not None
+        ]
+        if not side_on_errors:
+            return None
+        return CourtPose(camera, float(t_s), max(float(proposal[1].max()), *side_on_errors))
 
     fit = fit_court_pose(ground | supports, intrinsics=K, image_size=size, t_s=t_s, max_reprojection_px=max_reprojection_px)
     if fit is None:
