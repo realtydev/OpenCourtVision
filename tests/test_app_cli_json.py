@@ -22,6 +22,40 @@ def test_points_from_rally_list(tmp_path):
 
 
 
+@pytest.mark.parametrize("has_stale_match", [False, True])
+def test_rallies_session_keeps_detected_contacts_after_clip_padding(tmp_path, monkeypatch, has_stale_match):
+    from opencourtvision.editloop.modes import rally_list
+    from opencourtvision.editloop.smart import finish
+
+    clips = finish([
+        dict(A=9.0, B=16.5, t0=10.123, t1=14.736, hits=4),
+        dict(A=27.0, B=32.0, t0=29.426, t1=29.426, hits=1),
+    ], KF=[0., 8., 12., 18., 26., 34.], dur=34.)
+    report = rally_list(clips)
+
+    def run(args):
+        assert args.mode == "rallies"
+        (tmp_path / "rally_list.json").write_text(json.dumps(report))
+        return report
+
+    if has_stale_match:
+        (tmp_path / "segments.csv").write_text(
+            "idx,start_s,end_s,first_hit_s,hits,winner\n"
+            "99,2,6,3,6,A\n"
+        )
+        match_points = an.points_from_segments(str(tmp_path), {"mode": "match"})
+        assert match_points[0]["winner"] == "A"
+
+    monkeypatch.setattr(an, "pipeline_run", run)
+    monkeypatch.setattr(an.quality, "analyse", lambda _: {})
+    session = an.analyze(str(tmp_path / "test.mp4"), str(tmp_path), mode="rallies")
+    assert [(p["A"], p["B"]) for p in session["points"]] == [(8., 18.), (26., 34.)]
+    assert [(p["first_hit"], p["last_hit"]) for p in session["points"]] == [
+        (10.123, 14.736), (29.426, 29.426),
+    ]
+    assert all(p["winner"] is None for p in session["points"])
+
+
 def test_points_from_segments_copies_winner_and_serve(tmp_path):
     (tmp_path / "segments.csv").write_text(
         "idx,start_s,end_s,dur_s,start_hms,end_hms,first_hit_s,lead_in_s,hits,rallies,"

@@ -70,7 +70,9 @@ def analyze(video, work, final=None, mode="match", teams=None, sport="tennis", l
 
 
 def points_from_segments(work, doc):
-    """Build session points from segments.csv produced by the pipeline."""
+    """Import the report for the selected mode, falling back for legacy match workdirs."""
+    if doc.get("mode") == "rallies":
+        return points_from_rally_list(work)
     path = os.path.join(work, "segments.csv")
     if not os.path.exists(path):
         return points_from_rally_list(work)
@@ -103,7 +105,7 @@ def points_from_segments(work, doc):
 
 
 def points_from_rally_list(work):
-    """Rallies mode (no final score) writes rally_list.json instead of segments.csv; map those rallies to points."""
+    """Map the rallies-only report to session points on the detected contact clock."""
     path = os.path.join(work, "rally_list.json")
     if not os.path.exists(path):
         return []
@@ -111,8 +113,11 @@ def points_from_rally_list(work):
     out = []
     for r in raw.get("rallies") or []:
         a, b = float(r["start_s"]), float(r["end_s"])
+        first, last = r.get("first_hit_s"), r.get("last_hit_s")
+        if first is None or last is None:  # Legacy rally lists carried only a duration.
+            first, last = round(b - float(r.get("rally_s") or (b - a)), 3), max(a, b - 2.0)
         out.append(dict(id=int(r["idx"]), kind="point", A=a, B=b,
-                        first_hit=round(b - float(r.get("rally_s") or (b - a)), 3), last_hit=max(a, b - 2.0),
+                        first_hit=float(first), last_hit=float(last),
                         hits=int(r.get("hits") or 0), react=float(r.get("reaction_db") or 0),
                         favorite=False, winner=None, winner_src=None, winner_confidence=0.5,
                         bounce=None, bounce_confidence=0.5, player_id=None, player_id_confidence=0.5,

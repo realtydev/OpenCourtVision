@@ -74,6 +74,7 @@ def rally_list(clips, video=None, build=None, order="length", suggestion=None):
     rows = []
     for i, c in enumerate(clips):
         rows.append(dict(idx=i + 1, start_s=round(c["A"], 2), end_s=round(c["B"], 2), duration_s=round(c["B"] - c["A"], 2),
+                         first_hit_s=float(c["t0"]), last_hit_s=float(c["t1"]),
                          hits=c["hits"], rally_s=round(c["t1"] - c["t0"], 2), reaction_db=c.get("reaction_db"),
                          rank_score=rally_rank(c)))
     key = (lambda r: (-r["rally_s"], r["idx"])) if order == "length" else (lambda r: (-r["rank_score"], r["idx"]))
