@@ -5,10 +5,8 @@ import pytest
 
 from opencourtvision.framing.check import LINES
 from opencourtvision.research.unconstrained import physics3d
-from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, CourtPose, fit_view_timeline
-from opencourtvision.research.unconstrained.court_observations import ViewObservation
+from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, fit_view_timeline
 from opencourtvision.research.unconstrained.court_paint import observe_court_paint
-from opencourtvision.research.unconstrained.court_tracks import triangulate_tracks
 from opencourtvision.robust import camera_motion
 
 cv2 = pytest.importorskip("cv2")
@@ -100,6 +98,10 @@ class PaintFrames(list):
 
 
 def test_timeline_recovers_pose_from_visible_paint_after_real_motion_event():
+    from opencourtvision.research.unconstrained.court_calibration import CourtPose
+    from opencourtvision.research.unconstrained.court_observations import ViewObservation
+    from opencourtvision.research.unconstrained.court_tracks import triangulate_tracks
+
     eye = (2, -15, 6)
     fixed = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
     moved = physics3d.Camera.look_at(eye, np.array(TARGET) + [2, 0, 0], 900, SIZE)
