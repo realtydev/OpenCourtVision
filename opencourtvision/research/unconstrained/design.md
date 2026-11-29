@@ -137,6 +137,22 @@ between exposures. When a fit has been invalidated, pass no pose for that sample
 Use `CourtPoint.flight_anchor` to hand a reconstructed point to `physics3d.ballistic_dlt` or
 `ballistic_dlt_drag` with the fit's clock reference and caller-chosen weight.
 
+`clock_bound.bound_visual_sync` can establish that bound from a shared visual marker such
+as a labelled LED transition. Supply the inclusive exposure-time brackets for each known
+marker in the source clock and on the primary match clock. Include the relevant uncertainty
+from camera exposure, readout and presentation timestamps in these brackets. The relative
+drift limit must be independently justified for the full span. A measured change between
+two markers alone cannot establish that limit.
+
+The helper returns a constant offset and its worst-case error over the requested source
+interval, including possible clock excursions between markers. Use both values together
+when calling the stereo gate. The shifted track must stay within the verified source interval.
+The primary track is already on the match clock. Incompatible brackets or missing marker
+evidence yield no verified offset.
+At common frame rates a whole-frame bracket can leave too much uncertainty for stereo.
+
+[Bradley et al. on visual synchronization and rolling shutter](https://www.cs.ubc.ca/labs/imager/tr/2009/Bradley-PROCAMS-2009/)
+
 For source-clock observation tracks, `court_tracks.triangulate_tracks` applies each
 source's `offset_s` to the exposure and its pose timestamp, then calls `triangulate`
 only for mutual nearest exposures that stay unique throughout the possible clock shift.
