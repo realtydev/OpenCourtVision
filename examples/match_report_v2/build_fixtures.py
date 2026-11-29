@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from opencourtvision.scoring.formats import get_format  # noqa: E402
+from opencourtvision.scoring.formats import game_point_state, get_format  # noqa: E402
 from opencourtvision.scoring.report import abstain_score_snapshot, describe_score_snapshot  # noqa: E402
 from opencourtvision.scoring.rules import ScoreState, advance, initial_state  # noqa: E402
 
@@ -109,10 +109,15 @@ def padel_steps():
         st, mask, path = queue.popleft()
         if len(path) > 18 or st.done:
             continue
-        snap = describe_score_snapshot(st, fmt)
-        if snap["deciding_point"] == "star_point" and mask == 3:
+        server = 0 if st.server == "A" else 1
+        game = game_point_state(st.pts[server], st.pts[1 - server], fmt.deuce_rule)
+        if game["deciding"] and mask == 3:
             return [("play", w) for w in path + ["B"]] + [("unsure", None), ("abstain", None)]
-        bit = 1 if snap["advantage_team"] == "A" else 2 if snap["advantage_team"] == "B" else 0
+        bit = 0
+        if game["call"] == "ad in":
+            bit = 1 << server
+        elif game["call"] == "ad out":
+            bit = 1 << (1 - server)
         for winner in ("A", "B"):
             nxt = advance(st, winner, fmt)
             key = (nxt, mask | bit)
