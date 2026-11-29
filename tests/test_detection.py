@@ -101,14 +101,73 @@ def test_warmup_cutoff_rejects_practice_serve_cluster():
 
 def test_warmup_cutoff_accepts_slow_first_rally():
     """A slow first rally (6 hits, 3.0 s median spacing) is still the match start, at lower confidence,
-    rather than skipping to a much later rally."""
+    when it opens a run of match-spaced points after it -- rather than skipping to a much later rally."""
     R = _warmup_rallies(t_end=270.0)
     R.append(_synth_rally(310, [310 + i * 3.0 for i in range(6)]))
-    R.append(_synth_rally(400, [400 + i * 1.5 for i in range(5)]))
-    R.extend(_match_rallies(425, n_points=20))
+    R.extend(_match_rallies(335, n_points=20))
     start, ev = warmup_cutoff(R)
     assert start == pytest.approx(310, abs=0.01)
     assert ev["tier"] == 2 and ev["confidence"] == pytest.approx(0.7)
+    assert ev["run_points"] >= 4
+
+
+def _warmup_rallies_from(t_start, t_end, step=55.0, span=50.0, n=40):
+    """Near-continuous hitting starting at t_start (same shape as _warmup_rallies)."""
+    out, t = [], float(t_start)
+    while t < t_end:
+        out.append(_synth_rally(t, [t + i * span / (n - 1) for i in range(n)]))
+        t += step
+    return out
+
+
+def test_warmup_cutoff_late_start_warmup_after_reset_pause():
+    """Round 1(d) late-start failure mode: the warmup core must end at the FIRST reset pause, even when
+    warmup-like hitting resumes after it. The start must be the first match point after that pause, not
+    minutes late when the resumed warmup finally ends."""
+    R = _warmup_rallies(t_end=600.0)                     # last warmup rally ends at 600 s
+    R.extend(_warmup_rallies_from(628, 880.0))           # warmup resumes after a 28 s reset pause
+    R.append(_synth_rally(928, [928], amax=20.0))        # first-serve fault, single hit
+    R.append(_synth_rally(940, [940 + i * 1.75 for i in range(5)]))
+    R.extend(_match_rallies(965))
+    start, ev = warmup_cutoff(R)
+    assert start == pytest.approx(928, abs=0.01)
+    assert ev["confidence"] >= 0.85
+    assert ev["stepped_back_to_fault"] is True
+    assert ev["first_rally_s"] == pytest.approx(940, abs=0.01)
+    assert ev["run_points"] >= 4
+
+
+def test_warmup_cutoff_early_start_slow_warmup_rally_rejected():
+    """Round 1(d) early-start failure mode: a slow/long rally during warmup (~74 s, 8 hits at 3.2 s spacing)
+    must never be taken as the match start when the match actually begins ~15 minutes later. The warmup here
+    is sparse, so no warmup core is found -- the old first-rally fallback took the 74 s rally as the start;
+    the run rule requires 4 straight match-spaced points, which only the real match provides."""
+    R = [_synth_rally(74, [74 + i * 3.2 for i in range(8)])]          # slow/long warmup rally
+    for t in (200, 320, 440, 560, 680, 800):                           # sparse warmup hitting, no core
+        R.append(_synth_rally(t, [t + i * 1.5 for i in range(5)]))
+    R.append(_synth_rally(928, [928], amax=20.0))                     # first-serve fault, single hit
+    R.append(_synth_rally(940, [940 + i * 1.75 for i in range(5)]))
+    R.extend(_match_rallies(965))
+    start, ev = warmup_cutoff(R)
+    assert start == pytest.approx(928, abs=0.01)
+    assert ev["first_rally_s"] == pytest.approx(940, abs=0.01)
+    assert ev["confidence"] >= 0.85
+    assert ev["run_points"] >= 4
+
+
+def test_warmup_cutoff_warmup_block_never_counts_as_points():
+    """Owner priority: warmup rallies (no serve routine, cross-court baseline hitting, no deuce/ad
+    alternation -- here: near-continuous long rallies a few seconds apart) must never be counted as match
+    points. With a warmup block before the first real serve, the start is the first match serve and the
+    evidence run is match-spaced points only."""
+    R = _warmup_rallies(t_end=270.0)
+    R.append(_synth_rally(310, [310 + i * 1.75 for i in range(5)]))
+    R.extend(_match_rallies(335, n_points=12))
+    start, ev = warmup_cutoff(R)
+    assert start == pytest.approx(310, abs=0.01)
+    assert ev["run_points"] >= 4
+    assert all(10.0 <= gap <= 60.0 for gap in ev["run_spacing_s"])
+    assert ev["tier"] == 1 and ev["confidence"] >= 0.85
 
 
 def test_warmup_cutoff_no_warmup_starts_at_first_rally():
