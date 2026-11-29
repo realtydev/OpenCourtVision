@@ -21,6 +21,22 @@ def test_points_from_rally_list(tmp_path):
     assert all(p["winner"] is None and p["winner_confidence"] == 0.5 for p in pts)
 
 
+
+def test_points_from_segments_copies_winner_and_serve(tmp_path):
+    (tmp_path / "segments.csv").write_text(
+        "idx,start_s,end_s,dur_s,start_hms,end_hms,first_hit_s,lead_in_s,hits,rallies,"
+        "fault_like,serve_only,gap_after_s,changeover_after,react_db,winner,winner_confidence,"
+        "serve_outcome,serve_outcome_confidence,highlight\n"
+        "1,1.0,9.0,8.0,0:00:01,0:00:09,3.0,2.0,5,1,0,0,5.0,0,0.0,A,0.90,ace,0.90,\n"
+        "2,16.0,26.0,10.0,0:00:16,0:00:26,18.0,2.0,1,1,0,1,5.0,0,0.0,,0.00,fault,0.70,\n"
+    )
+    pts = an.points_from_segments(str(tmp_path), {})
+    assert pts[0]["winner"] == "A" and pts[0]["winner_confidence"] == pytest.approx(0.9)
+    assert pts[0]["serve_outcome"] == "ace" and pts[0]["serve_outcome_confidence"] == pytest.approx(0.9)
+    assert pts[1]["winner"] is None and pts[1]["winner_confidence"] == 0.0
+    assert pts[1]["serve_outcome"] == "fault"
+
+
 def test_analyze_stdout_is_pure_json(tmp_path, monkeypatch, capsys):
     def fake_pipeline(args):
         print("[1 audio] 0.04 s")
@@ -33,7 +49,7 @@ def test_analyze_stdout_is_pure_json(tmp_path, monkeypatch, capsys):
     video = tmp_path / "v.mp4"; video.write_bytes(b"")
     assert cli.main(["analyze", str(video), "--work", str(tmp_path / "w")]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["n_points"] == 1 and out["mode"] == "rallies" and out["sign_in_required"] is False
+    assert out["n_points"] == 1 and out["mode"] == "match" and out["sign_in_required"] is False
 
 
 def test_analyze_takes_framing_quality_and_never_refuses(tmp_path, monkeypatch, capsys):

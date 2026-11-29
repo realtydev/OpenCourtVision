@@ -5,6 +5,11 @@ Two detectors:
   strong rally after a reset pause with rally rhythm, stepping back to a first-serve fault if present.
 * `estimate_match_start` (standalone CLI): rolling 5-minute rhythm table plus, optionally, the first cluster of
   spoken score callouts in a whisper transcript.
+
+Confidence scale (0-1, on every result): 0.9+ means the start is a rally after a clear reset pause with rally
+rhythm; ~0.7 means the first rally was slow but still rhythmic; ~0.45 means no rally had rally rhythm and the
+least-bad candidate was taken; ~0.3 means no candidate rally was found at all and the warmup-core edge is
+returned. The UI applies the coach bars to these numbers; the engine never invents a start it did not measure.
 """
 import json
 import os
@@ -17,52 +22,125 @@ import numpy as np
 from ..ffmpeg import default_font, ffmpeg_bin, fontfile_opt
 from .audio import detect_hits, load_audio, loudness, time_groups
 
+# Rally rhythm: a real rally has a median inter-hit gap of at most this (s). Practice serves are spaced 3-6 s
+# apart, so a cluster at > 3.5 s median spacing is rejected as practice, not a rally.
+RHYTHM_MED_IH_S = 2.5
+# Second tier: a long rally (many hits) may legitimately be slower (moonballs, long points). Accept it, with a
+# lower confidence, rather than skipping the first real points of the match.
+SLOW_RALLY_MIN_HITS = 5
+SLOW_RALLY_MED_IH_S = 3.5
+RESET_PAUSE_S = 20.0
+FAULT_LOOKBACK_S = 15.0
+WARMUP_COVERAGE = 0.45
+WARMUP_WINDOW_S = 120.0
+
+
+def _coverage_windows(S, half):
+    """(window start, coverage) for 2-minute windows stepped every 10 s over the first half of the recording."""
+    rows = []
+    for t0 in np.arange(0, half, 10):
+        gs = [r for r in S if t0 <= r["t0"] < t0 + WARMUP_WINDOW_S and r["hits"] >= 2]
+        cov = sum(min(r["t1"], t0 + WARMUP_WINDOW_S) - r["t0"] for r in gs) / WARMUP_WINDOW_S
+        rows.append((float(t0), cov))
+    return rows
+
 
 def warmup_cutoff(R, override=None):
     """Match start = first serve after the continuous-hitting warmup ends.
-    1) warmup core: last 2-min window (first half of video) whose hit coverage >= 0.45 (near-continuous hitting).
-    2) after that, the first strong rally (>= 3 hits) that follows a reset pause >= 20 s and has rally rhythm
-       (median inter-hit <= 2.5 s; practice serves are spaced 3-6 s apart and are rejected).
+    1) warmup core: the run of 2-min windows (first half of video) whose hit coverage >= 0.45 (near-continuous
+       hitting). The core ends at the first reset pause (>= 20 s with no rally) after it: later high-coverage
+       windows belong to the match (back-to-back early points), not to the warmup, so they must not drag the
+       core -- and the start -- minutes late.
+    2) after the core, the first strong rally (>= 3 hits) that follows a reset pause >= 20 s and has rally rhythm
+       (median inter-hit <= 2.5 s; a long rally with median <= 3.5 s is accepted at lower confidence). Practice
+       serves are spaced 3-6 s apart and are rejected.
     3) step back to a serve-only hit <= 15 s before it (first-serve fault), if any.
+    Returns (start_s, evidence) where evidence carries a numeric `confidence` (0-1) and a `confidence_label`.
     Does not rely on changeover gaps (early games are often quick)."""
     if override is not None:
-        return override, {"method": "override"}
+        return override, {"method": "override", "confidence": 1.0, "confidence_label": "high"}
+    if not R:
+        return 0.0, {"warmup_core_window_start_s": None, "confidence": 0.0, "confidence_label": "low",
+                     "reason": "no rallies"}
     S = [r for r in R if r["amax"] >= 16]
     for i, r in enumerate(S):
         r["pb"] = r["t0"] - S[i - 1]["t1"] if i else r["t0"]
     half = R[-1]["t1"] / 2
-    core = None
-    for t0 in np.arange(0, half, 10):
-        gs = [r for r in S if t0 <= r["t0"] < t0 + 120 and r["hits"] >= 2]
-        cov = sum(min(r["t1"], t0 + 120) - r["t0"] for r in gs) / 120
-        if cov >= 0.45:
-            core = float(t0)
-        elif core is not None and t0 > core + 180:
-            break  # warmup = the opening run of near-continuous hitting
+    windows = _coverage_windows(S, half)
+    high = [t0 for t0, cov in windows if cov >= WARMUP_COVERAGE]
+    # First reset pause after the warmup began: the warmup core cannot extend past it.
+    reset_t0 = None
+    if high:
+        first_high = high[0]
+        for r in S:
+            if r["t0"] > first_high and r["pb"] >= RESET_PAUSE_S:
+                reset_t0 = r["t0"]
+                break
+    if reset_t0 is not None:
+        core = max((t0 for t0 in high if t0 < reset_t0), default=None)
+    else:
+        core = None
+        for t0, cov in windows:
+            if cov >= WARMUP_COVERAGE:
+                core = t0
+            elif core is not None and t0 > core + 180:
+                break  # warmup = the opening run of near-continuous hitting
     lo = core if core is not None else 0
 
     def med_ih(r):
         d = np.diff(r["times"])
         return float(np.median(d)) if len(d) else 99
 
-    rejected, start, why = [], None, None
+    def eff_pb(r):
+        """Pause before this rally measured from the last multi-hit rally, ignoring a serve-only hit in between:
+        a first-serve fault just before the first rally must not hide the reset pause that precedes it."""
+        return r.get("pb_eff", r["pb"])
+
+    for i, r in enumerate(S):
+        prev_multi = [q for q in S[:i] if q["hits"] >= 2]
+        r["pb_eff"] = r["t0"] - prev_multi[-1]["t1"] if prev_multi else r["t0"]
+
+    rejected, start, why, tier = [], None, None, None
     for r in S:
         if r["t0"] <= lo or r["hits"] < 3:
             continue
-        if r["pb"] >= 20 and med_ih(r) <= 2.5:
-            start = r["t0"]
-            why = r
+        if core is None:
+            # No warmup core was found: the recording starts with the match, so the first rally is the start.
+            start, why, tier = r["t0"], r, 0
             break
-        if r["pb"] >= 20:
-            rejected.append((round(r["t0"], 1), f"median inter-hit {med_ih(r):.1f}s (practice serves?)"))
+        if eff_pb(r) < RESET_PAUSE_S:
+            continue
+        if med_ih(r) <= RHYTHM_MED_IH_S:
+            start, why, tier = r["t0"], r, 1
+            break
+        if r["hits"] >= SLOW_RALLY_MIN_HITS and med_ih(r) <= SLOW_RALLY_MED_IH_S:
+            start, why, tier = r["t0"], r, 2
+            break
+        rejected.append((round(r["t0"], 1), f"median inter-hit {med_ih(r):.1f}s (practice serves?)"))
     if start is None:
-        return lo, {"warmup_core_window_start_s": core, "confidence": "low"}
-    prev = [r for r in S if start - 15 <= r["t0"] < start and r["hits"] == 1]
+        # No rally had rally rhythm: take the first rally after a reset pause anyway, at low confidence,
+        # rather than dropping the opening points of the match.
+        for r in S:
+            if r["t0"] > lo and r["hits"] >= 3 and eff_pb(r) >= RESET_PAUSE_S:
+                start, why, tier = r["t0"], r, 3
+                break
+    if start is None:
+        return lo, {"warmup_core_window_start_s": core, "confidence": 0.3, "confidence_label": "low",
+                    "reason": "no rally after a reset pause", "rejected_before": rejected,
+                    "reset_pause_s": reset_t0}
+    stepped_back = False
+    prev = [r for r in S if start - FAULT_LOOKBACK_S <= r["t0"] < start and r["hits"] == 1]
     if prev:
         start = prev[0]["t0"]
-    ev = {"warmup_core_window_start_s": core, "first_rally_s": why["t0"], "pause_before_s": round(why["pb"], 1),
+        stepped_back = True
+    conf = {0: 0.7, 1: 0.9, 2: 0.7, 3: 0.45}[tier]
+    if tier == 1 and eff_pb(why) >= 30:
+        conf = 0.95
+    label = "high" if conf >= 0.85 else ("medium" if conf >= 0.6 else "low")
+    ev = {"warmup_core_window_start_s": core, "first_rally_s": why["t0"], "pause_before_s": round(eff_pb(why), 1),
           "median_interhit_s": round(med_ih(why), 2), "hits": why["hits"], "rejected_before": rejected,
-          "confidence": "high" if why["pb"] >= 30 else "medium"}
+          "confidence": conf, "confidence_label": label, "tier": tier, "reset_pause_s": reset_t0,
+          "stepped_back_to_fault": stepped_back}
     return start, ev
 
 

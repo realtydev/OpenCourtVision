@@ -17,7 +17,10 @@ def changeover_games(sets):
 
 
 def assign_changeovers(segs, sets, hms):
-    """Pick the longest gaps between point segments as changeovers (one per expected changeover)."""
+    """Pick the longest gaps between point segments as changeovers (one per expected changeover).
+    With no final score (sets is None) there is nothing to assign: changeovers are unknown, not guessed."""
+    if not sets:
+        return dict(n_games=0, changeover_after_games=[], changeover_gaps=[])
     co = changeover_games(sets)
     ngames = sum(a + b for a, b in sets)
     order = sorted(range(len(segs) - 1), key=lambda i: -segs[i]["gap_after"])

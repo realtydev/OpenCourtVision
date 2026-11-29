@@ -45,19 +45,18 @@ def analyze(video, work, final=None, mode="match", teams=None, sport="tennis", l
     args = Args(video=video, work=work, final=final or (doc.get("final")), mode=mode,
                 teams=doc["teams"], story=True, region=region)
     args.callout_format = score_format
-    if mode == "match" and not args.final:
-        # free-tier friendly: fall back to rallies rather than refusing
-        args.mode = "rallies"; doc["mode"] = "rallies"
-        doc["mode_note"] = "no final score yet; ran rallies-only (free). Add --final anytime to score."
+    # Match mode no longer requires --final: the pipeline measures the score from point winners
+    # and withholds a final when winners abstain. Do not fall back to rallies-only.
     try:
         # The pipeline prints progress + its rally list to stdout; the app CLI's stdout must be exactly one JSON doc.
         with contextlib.redirect_stdout(sys.stderr):
             rep = pipeline_run(args)
     except SystemExit as e:
-        # pipeline refuses match without --final; already handled above, but be safe
         raise RuntimeError(str(e))
     doc["report"] = {k: rep.get(k) for k in ("mode", "match_start_s", "match_start_hms", "checks", "highlights",
-                                             "cut_total_s", "stage_times_s", "mode_suggestion") if k in rep}
+                                             "cut_total_s", "stage_times_s", "mode_suggestion",
+                                             "final_score_measured", "final_override",
+                                             "winners_accepted", "winners_abstained") if k in rep}
     if not doc.get("points"):
         doc["points"] = points_from_segments(work, doc)
     if framing:
@@ -79,11 +78,25 @@ def points_from_segments(work, doc):
     out = []
     with open(path) as f:
         for row in csv.DictReader(f):
+            winner = row.get("winner") or None
+            if winner == "":
+                winner = None
+            try:
+                wconf = float(row["winner_confidence"]) if row.get("winner_confidence") not in (None, "") else 0.0
+            except (TypeError, ValueError):
+                wconf = 0.0
+            try:
+                sconf = float(row["serve_outcome_confidence"]) if row.get("serve_outcome_confidence") not in (None, "") else 0.0
+            except (TypeError, ValueError):
+                sconf = 0.0
             out.append(dict(id=int(row["idx"]), kind="point",
                             A=float(row["start_s"]), B=float(row["end_s"]),
                             first_hit=float(row["first_hit_s"]), last_hit=float(row["end_s"]) - 2.0,
                             hits=int(row["hits"]), react=float(row.get("react_db") or 0),
-                            favorite=False, winner=None, winner_src=None, winner_confidence=0.5,
+                            favorite=False, winner=winner, winner_src=("model" if winner in ("A", "B") else None),
+                            winner_confidence=wconf,
+                            serve_outcome=row.get("serve_outcome") or None,
+                            serve_outcome_confidence=sconf,
                             bounce=None, bounce_confidence=0.5, player_id=None, player_id_confidence=0.5,
                             sources=["audio"]))
     return out

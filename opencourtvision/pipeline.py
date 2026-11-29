@@ -26,7 +26,9 @@ from .utils import StageTimer, hms
 
 def add_arguments(ap):
     ap.add_argument("video", help="match video (fixed camera, with audio)")
-    ap.add_argument("--final", help='final score, e.g. "6-4 6-3" (required in match mode)')
+    ap.add_argument("--final", help='final score, e.g. "6-4 6-3" (optional override only: the measured final '
+                    "score comes from the point winners replayed through the rules, and a supplied final is "
+                    "flagged as an override, never reported as a measured engine result)")
     ap.add_argument("--mode", choices=("match", "rallies"), default="match",
                     help="match: score engine + points; rallies: rallies-only (practice, drills, partial clips), no score keeping")
     ap.add_argument("--reel-order", choices=("length", "rank"), default="length", help="rallies mode: reel order (no won/lost weighting)")
@@ -55,6 +57,9 @@ def add_arguments(ap):
 def checks(segs, games):
     ng = games["n_games"]
     real = [s for s in segs if not s["fault_like"]]
+    if ng == 0:      # no final score supplied: there is no expected point count to check against
+        return {"segments": len(segs), "fault_like": len(segs) - len(real), "point_like": len(real),
+                "expected_points_range": None, "count_ok": True}
     return {"segments": len(segs), "fault_like": len(segs) - len(real), "point_like": len(real),
             "expected_points_range": (4 * ng, 10 * ng), "count_ok": 4 * ng <= len(real) <= 10 * ng}
 
@@ -102,9 +107,10 @@ def run(A):
     P = lambda f: os.path.join(W, f)  # noqa: E731
     T = StageTimer()
     mode = getattr(A, "mode", "match") or "match"
-    if mode == "match" and not A.final:
-        raise SystemExit("--final is required in match mode (or use --mode rallies)")
-    sets = parse_final(A.final) if mode == "match" else None
+    # --final is an optional override, not a requirement: the measured score comes from the point winners
+    # replayed through the rules (see below). Without it, sets is None and gap fill / changeovers do not
+    # depend on a final score.
+    sets = parse_final(A.final) if (mode == "match" and A.final) else None
 
     with T("1 audio"):
         w = P("audio_16k.wav")
@@ -149,6 +155,12 @@ def run(A):
         else:
             segs = build_segments(R, start, KF, duration(A.video), A.lead, A.tail, A.merge_gap)
         games = assign_changeovers(segs, sets, hms)
+    from .scoring.replay import entries_from_segments
+    from .scoring.winner import annotate_points
+    annotate_points(segs)          # winner / winner_confidence on every segment (abstain = None / 0.0)
+    score_format = getattr(A, "callout_format", callout_validation_format(getattr(A, "sport", None) or "tennis"))
+    # Known first-serve faults are not scored points; serve outcomes fill in ace / double-fault winners.
+    winner_entries = entries_from_segments(segs, fmt=score_format)
 
     # reaction loudness after the last hit, relative to the 3 s before the first hit
     for s in segs:
@@ -173,17 +185,26 @@ def run(A):
 
     co = set(c[0] - 1 for c in games["changeover_gaps"])
     with open(P("segments.csv"), "w") as fh:
-        fh.write("idx,start_s,end_s,dur_s,start_hms,end_hms,first_hit_s,lead_in_s,hits,rallies,fault_like,serve_only,gap_after_s,changeover_after,react_db,highlight\n")
+        fh.write("idx,start_s,end_s,dur_s,start_hms,end_hms,first_hit_s,lead_in_s,hits,rallies,fault_like,serve_only,gap_after_s,changeover_after,react_db,winner,winner_confidence,serve_outcome,serve_outcome_confidence,highlight\n")
         for i, s in enumerate(segs):
             fh.write(f"{i + 1},{s['A']:.6f},{s['B']:.6f},{s['B'] - s['A']:.3f},{hms(s['A'])},{hms(s['B'])},{s['rallies'][0]['t0']:.2f},"
                      f"{s['rallies'][0]['t0'] - s['A']:.2f},{s['hits']},{len(s['rallies'])},{int(s['fault_like'])},{int(s['serve_only'])},"
-                     f"{s['gap_after']:.1f},{int(i in co)},{s['react']:.1f},{why.get(i, '') if i in hl else ''}\n")
+                     f"{s['gap_after']:.1f},{int(i in co)},{s['react']:.1f},{s.get('winner') or ''},"
+                     f"{s.get('winner_confidence') or 0:.2f},{s.get('serve_outcome') or ''},"
+                     f"{s.get('serve_outcome_confidence') or 0:.2f},{why.get(i, '') if i in hl else ''}\n")
 
     chk = checks(segs, games)
-    # A manual --final was already applied above via assign_changeovers. Inferred scoring always runs.
-    score_format = getattr(A, "callout_format", callout_validation_format(getattr(A, "sport", None) or "tennis"))
+    # Per-point winners from whatever evidence each segment carries (audio-only segments abstain), then the
+    # running score replayed from those winners through the rules. A supplied --final is an override only:
+    # it is never used to drive the measured score, and gap fill above never depended on it.
+    from .scoring.replay import cross_check_callouts, final_score, replay_points
+    replayed = replay_points(winner_entries, fmt=score_format)
+    measured_final = final_score(winner_entries, fmt=score_format)
+    # Callouts are a cross-check on the replayed score, never its source.
     tl = score_timeline(segs, C, start, fmt=score_format)
     write_score_csv(tl, P("score_timeline.csv"))
+    mismatches = cross_check_callouts(replayed, [dict(point=r["point"], text=r["callout"]) for r in tl
+                                                 if r["callout"]])
     chk["callouts_matched"] = sum(r["conf"] == "callout" for r in tl)
     chk["discrepancies"] = [(r["point"], hms(r["start"]), r["flag"]) for r in tl if r["flag"]]
     ends = [segs[c[0] - 1]["B"] for c in games["changeover_gaps"]]
@@ -195,7 +216,12 @@ def run(A):
     cf = found_callouts(C, start)
     rep = dict(mode="match", mode_suggestion=suggestion, match_start_s=start, match_start_hms=hms(start), warmup_evidence=ev, games=games, checks=chk, n_callouts=len(cf),
                callouts=cf[:200], highlights=[(i + 1, hms(segs[i]["A"]), round(segs[i]["B"] - segs[i]["A"], 1), why[i]) for i in hl],
-               cut_total_s=round(sum(s["B"] - s["A"] for s in segs), 1), stage_times_s=T.times)
+               cut_total_s=round(sum(s["B"] - s["A"] for s in segs), 1), stage_times_s=T.times,
+               final_score_measured=measured_final,
+               final_override=dict(value=A.final, role="override", measured=False) if A.final else None,
+               winners_accepted=sum(1 for w in winner_entries if w["winner"] in ("A", "B")),
+               winners_abstained=sum(1 for w in winner_entries if w["winner"] not in ("A", "B")),
+               score_timeline_winners=replayed, callout_mismatches=mismatches)
     json.dump(rep, open(P("swingcut_report.json"), "w"), indent=1, default=str)
     print(json.dumps({k: v for k, v in rep.items() if k != "callouts"}, indent=1, default=str))
     if A.render:

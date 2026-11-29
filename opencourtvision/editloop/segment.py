@@ -105,6 +105,12 @@ def attach_faults(points, p=None):
     return out
 
 
+def _with_serve_outcomes(clips):
+    """Serve-outcome classification on the finished clip list (both segmenters)."""
+    from ..scoring.serve import classify_serves
+    return classify_serves(clips)
+
+
 def segment_match(le, bg, start, sets, flags, KF=None, dur=None, cues=None, lead=4.0, steps=None, lb=None, smart=False):
     """E1 (+E3 if flags.gap_fill) (+fault attach) (+motion cues if flags.vision_rally_cues and cues given) -> clips.
     smart=True (needs lb): evidence-based boundaries and non-point rejection (editloop/smart.py) instead of fixed
@@ -129,7 +135,7 @@ def segment_match(le, bg, start, sets, flags, KF=None, dur=None, cues=None, lead
             from .motion import live_gate
             S = live_gate(S, cues)                  # US: drops whole idle-court clips only; boundaries stay audio
         if steps is not None: steps["+smart"] = S; steps["rejected"] = rej
-        return check(finish(S, KF, dur), flags.allowed_sources)
+        return check(_with_serve_outcomes(finish(S, KF, dur)), flags.allowed_sources)
     if flags.vision_rally_cues and cues is not None and getattr(flags, "motion_boundaries", False):
         from .motion import apply_cues
         P = apply_cues(P, cues, R, start, sets)
@@ -141,4 +147,4 @@ def segment_match(le, bg, start, sets, flags, KF=None, dur=None, cues=None, lead
     else:
         P = attach_faults(P)
         if steps is not None: steps["+fault_attach"] = P
-    return check(clip_bounds(P, KF, dur, lead), flags.allowed_sources)
+    return check(_with_serve_outcomes(clip_bounds(P, KF, dur, lead)), flags.allowed_sources)

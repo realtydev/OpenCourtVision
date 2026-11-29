@@ -51,8 +51,21 @@ def test_rallies_only_mode_pipeline(clips, tmp_path):
     assert doc["suggestion"]["suggested"] in ("match", "rallies")
 
 
-def test_match_mode_requires_final(tmp_path):
-    import pytest
-    a = add_arguments(argparse.ArgumentParser()).parse_args(["x.mp4", "--work", str(tmp_path)])
-    with pytest.raises(SystemExit):
-        run(a)
+def test_match_mode_without_final_runs_and_withholds_measured_final(clips, tmp_path):
+    """--final is an optional override, not a requirement: match mode runs without it, the measured
+    final is withheld (audio-only segments abstain on winners), and no override is recorded."""
+    gt = json.load(open(clips["match_sim"]["gt"]))
+    work = str(tmp_path / "work")
+    a = add_arguments(argparse.ArgumentParser()).parse_args([clips["match_sim"]["mp4"], "--work", work])
+    assert a.final is None
+    rep = run(a)
+    assert abs(rep["match_start_s"] - gt["match_start_s"]) <= 2.1
+    assert rep["final_override"] is None
+    assert rep["final_score_measured"]["measured"] is False
+    assert rep["winners_accepted"] == 0
+    # audio-only points abstain; known first-serve faults are not counted as scored points
+    assert rep["winners_abstained"] >= 1
+    assert rep["winners_abstained"] <= rep["checks"]["segments"]
+    assert os.path.exists(os.path.join(work, "segments.csv"))
+    assert "winner" in open(os.path.join(work, "segments.csv")).readline()
+    assert os.path.exists(os.path.join(work, "swingcut_report.json"))

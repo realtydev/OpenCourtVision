@@ -29,25 +29,31 @@ def _state_dict(st, fmt):
 
 def score_timeline(points, meta):
     """Rules-exact score before / after every point. A point with an unknown winner keeps the score and marks every later
-    entry unverified; a point after match end is flagged rather than crashing."""
+    entry unverified; a point after match end is flagged rather than crashing. Each row also carries the point's
+    winner_confidence (0.0 when the winner is unknown) and score_confidence (weakest accepted winner confidence so
+    far; 0.0 once any point abstained)."""
     from ..scoring.rules import advance, initial_state
     fmt = _fmt(meta)
     st = initial_state(fmt, meta.get("first_server") or "A")
     verified, out, states = True, [], {}
+    worst = 1.0
     for p in sorted(points, key=lambda p: p["first_hit"]):
         if p.get("kind", "point") != "point":
             continue
         before = st
         w = p.get("winner")
         note = None
+        conf = float(p.get("winner_confidence") or 0.0) if w in ("A", "B") else 0.0
         if w in ("A", "B") and not st.done:
             st = advance(st, w, fmt)
+            worst = min(worst, conf)
         else:
             verified = False
             note = "match_already_over" if st.done else "winner_unknown"
         states[p["id"]] = (before, verified and w in ("A", "B"))
-        out.append(dict(point=p["id"], t=p["first_hit"], winner=w, before=_state_dict(before, fmt), after=_state_dict(st, fmt),
-                        verified=verified, note=note))
+        out.append(dict(point=p["id"], t=p["first_hit"], winner=w, winner_confidence=conf,
+                        before=_state_dict(before, fmt), after=_state_dict(st, fmt),
+                        verified=verified, score_confidence=0.0 if not verified else worst, note=note))
     return out, states
 
 
