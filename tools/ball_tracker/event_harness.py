@@ -82,6 +82,7 @@ def summarise_event(row):
 
 def score_hits(evs, shots, t0, fps, y_net, win=3):
     """Match hit events one-to-one to labelled contact frames."""
+    shots = list(shots)
     hit_frames = [round(e["t"] * fps) for e in evs if e.get("kind") == "hit"]
     shot_frames = [round((s["t"] - t0) * fps) for s in shots]
     offsets = {j: hit_frames[i] - shot_frames[j] for i, j in pair_hits(hit_frames, shot_frames, win)}

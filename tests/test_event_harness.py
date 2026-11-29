@@ -24,7 +24,7 @@ def test_hit_matching_maximizes_matches_before_minimizing_offset():
         {"t": 10 + 100 / 30, "hit_xy": [2., 5.]},
     ]
 
-    summary = summarise_event(score_hits(events, shots, t0=10, fps=30, y_net=280, win=4))
+    summary = summarise_event(score_hits(iter(events), iter(shots), t0=10, fps=30, y_net=280, win=4))
 
     assert summary["recall"] == 1
     assert summary["recall_pm1"] == 0
