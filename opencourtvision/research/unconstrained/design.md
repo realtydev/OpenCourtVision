@@ -98,6 +98,14 @@ consistent contrast down to the visible end. A proposed foot goes through the sa
 foot. If both posts produce poses, the poses must agree across the court. The helper requires clear shaft contrast. Use it
 with measured shared-frame support labels and known intrinsics.
 
+To use this initializer on a motion-aware timeline, pass a `net_supports` sequence to
+`fit_view_timeline`, with each labelled mapping indexed alongside its undistorted
+`paint_frames` image on the source clock. Explicit landmark observations take priority.
+At reliable samples without those observations, a successful post fit can initialize the
+view or restore it after motion. A requested post fit with inadequate evidence or a missing
+image clears the active pose. When neither kind of support observation is supplied, the
+existing paint-only refit can use the last support-backed reference.
+
 `fit_view_timeline` combines per-sample landmark observations with `robust.camera_motion.analyze`
 output for the same times. It can reuse the last pose across reliable samples within the allowed
 offset in motion proxy pixels. The last fit must also be at most five seconds old by default.
