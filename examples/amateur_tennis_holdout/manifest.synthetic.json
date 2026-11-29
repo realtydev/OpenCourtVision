@@ -1,0 +1,351 @@
+{
+  "schema": "ocv.amateur_tennis_holdout.v1",
+  "dataset_revision": "synthetic-v1",
+  "sampling_rule": "Two adjacent synthetic windows per view",
+  "matches": [
+    {
+      "match_id": "fixture-development",
+      "venue_id": "fixture-development-court",
+      "split": "development",
+      "discipline": "singles",
+      "views": [
+        {
+          "view_id": "development-main",
+          "image_size": [1280, 720],
+          "time_base": [1, 1000],
+          "media_zero_pts": 1000,
+          "recording_group_id": "fixture-development-recording",
+          "primary": true,
+          "source": {
+            "source_id": "fixture:development-main",
+            "url": "https://example.invalid/development-main",
+            "uploader": "Synthetic fixture",
+            "attribution": "OpenCourtVision generated fixture",
+            "footage_license": "MIT fixture",
+            "license_checked_on": "2000-01-01",
+            "label_license": "MIT",
+            "sha256": "b0a5dcee44b49c4338651d8ae90a74bda2e5c9e35f03667cb9dace42631738a0"
+          },
+          "rotation_deg": 0,
+          "frame_count": 5,
+          "windows": [
+            {
+              "window_id": "development-main-1",
+              "context_pts": [1000, 1111],
+              "scoring_pts": [1004, 1090],
+              "exposures": [
+                [0, 1004],
+                [1, 1037],
+                [2, 1090],
+                [3, 1110]
+              ],
+              "reviewed": {
+                "bounce": [
+                  [1004, 1090]
+                ],
+                "contact": [
+                  [1004, 1090]
+                ]
+              },
+              "events": [
+                {
+                  "event_id": "development-main-contact",
+                  "kind": "contact",
+                  "pts": 1038,
+                  "possible_pts": [1037, 1042],
+                  "side": "near",
+                  "status": "ok"
+                }
+              ]
+            },
+            {
+              "window_id": "development-main-2",
+              "context_pts": [1030, 1190],
+              "scoring_pts": [1090, 1190],
+              "exposures": [
+                [1, 1037],
+                [2, 1090],
+                [3, 1110],
+                [4, 1168]
+              ],
+              "reviewed": {
+                "bounce": [
+                  [1090, 1190]
+                ],
+                "contact": [
+                  [1090, 1190]
+                ]
+              },
+              "events": [
+                {
+                  "event_id": "development-main-bounce",
+                  "kind": "bounce",
+                  "pts": null,
+                  "possible_pts": [1110, 1168],
+                  "side": "unknown",
+                  "status": "skip"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "view_id": "development-alternate",
+          "image_size": [1280, 720],
+          "time_base": [1, 1000],
+          "media_zero_pts": 1000,
+          "recording_group_id": "fixture-development-recording",
+          "primary": false,
+          "source": {
+            "source_id": "fixture:development-alternate",
+            "url": "https://example.invalid/development-alternate",
+            "uploader": "Synthetic fixture",
+            "attribution": "OpenCourtVision generated fixture",
+            "footage_license": "MIT fixture",
+            "license_checked_on": "2000-01-01",
+            "label_license": "MIT",
+            "sha256": "8ccbba21de2e20dfa943ad211cce9ec1f875bf65f9e827a330d46e36fe49a4d2"
+          },
+          "rotation_deg": 0,
+          "frame_count": 5,
+          "windows": [
+            {
+              "window_id": "development-alternate-1",
+              "context_pts": [1000, 1111],
+              "scoring_pts": [1004, 1090],
+              "exposures": [
+                [0, 1004],
+                [1, 1037],
+                [2, 1090],
+                [3, 1110]
+              ],
+              "reviewed": {
+                "bounce": [
+                  [1004, 1090]
+                ],
+                "contact": [
+                  [1004, 1090]
+                ]
+              },
+              "events": [
+                {
+                  "event_id": "development-alternate-contact",
+                  "kind": "contact",
+                  "pts": 1038,
+                  "possible_pts": [1037, 1042],
+                  "side": "near",
+                  "status": "ok"
+                }
+              ]
+            },
+            {
+              "window_id": "development-alternate-2",
+              "context_pts": [1030, 1190],
+              "scoring_pts": [1090, 1190],
+              "exposures": [
+                [1, 1037],
+                [2, 1090],
+                [3, 1110],
+                [4, 1168]
+              ],
+              "reviewed": {
+                "bounce": [
+                  [1090, 1190]
+                ],
+                "contact": [
+                  [1090, 1190]
+                ]
+              },
+              "events": [
+                {
+                  "event_id": "development-alternate-bounce",
+                  "kind": "bounce",
+                  "pts": null,
+                  "possible_pts": [1110, 1168],
+                  "side": "unknown",
+                  "status": "skip"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "match_id": "fixture-validation",
+      "venue_id": "fixture-validation-court",
+      "split": "validation",
+      "discipline": "singles",
+      "views": [
+        {
+          "view_id": "validation-main",
+          "image_size": [1280, 720],
+          "time_base": [1, 1000],
+          "media_zero_pts": 1000,
+          "recording_group_id": "fixture-validation-recording",
+          "primary": true,
+          "source": {
+            "source_id": "fixture:validation-main",
+            "url": "https://example.invalid/validation-main",
+            "uploader": "Synthetic fixture",
+            "attribution": "OpenCourtVision generated fixture",
+            "footage_license": "MIT fixture",
+            "license_checked_on": "2000-01-01",
+            "label_license": "MIT",
+            "sha256": "dd8cfa86f965b5ffbd0df166d697aef5f6053c28deff2df1df284d7787643e46"
+          },
+          "rotation_deg": 0,
+          "frame_count": 5,
+          "windows": [
+            {
+              "window_id": "validation-main-1",
+              "context_pts": [1000, 1111],
+              "scoring_pts": [1004, 1090],
+              "exposures": [
+                [0, 1004],
+                [1, 1037],
+                [2, 1090],
+                [3, 1110]
+              ],
+              "reviewed": {
+                "bounce": [
+                  [1004, 1090]
+                ],
+                "contact": [
+                  [1004, 1090]
+                ]
+              },
+              "events": [
+                {
+                  "event_id": "validation-main-contact",
+                  "kind": "contact",
+                  "pts": 1038,
+                  "possible_pts": [1037, 1042],
+                  "side": "near",
+                  "status": "ok"
+                }
+              ]
+            },
+            {
+              "window_id": "validation-main-2",
+              "context_pts": [1030, 1190],
+              "scoring_pts": [1090, 1190],
+              "exposures": [
+                [1, 1037],
+                [2, 1090],
+                [3, 1110],
+                [4, 1168]
+              ],
+              "reviewed": {
+                "bounce": [
+                  [1090, 1190]
+                ],
+                "contact": [
+                  [1090, 1190]
+                ]
+              },
+              "events": [
+                {
+                  "event_id": "validation-main-bounce",
+                  "kind": "bounce",
+                  "pts": null,
+                  "possible_pts": [1110, 1168],
+                  "side": "unknown",
+                  "status": "skip"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "match_id": "fixture-test",
+      "venue_id": "fixture-test-court",
+      "split": "test",
+      "discipline": "singles",
+      "views": [
+        {
+          "view_id": "test-main",
+          "image_size": [1280, 720],
+          "time_base": [1, 1000],
+          "media_zero_pts": 1000,
+          "recording_group_id": "fixture-test-recording",
+          "primary": true,
+          "source": {
+            "source_id": "fixture:test-main",
+            "url": "https://example.invalid/test-main",
+            "uploader": "Synthetic fixture",
+            "attribution": "OpenCourtVision generated fixture",
+            "footage_license": "MIT fixture",
+            "license_checked_on": "2000-01-01",
+            "label_license": "MIT",
+            "sha256": "507223bf21411cac634b95483e7488f0be842382f62c94663eed797a9bf1b8c2"
+          },
+          "rotation_deg": 0,
+          "frame_count": 5,
+          "windows": [
+            {
+              "window_id": "test-main-1",
+              "context_pts": [1000, 1111],
+              "scoring_pts": [1004, 1090],
+              "exposures": [
+                [0, 1004],
+                [1, 1037],
+                [2, 1090],
+                [3, 1110]
+              ],
+              "reviewed": {
+                "bounce": [
+                  [1004, 1090]
+                ],
+                "contact": [
+                  [1004, 1090]
+                ]
+              },
+              "events": [
+                {
+                  "event_id": "test-main-contact",
+                  "kind": "contact",
+                  "pts": 1038,
+                  "possible_pts": [1037, 1042],
+                  "side": "near",
+                  "status": "ok"
+                }
+              ]
+            },
+            {
+              "window_id": "test-main-2",
+              "context_pts": [1030, 1190],
+              "scoring_pts": [1090, 1190],
+              "exposures": [
+                [1, 1037],
+                [2, 1090],
+                [3, 1110],
+                [4, 1168]
+              ],
+              "reviewed": {
+                "bounce": [
+                  [1090, 1190]
+                ],
+                "contact": [
+                  [1090, 1190]
+                ]
+              },
+              "events": [
+                {
+                  "event_id": "test-main-bounce",
+                  "kind": "bounce",
+                  "pts": null,
+                  "possible_pts": [1110, 1168],
+                  "side": "unknown",
+                  "status": "skip"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
