@@ -1,0 +1,103 @@
+"""Decode native presentation samples for opt-in stereo court research."""
+
+import os
+import re
+import subprocess
+from collections.abc import Callable
+from fractions import Fraction
+from math import ceil, floor, isfinite
+
+import numpy as np
+
+from ...ffmpeg import ffmpeg_bin
+from .court_sequence import CourtSample, CourtView
+
+_TIME_BASE = re.compile(r"\[Parsed_showinfo_\d+ @ [^\]]+\] config in time_base: (\d+/\d+),")
+_FRAME = re.compile(
+    r"\[Parsed_showinfo_\d+ @ [^\]]+\] n:\s*(\d+) pts:\s*(-?\d+) pts_time:[^\n]+? fmt:gray [^\n]+? s:(\d+)x(\d+) "
+)
+
+
+def court_view_from_video(
+    path, *, intrinsics, image_size, window_s, offset_s, motion_size=(160, 90), stride=1,
+    max_samples=120, support_layout=None, observe: Callable[[float, np.ndarray], CourtSample] | None = None,
+):
+    """Make one CourtView from an already-undistorted video and one source window.
+
+    The half-open window is on the source media clock, including any video
+    delay relative to audio. Keep every stride-th decoded frame inside it.
+    Intrinsics describe the coded image orientation. The optional callback
+    receives the native presentation time and full-size grayscale frame for
+    same-frame cues. Only callback-selected paint and net images are retained
+    as observations. With no callback the view contains motion proxies alone.
+
+    max_samples bounds the buffered output. Longer sections require an explicit
+    larger limit or a shorter window. Presentation times still need an
+    independently justified exposure and synchronization error bound.
+    """
+    import cv2
+
+    start, end = map(float, window_s)
+    if not (isfinite(start) and isfinite(end) and 0 <= start < end):
+        raise ValueError("video window must be finite, increasing and nonnegative")
+    width, height = image_size
+    proxy_width, proxy_height = motion_size
+    if (
+        any(type(value) is not int or value < 2 for value in (*image_size, *motion_size))
+        or proxy_width > width or proxy_height > height
+    ):
+        raise ValueError("image and motion sizes must be integer dimensions with no proxy upscaling")
+    if type(stride) is not int or type(max_samples) is not int or min(stride, max_samples) < 1:
+        raise ValueError("stride and max_samples must be positive integers")
+
+    # showinfo runs on the very frames sent to rawvideo, before any muxer time
+    # conversion. Parse ticks plus the filter time base, not rounded pts_time.
+    # Seek to an earlier whole second. Leave room for trim's rounding to
+    # decoder ticks, and apply the exact window before counting the stride.
+    filters = (
+        f"trim=end={ceil(end) + 1},select='gte(t,{start})*lt(t,{end})',"
+        f"select='not(mod(n,{stride}))',format=gray,showinfo=checksum=0"
+    )
+    seek = ["-ss", str(floor(start))] if start >= 1 else []
+    decoded = subprocess.run([
+        ffmpeg_bin(), "-nostdin", "-hide_banner", "-loglevel", "info", "-xerror",
+        "-copyts", "-start_at_zero", "-noautorotate", *seek, "-i", os.fspath(path), "-map", "0:v:0",
+        "-vf", filters, "-fps_mode", "passthrough", "-frames:v", str(max_samples + 1),
+        "-c:v", "rawvideo", "-threads:v", "1", "-f", "rawvideo", "pipe:1",
+    ], check=True, capture_output=True)
+    log = decoded.stderr.decode(errors="replace")
+    bases = _TIME_BASE.findall(log)
+    records = _FRAME.findall(log)
+    if len(bases) != 1 or bases[0].endswith("/0"):
+        raise ValueError("video samples must share a single presentation time base")
+    count = len(records)
+    if count > max_samples:
+        raise ValueError("video window exceeds max_samples")
+    if count == 0:
+        raise ValueError("video window contains no presentation samples")
+    if len(decoded.stdout) != count * width * height or any(
+        (int(index), int(w), int(h)) != (i, width, height)
+        for i, (index, _, w, h) in enumerate(records)
+    ):
+        raise ValueError("decoded video pixels and presentation samples must match the calibrated image size")
+    # Match the select filter's conversion from ticks to seconds.
+    seconds_per_tick = float(Fraction(bases[0]))
+    times = [int(pts) * seconds_per_tick for _, pts, _, _ in records]
+    if not (start <= times[0] <= times[-1] < end) or any(a >= b for a, b in zip(times, times[1:])):
+        raise ValueError("video presentation times must be strictly increasing within the source window")
+
+    frames = np.frombuffer(decoded.stdout, dtype=np.uint8).reshape(count, height, width)
+    proxies = np.empty((count, proxy_height, proxy_width), dtype=np.float32)
+    samples = []
+    for i, (t_s, frame) in enumerate(zip(times, frames)):
+        proxies[i] = cv2.resize(frame, motion_size, interpolation=cv2.INTER_AREA)
+        if observe is None:
+            sample = CourtSample(t_s)
+        else:
+            # A callback may retain a frame. Give it independent storage so
+            # keeping a selected paint/net image doesn't pin the decode buffer.
+            sample = observe(t_s, frame.copy())
+            if not isinstance(sample, CourtSample) or sample.t_s != t_s:
+                raise ValueError("observations must use their decoded presentation timestamp")
+        samples.append(sample)
+    return CourtView(tuple(samples), proxies, intrinsics, image_size, offset_s, support_layout)
