@@ -61,20 +61,25 @@ def ground_point(kp):
 
 
 def interpolate_gaps(kp, max_gap=5):
-    """Linearly fill NaN runs of at most max_gap frames per joint/coordinate."""
-    kp = np.array(kp, float); T = kp.shape[0]; t = np.arange(T)
-    flat = kp.reshape(T, -1)
-    for c in range(flat.shape[1]):
-        v = flat[:, c]; ok = ~np.isnan(v)
-        if ok.sum() < 2 or ok.all(): continue
-        filled = np.interp(t, t[ok], v[ok])
-        bad = ~ok; i = 0
-        while i < T:
-            if bad[i]:
-                j = i
-                while j < T and bad[j]: j += 1
-                if i > 0 and j < T and j - i <= max_gap: v[i:j] = filled[i:j]
-                i = j
-            else:
-                i += 1
-    return flat.reshape(kp.shape)
+    """Fill bounded NaN runs of at most max_gap frames per joint coordinate."""
+    result = np.array(kp, dtype=float, order="C")
+    frame_count = result.shape[0]
+    if frame_count < 3:
+        return result
+
+    times = np.arange(frame_count)
+    for coordinates in result.reshape(frame_count, -1).T:
+        observed = ~np.isnan(coordinates)
+        observed_count = np.count_nonzero(observed)
+        if observed_count < 2 or observed_count == frame_count:
+            continue
+
+        edges = np.flatnonzero(np.diff(observed, prepend=True, append=True))
+        starts, stops = edges[::2], edges[1::2]
+        fillable = (starts > 0) & (stops < frame_count) & (stops - starts <= max_gap)
+        if not fillable.any():
+            continue
+        filled = np.interp(times, times[observed], coordinates[observed])
+        for start, stop in zip(starts[fillable], stops[fillable]):
+            coordinates[start:stop] = filled[start:stop]
+    return result
