@@ -148,7 +148,9 @@ def analyze_local_video(path, labels):
             ambiguous += 1
             ambiguous_segments.update(segment_ids)
         else:
-            by_segment[segment_ids[0]].append("skip" if point.get("kind") == "non_point" else point.get("winner"))
+            # The app export retains serve outcome separately from segment kind.
+            non_point = point.get("kind") == "non_point" or point.get("serve_outcome") == "fault"
+            by_segment[segment_ids[0]].append("skip" if non_point else point.get("winner"))
 
     rows = [
         {"idx": idx, "winner": choices[0]}
