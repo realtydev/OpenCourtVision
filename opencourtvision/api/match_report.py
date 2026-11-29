@@ -189,6 +189,20 @@ def apply_model_rescore(scoring, updates):
     return out
 
 
+def classify_line_distance(distance_m):
+    """Return the MatchReport call and band from a signed distance in metres.
+
+    Positive means inside. A distance within 3 cm of the line carries no
+    in/out verdict; a close call extends through 10 cm on either side.
+    """
+    if distance_m is None or isinstance(distance_m, (bool, np.bool_)) or not math.isfinite(distance_m):
+        return "abstain", "unobserved"
+    magnitude = abs(distance_m)
+    if magnitude <= 0.03:
+        return "unsure", "unsure_band"
+    return ("in" if distance_m > 0 else "out"), ("close" if magnitude <= 0.10 else "clear")
+
+
 def bin_bounce_heatmap(
     points, *, bin_x_m, bin_y_m, confidence=1.0,
     margin_m=None, court_width_m=None, court_length_m=None, no_bounce_points=(),
