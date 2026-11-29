@@ -163,13 +163,29 @@ Set `auto_initialize=True` on a `CourtView` and supply `paint_frame` at selected
 exposures where the court and net are visible. Use `resolve_orientation=True` for
 reconstruction. Each camera assigns its own local end, and the stereo check resolves
 their relative assignment. Once a view has an accepted pose, its paint-only motion
-updates keep that end assignment. The coarse search runs only before the first fit,
-on reliable exposures selected by the caller. Use the existing manual input path
+updates and background-assisted recovery keep that end assignment. The coarse
+search runs only before the first fit, on reliable exposures selected by the caller. Use the existing manual input path
 when supplying independently labelled landmarks, net supports or oriented seeds.
 Choose the support layout independently of match format.
 
 [Fast camera calibration for sports video](https://dirk-farin.net/publications/data/Farin2005d.pdf) ·
 [ArtLabss court tracking](https://github.com/ArtLabss/tennis-tracking/blob/3a633be55f13667649c385ff76055176bf074c6b/court_detector.py#L342-L408)
+
+### Reacquire an automatically initialized view after motion
+
+After a failed local paint update at a reliable exposure, an automatically initialized
+view can transfer its last verified court homography using background features. The
+matcher masks the court, net and supports in both images and requires reciprocal ORB
+matches with spatially distributed inliers. The transferred seed still needs a fresh
+paint and net fit in the same local court frame. The recovered projection must leave
+enough matching background points outside the court in the new image.
+
+Select a full-resolution paint frame where the post-move court and some of the previous
+background are visible. A cut, an unreliable exposure or insufficient background leaves
+the pose withheld. The similarity transfer can handle modest moves, with larger
+perspective changes potentially requiring a new calibration.
+
+[OpenCV similarity estimation](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html#gab3c8822e3f6af0ebf862c382826e0304)
 
 ### Shared court observations from calibrated views
 
@@ -241,6 +257,25 @@ Each sample needs the band and both shoulders in frame. A partly cropped view ca
 provide a height when there is enough support on both sides. It masks the projected
 ground-line templates so a far service line cannot substitute for a cord. The 0.55–1.30 m search interval is a bound on the image search. Missing tape,
 strong foreshortening and a competing band can all leave the height unresolved.
+
+### Estimate clearance near the centre of the net
+
+`net_clearance.centre_net_clearances(result)` consumes checked stereo positions
+and the timestamped centre tape estimates in both views. It uses a directly
+observed plane crossing or interpolates within a short bracket on the match
+clock. It withholds long gaps, off-centre passages and cases where the fresh
+tape measurements are missing or disagree. One fresh tape view can contribute
+on its own, with its source retained in the result.
+
+The signed estimate is ball-centre height minus the ball radius and the
+measured centre-tape height. The default radius comes from the existing
+standard-tennis ball model. The result includes the crossing bracket and the
+tape observations it used. Calibration uncertainty, interpolation and local
+tape sag can change the actual clearance. The estimate supplies geometric
+evidence for later trajectory analysis. Contact, a net-cord outcome or a
+scoring decision still requires separate observed evidence.
+
+[ITF Rules of Tennis, Rules 22 and 25 and Appendix I](https://www.world.tennis/media/7221/2026-rules-of-tennis-english.pdf)
 
 ### Read a source window from video
 

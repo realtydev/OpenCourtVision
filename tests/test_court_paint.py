@@ -935,6 +935,62 @@ def test_stereo_analysis_records_only_measured_net_height_and_in_play_format():
     assert result.points == ()
 
 
+def _reconstruct_measured_net_crossing(heights, *, gap=False, stale=False, x_offset=.04):
+    from opencourtvision.research.unconstrained.clock_bound import VerifiedClockOffset
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    times = np.array([.96, .98, 1.02, 1.04])
+    if stale:
+        times = np.r_[.2, times]
+    truth = np.column_stack((TARGET[0] + x_offset + (times - 1) * .3, TARGET[1] + (times - 1) * 15, .94 - (times - 1) * .5))
+    cameras = (
+        physics3d.Camera.look_at([2, -12, 6], TARGET, 900, SIZE),
+        physics3d.Camera.look_at([14, 3, 4.8], TARGET, 950, SIZE),
+    )
+    views = []
+    for camera, delay, height in zip(cameras, (0., 3.), heights):
+        frame = render_cord_scene(camera, "doubles", height=height)
+        proxy = cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
+        labels = {name: camera.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+        samples = [
+            CourtSample(
+                t + delay, ball_px=tuple(camera.project(xyz)) if t > .9 and not (gap and t in (.98, 1.02)) else None,
+                net_frame=frame if i == 0 else None, landmarks=labels if i == 0 else None,
+            )
+            for i, (t, xyz) in enumerate(zip(times, truth))
+        ]
+        views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, 0.))
+    return reconstruct_court(*views, verified_clock=VerifiedClockOffset(-3., .001, (3., 5.)))
+
+
+@pytest.mark.parametrize("height", [.83, 1.03])
+def test_stereo_crossing_uses_rendered_tape_height_on_both_clocks(height):
+    from opencourtvision.research.unconstrained.net_clearance import centre_net_clearances
+
+    result = _reconstruct_measured_net_crossing((height, height))
+    clearance, = centre_net_clearances(result)
+    assert clearance.t_s == pytest.approx(1.)
+    assert clearance.sample_window_s == pytest.approx((.98, 1.02))
+    assert clearance.first_tape.t_s == pytest.approx(.96)
+    assert clearance.second_tape.t_s == pytest.approx(.96)
+    assert clearance.tape_height_m == pytest.approx(height, abs=.01)
+    assert clearance.clearance_m == pytest.approx(.94 - physics3d.TENNIS.radius - height, abs=.01)
+
+
+@pytest.mark.parametrize(("heights", "options"), [
+    ((.83, 1.03), {}),
+    ((.83, .83), {"stale": True}),
+    ((.83, .83), {"gap": True}),
+    ((.83, .83), {"x_offset": .6}),
+])
+def test_stereo_net_clearance_withholds_with_insufficient_crossing_evidence(heights, options):
+    from opencourtvision.research.unconstrained.net_clearance import centre_net_clearances
+
+    result = _reconstruct_measured_net_crossing(heights, **options)
+    assert len(result.points) >= 2
+    assert centre_net_clearances(result) == ()
+
+
 def test_stereo_recovers_local_court_seeds_after_motion_and_resolves_second_end():
     from opencourtvision.research.unconstrained.clock_bound import VisualSyncEvent, bound_visual_sync
     from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
@@ -1151,3 +1207,98 @@ def test_decoded_stereo_withholds_points_at_bump_until_fresh_paint(tmp_path):
     assert result.second.poses[90].fitted_at_s == 18.
     np.testing.assert_allclose([point.t_s for point in result.points], np.array([59, 90, 99]) / 6, atol=.0005)
     np.testing.assert_allclose([point.xyz_m for point in result.points], [ball] * 3, atol=.04)
+
+
+def _render_recovery_scene(camera):
+    frame = render_cord_scene(camera, "doubles")
+    background = render_markings(camera, [])
+    textured = background.copy()
+    rng = np.random.default_rng(812)
+    for _ in range(2800):
+        x, y = rng.uniform((-12, -14), (25, 37))
+        if (-0.6 < x < 11.57 and -0.6 < y < 24.37) or abs(y - 11.885) < 1.25:
+            continue
+        radius = rng.uniform(0.14, 0.37, 2)
+        ground = [x, y] + radius * np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
+        pixels = camera.ground_to_image(ground)
+        tone = int(rng.integers(4, 45))
+        if ((pixels >= 0) & (pixels < SIZE)).all():
+            cv2.fillConvexPoly(textured, np.rint(pixels).astype(np.int32), tone, cv2.LINE_AA)
+    return np.where(frame != background, frame, textured)
+
+
+def test_stereo_recovers_camera_bump_with_shared_background_and_fresh_net_evidence(monkeypatch):
+    from opencourtvision.research.unconstrained import court_recovery
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    recovery = court_recovery.recover_court_pose
+    checked_times = []
+
+    def record_recovery(*args, **kwargs):
+        checked_times.append(kwargs["t_s"])
+        return recovery(*args, **kwargs)
+
+    monkeypatch.setattr(court_recovery, "recover_court_pose", record_recovery)
+    host = physics3d.Camera.look_at((5.485, 36, 6), TARGET, 900, SIZE)
+    reference = physics3d.Camera.look_at((2, -12, 6), TARGET, 900, SIZE)
+    moved = physics3d.Camera.look_at((2, -13, 6), np.asarray(TARGET) + [.2, 0, 0], 900, SIZE)
+    host_frame = render_cord_scene(host, "doubles")
+    fixed_frame = _render_recovery_scene(reference)
+    moved_frame = _render_recovery_scene(moved)
+    paint_only = render_cord_scene(moved, "doubles")
+    a, b, c, unavailable = (
+        cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
+        for frame in (host_frame, fixed_frame, moved_frame, paint_only)
+    )
+
+    times = np.arange(150) / 6
+    phase = np.arange(len(times)) % 24 / 6
+    truth = np.column_stack((3 + phase * .65, 6 + phase * 3, 2 + .5 * np.sin(phase)))
+    before_move = list(range(33, 49))
+    after_recovery = list(range(120, 138))
+    selected = {*before_move, 60, 114, *after_recovery}
+    guest_paint = {0: fixed_frame, 24: fixed_frame, 48: fixed_frame, 60: moved_frame, 114: paint_only, 120: moved_frame}
+    host_samples = [
+        CourtSample(t, tuple(host.project(point)) if i in selected else None,
+                    paint_frame=host_frame if i % 24 == 0 else None)
+        for i, (t, point) in enumerate(zip(times, truth))
+    ]
+    guest_samples = [
+        CourtSample(t + 3, tuple((reference if i < 60 else moved).project(point)) if i in selected else None,
+                    paint_frame=guest_paint.get(i))
+        for i, (t, point) in enumerate(zip(times, truth))
+    ]
+    guest_proxies = np.array([b] * 60 + [c] * 90)
+    guest_proxies[114] = unavailable
+    views = (
+        CourtView(host_samples, np.repeat(a[None], len(times), axis=0), host.K, SIZE, 0,
+                  support_layout="doubles", auto_initialize=True),
+        CourtView(guest_samples, guest_proxies, reference.K, SIZE, -3, support_layout="doubles", auto_initialize=True),
+    )
+
+    result = reconstruct_court(*views, sync_error_bound_s=.001, resolve_orientation=True)
+    assert checked_times == [23]
+    assert all(pose is None for pose in result.second.poses[60:120])
+    assert result.second.poses[120].fitted_at_s == 23
+    assert result.orientation is not None and result.orientation.second_rotated
+    expected = before_move + after_recovery
+    np.testing.assert_allclose([point.t_s for point in result.points], times[expected], atol=1e-12)
+    # The host, on the opposite end, defines the common coordinate frame.
+    local_truth = np.array([physics3d.COURT_W, physics3d.COURT_L, 0]) + truth[expected] * [-1, -1, 1]
+    error = np.linalg.norm(np.array([point.xyz_m for point in result.points]) - local_truth, axis=1)
+    assert error.max() < .025
+
+
+@pytest.mark.parametrize("scene", ["paint only", "opposite end"])
+def test_court_recovery_requires_background_evidence_of_the_same_camera(scene):
+    from opencourtvision.research.unconstrained.court_bootstrap import initialize_court_pose_from_frame
+    from opencourtvision.research.unconstrained.court_recovery import recover_court_pose
+
+    reference = physics3d.Camera.look_at((2, -12, 6), TARGET, 900, SIZE)
+    opposite = physics3d.Camera.look_at((5.485, 36, 6), TARGET, 900, SIZE)
+    fixed_frame = _render_recovery_scene(reference)
+    other_frame = (_render_recovery_scene(opposite) if scene == "opposite end"
+                   else render_cord_scene(reference, "doubles"))
+    pose = initialize_court_pose_from_frame(fixed_frame, intrinsics=reference.K, t_s=0, support_layout="doubles")
+    assert pose is not None
+    assert recover_court_pose(fixed_frame, other_frame, pose, shift_px=(0, 0), t_s=4, support_layout="doubles") is None
