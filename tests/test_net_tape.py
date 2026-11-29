@@ -68,3 +68,53 @@ def test_no_measurement_for_hidden_or_competing_tape_or_stale_pose():
 def test_foreshortened_side_view_abstains():
     pose = scene((19.5, 13, 5.6))
     assert detect_centre_tape(render(pose, [0.99]), pose, t_s=1.0) is None
+
+
+def crop_view(frame, pose, *, x0=0, y0=0, x1=SIZE[0]):
+    camera = pose.camera
+    intrinsics = camera.K.copy()
+    intrinsics[:2, 2] -= [x0, y0]
+    cropped = np.ascontiguousarray(frame[y0:, x0:x1])
+    cropped_camera = physics3d.Camera(intrinsics, camera.R, camera.t, cropped.shape[::-1])
+    return cropped, CourtPose(cropped_camera, pose.fitted_at_s, pose.max_reprojection_px)
+
+
+@pytest.mark.parametrize("axis", ["vertical", "horizontal"])
+def test_reads_visible_centre_when_the_search_grid_crosses_the_crop(axis):
+    pose = scene()
+    height = 0.99
+    frame = render(pose, [height], paint=True)
+    if axis == "vertical":
+        # The observed cord fits, but the upper search band extends past the crop.
+        clip_top = int(pose.camera.project([*CENTRE[:2], 1.17])[1])
+        frame, pose = crop_view(frame, pose, y0=clip_top)
+    else:
+        # Clip the end of one sampling band while keeping both sides of the cord.
+        clip_left = int(pose.camera.project([CENTRE[0] - 0.65, CENTRE[1], height])[0])
+        frame, pose = crop_view(frame, pose, x0=clip_left)
+
+    estimate = detect_centre_tape(frame, pose, t_s=1.0)
+
+    assert estimate is not None
+    assert estimate.height_m == pytest.approx(height, abs=0.015)
+    if axis == "horizontal":
+        assert 0.55 <= estimate.support_fraction < 1.0
+
+
+def test_border_and_one_sided_tape_cannot_provide_centre_height():
+    pose = scene()
+    clip_left = int(np.ceil(pose.camera.project([*CENTRE[:2], 0.99])[0]))
+    frame, cropped_pose = crop_view(render(pose, [0.99], paint=True), pose, x0=clip_left)
+    assert detect_centre_tape(frame, cropped_pose, t_s=1.0) is None
+
+    clip_top = int(pose.camera.project([*CENTRE[:2], 1.17])[1])
+    frame, cropped_pose = crop_view(render(pose, paint=True), pose, y0=clip_top)
+    assert detect_centre_tape(frame, cropped_pose, t_s=1.0) is None
+
+
+def test_tape_at_the_crop_edge_needs_visible_shoulders():
+    pose = scene()
+    height = 0.99
+    clip_top = int(np.ceil(pose.camera.project([*CENTRE[:2], height])[1]))
+    frame, pose = crop_view(render(pose, [height]), pose, y0=clip_top)
+    assert detect_centre_tape(frame, pose, t_s=1.0) is None

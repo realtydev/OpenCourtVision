@@ -17,6 +17,12 @@ _COMPETING_HEIGHT_M = 0.04
 _COMPETING_SCORE = 0.85
 _NET_X_M = physics3d.COURT_W / 2 + np.linspace(-0.85, 0.85, 48)
 
+# Sample each candidate height and its lower and upper shoulders.
+_SAMPLE_POINTS = np.empty((3, len(_HEIGHTS_M), len(_NET_X_M), 3))
+_SAMPLE_POINTS[..., 0] = _NET_X_M
+_SAMPLE_POINTS[..., 1] = physics3d.NET_Y
+_SAMPLE_POINTS[..., 2] = _HEIGHTS_M[:, None] + np.array([0, -_CONTRAST_OFFSET_M, _CONTRAST_OFFSET_M])[:, None, None]
+
 
 @dataclass(frozen=True)
 class NetTapeEstimate:
@@ -48,9 +54,9 @@ def detect_centre_tape(gray, pose, *, t_s, max_fit_age_s=MAX_FIT_AGE_S):
 
     With a fresh pose, search 0.55–1.30 m in 1 cm steps. Compare a candidate
     band with its upper and lower shoulders and require image support on
-    both sides of centre. Painted court-line projections are excluded. A
-    missing, weak, competing, or out-of-view band yields no measurement.
-    The support fraction is geometric coverage of the band, not confidence.
+    both sides of centre. Samples outside the frame or near projected court
+    paint contribute no support. A missing, weak, or competing band yields
+    no measurement. The support fraction uses the full band on each side.
     """
     if not 0 < max_fit_age_s < np.inf:
         raise ValueError("maximum fit age must be finite and positive")
@@ -64,21 +70,24 @@ def detect_centre_tape(gray, pose, *, t_s, max_fit_age_s=MAX_FIT_AGE_S):
     if gray.shape != (height, width) or gray.dtype != np.uint8:
         raise ValueError("frame must be grayscale uint8 in the calibrated image size")
 
-    x, z = np.meshgrid(_NET_X_M, _HEIGHTS_M)
-    world = np.stack([x, np.full_like(x, physics3d.NET_Y), z], axis=-1)
-    samples = world + np.array([0, 0, -_CONTRAST_OFFSET_M])
-    if not (camera.depth(samples) > 0).all():
+    if not (camera.depth(_SAMPLE_POINTS) > 0).all():
         return None
-    pixels = [camera.project(world + [0, 0, dz]) for dz in (0, -_CONTRAST_OFFSET_M, _CONTRAST_OFFSET_M)]
-    if not all(camera.in_image(uv).all() for uv in pixels):
-        return None
+    pixels = camera.project(_SAMPLE_POINTS)
+    # Bilinear sampling needs the band and both shoulders inside the crop.
+    x, y = pixels[..., 0], pixels[..., 1]
+    visible = ((x >= 0) & (x <= width - 1) & (y >= 0) & (y <= height - 1)).all(axis=0)
+    if not visible.all():
+        visible_support = visible.reshape(len(_HEIGHTS_M), 2, -1).mean(axis=2).min(axis=1)
+        if not (visible_support >= _MIN_SUPPORT).any():
+            return None
 
     import cv2
 
     bands = [cv2.remap(gray, uv[..., 0].astype(np.float32), uv[..., 1].astype(np.float32), cv2.INTER_LINEAR)
              for uv in pixels]
     contrast = bands[0].astype(np.int16) - np.maximum(bands[1], bands[2])
-    contrast[_near_painted_lines(camera, pixels[0], radius_px=max(2.0, width / 320))] = 0
+    excluded = _near_painted_lines(camera, pixels[0], radius_px=max(2.0, width / 320))
+    contrast[~visible | excluded] = 0
 
     support = (contrast > _MIN_CONTRAST).reshape(len(_HEIGHTS_M), 2, -1).mean(axis=2).min(axis=1)
     score = np.median(np.maximum(contrast, 0), axis=1) * support

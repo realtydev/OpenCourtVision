@@ -109,6 +109,7 @@ Posts and sticks supply geometry and can coexist. Padel uses a separate court mo
 For a supplied calibrated grayscale frame, `net_tape.detect_centre_tape` can also look for an
 observable centre band directly. It compares a thin bright band against its nearby upper and
 lower pixels, requires support on both sides of the centre, and rejects alternate candidates.
-It masks the existing projected ground-line templates so a far service line cannot substitute
-for a cord. The 0.55–1.30 m search interval is a bound on the image search. Missing tape,
+Each sample needs the band and both shoulders in frame. A partly cropped view can still
+provide a height when there is enough support on both sides. It masks the projected
+ground-line templates so a far service line cannot substitute for a cord. The 0.55–1.30 m search interval is a bound on the image search. Missing tape,
 strong foreshortening and a competing band can all leave the height unresolved.
