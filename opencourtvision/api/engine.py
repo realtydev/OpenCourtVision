@@ -28,8 +28,8 @@ def _state_dict(st, fmt):
 
 
 def score_timeline(points, meta):
-    """Rules-exact score before / after every point. A point with an unknown winner keeps the score and marks every later
-    entry unverified; a point after match end is flagged rather than crashing. Each row also carries the point's
+    """Rules-exact score before / after every point. An unknown winner freezes the last verified score and marks every
+    subsequent row unverified. A point after match end is flagged. Each row also carries the point's
     winner_confidence (0.0 when the winner is unknown) and score_confidence (weakest accepted winner confidence so
     far; 0.0 once any point abstained)."""
     from ..scoring.rules import advance, initial_state
@@ -44,7 +44,9 @@ def score_timeline(points, meta):
         w = p.get("winner")
         note = None
         conf = float(p.get("winner_confidence") or 0.0) if w in ("A", "B") else 0.0
-        if w in ("A", "B") and not st.done:
+        if not verified:
+            note = "match_already_over" if st.done else "score_unknown_after_abstention"
+        elif w in ("A", "B") and not st.done:
             st = advance(st, w, fmt)
             worst = min(worst, conf)
         else:

@@ -51,7 +51,11 @@ def test_unknown_winner_marks_rest_unverified():
     pts = [dict(id=1, first_hit=1.0, last_hit=2.0, winner="A"), dict(id=2, first_hit=3.0, last_hit=4.0, winner=None),
            dict(id=3, first_hit=5.0, last_hit=6.0, winner="B")]
     tl, _ = score_timeline(pts, {"sport": "tennis"})
-    assert [e["verified"] for e in tl] == [True, False, False] and tl[1]["note"] == "winner_unknown"
+    assert [e["verified"] for e in tl] == [True, False, False]
+    assert tl[1]["note"] == "winner_unknown"
+    assert tl[2]["winner"] == "B" and tl[2]["note"] == "score_unknown_after_abstention"
+    assert tl[2]["before"] == tl[2]["after"] == tl[0]["after"]
+    assert tl[2]["after"]["pts"] == [1, 0]
 
 
 def test_reinfer_point_winner_updates_score_and_queue(stub):
@@ -108,6 +112,10 @@ def test_decoder_respects_live_confirmation_and_skip_keeps_score_unknown(stub):
     assert skipped.points[0]["winner"] is None
     assert skipped.score_timeline[0]["before"] == skipped.score_timeline[0]["after"]
     assert skipped.score_timeline[0]["note"] == "winner_unknown"
+    assert all(row["after"]["pts"] == [0, 0] for row in skipped.score_timeline)
+    assert all(not row["verified"] for row in skipped.score_timeline)
+    resolved = api.reinfer(skipped, [{"item_id": "pw-1", "value": "A"}])
+    assert resolved.score_timeline == locked.score_timeline
     assert "pw-1" not in {item["id"] for item in skipped.uncertain_queue}
     assert evidence.with_winner_lock(skipped.points[0]).confirmed is None
     assert confirmed.with_winner_lock(skipped.points[0]).confirmed is None
