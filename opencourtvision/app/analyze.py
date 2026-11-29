@@ -93,9 +93,11 @@ def points_from_segments(work, doc):
                 sconf = float(row["serve_outcome_confidence"]) if row.get("serve_outcome_confidence") not in (None, "") else 0.0
             except (TypeError, ValueError):
                 sconf = 0.0
+            end = float(row["end_s"])
+            last_hit = row.get("last_hit_s")
             out.append(dict(id=int(row["idx"]), kind="point",
-                            A=float(row["start_s"]), B=float(row["end_s"]),
-                            first_hit=float(row["first_hit_s"]), last_hit=float(row["end_s"]) - 2.0,
+                            A=float(row["start_s"]), B=end,
+                            first_hit=float(row["first_hit_s"]), last_hit=float(last_hit) if last_hit else end - 2.0,
                             hits=int(row["hits"]), react=float(row.get("react_db") or 0),
                             favorite=False, winner=winner, winner_src=("model" if winner in ("A", "B") else None),
                             winner_confidence=wconf,

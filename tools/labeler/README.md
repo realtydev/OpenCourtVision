@@ -14,6 +14,8 @@ You can also open `labeler.html` straight from disk, pick the video and the seed
 Seed: `make_seed.py --segments segments.csv --sv sv_points.json --video match.MP4 --out seed.json` pre-cuts the video into
 our rally segments. SwingVision's winners show greyed as suggestions: they are not labels until you press A/B or Enter.
 Segments with no SwingVision point show `×?` (usually a fault, let or cut-short rally).
+The match CSV stores the padded clip bounds in `start_s` and `end_s` and the detected source-clock
+contacts in `first_hit_s` and `last_hit_s`. The seed command uses the clip bounds for review.
 
 ## Keys
 | key | action | key | action |

@@ -2,6 +2,7 @@
 audio -> features -> hits/rallies -> warmup cutoff -> (STT callouts) -> points/games -> highlights
 (-> story) -> score timeline + report (-> lossless render).
 All stages cache in WORK; delete a cache file to recompute that stage."""
+import csv
 import json
 import os
 import time
@@ -191,14 +192,23 @@ def run(A):
                       key=lambda i: (segs[i]["hits"], segs[i]["react"])))
 
     co = set(c[0] - 1 for c in games["changeover_gaps"])
-    with open(P("segments.csv"), "w") as fh:
-        fh.write("idx,start_s,end_s,dur_s,start_hms,end_hms,first_hit_s,lead_in_s,hits,rallies,fault_like,serve_only,gap_after_s,changeover_after,react_db,winner,winner_confidence,serve_outcome,serve_outcome_confidence,highlight\n")
+    with open(P("segments.csv"), "w", newline="") as fh:
+        writer = csv.writer(fh, lineterminator="\n")
+        writer.writerow((
+            "idx", "start_s", "end_s", "dur_s", "start_hms", "end_hms", "first_hit_s", "lead_in_s",
+            "hits", "rallies", "fault_like", "serve_only", "gap_after_s", "changeover_after", "react_db",
+            "winner", "winner_confidence", "serve_outcome", "serve_outcome_confidence", "highlight", "last_hit_s",
+        ))
         for i, s in enumerate(segs):
-            fh.write(f"{i + 1},{s['A']:.6f},{s['B']:.6f},{s['B'] - s['A']:.3f},{hms(s['A'])},{hms(s['B'])},{s['rallies'][0]['t0']:.2f},"
-                     f"{s['rallies'][0]['t0'] - s['A']:.2f},{s['hits']},{len(s['rallies'])},{int(s['fault_like'])},{int(s['serve_only'])},"
-                     f"{s['gap_after']:.1f},{int(i in co)},{s['react']:.1f},{s.get('winner') or ''},"
-                     f"{s.get('winner_confidence') or 0:.2f},{s.get('serve_outcome') or ''},"
-                     f"{s.get('serve_outcome_confidence') or 0:.2f},{why.get(i, '') if i in hl else ''}\n")
+            first = float(s["rallies"][0]["t0"])
+            last = float(s["rallies"][-1]["t1"])
+            writer.writerow((
+                i + 1, f"{s['A']:.6f}", f"{s['B']:.6f}", f"{s['B'] - s['A']:.3f}", hms(s["A"]), hms(s["B"]), first,
+                f"{first - s['A']:.2f}", s["hits"], len(s["rallies"]), int(s["fault_like"]), int(s["serve_only"]),
+                f"{s['gap_after']:.1f}", int(i in co), f"{s['react']:.1f}", s.get("winner") or "",
+                f"{s.get('winner_confidence') or 0:.2f}", s.get("serve_outcome") or "",
+                f"{s.get('serve_outcome_confidence') or 0:.2f}", why.get(i, "") if i in hl else "", last,
+            ))
 
     chk = checks(segs, games)
     # Per-point winners from whatever evidence each segment carries (audio-only segments abstain), then the
