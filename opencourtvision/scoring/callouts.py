@@ -10,6 +10,7 @@ import re
 import subprocess
 import unicodedata
 from functools import lru_cache
+from tempfile import TemporaryDirectory
 
 from .. import privacy
 from ..detection.audio import read_wav
@@ -116,34 +117,52 @@ def stt_model(model=DEFAULT_MODEL):
 
 
 def transcribe_callouts(R, start, wav16k, workdir, model=DEFAULT_MODEL, run_stt=True):
-    """Transcribe the window before each rally. Cached in workdir/stt_cache.json; with run_stt=False only the cache is read."""
+    """Refresh the current rally windows, or read the stored callouts in cache-only mode."""
     cache = os.path.join(workdir, "stt_cache.json")
-    C = json.load(open(cache)) if os.path.exists(cache) else {}
+    try:
+        with open(cache, encoding="utf-8") as handle:
+            previous = json.load(handle)
+    except FileNotFoundError:
+        previous = None
     if not run_stt:
-        return C
+        return previous or {}
     model = stt_model(model)
     if model is None:
         print("beta mode: Whisper weights are not on the device, so spoken-score STT is off (no Hugging Face download)")
-        return C
-    import mlx_whisper  # Apple Silicon only
-    nw = os.path.join(workdir, "audio_16k_norm.wav")
-    if not os.path.exists(nw):
-        subprocess.run([ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-y", "-i", wav16k, "-af",
-                        "highpass=f=150,lowpass=f=5000,dynaudnorm=f=150:g=15:p=0.9", nw], check=True)
-    sr, x = read_wav(nw)
+        return previous or {}
+    x = None
+    cached = previous or {}
+    C = {}
     for i, r in enumerate(R):
         if r["t0"] < start - 30:
             continue
         a = max(r["t0"] - 12, R[i - 1]["t1"] + 0.8 if i else 0)
         b = r["t0"] - 0.15
         k = f"{a:.2f}"
-        if b - a < 1 or k in C:
+        if b - a < 1:
             continue
+        row = cached.get(k)
+        if row is not None and (row.get("a"), row.get("b"), row.get("first_hit")) == (a, b, r["t0"]):
+            C[k] = row
+            continue
+        if x is None:
+            import mlx_whisper  # Apple Silicon only
+            nw = os.path.join(workdir, "audio_16k_norm.wav")
+            if not os.path.exists(nw):
+                subprocess.run([ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-y", "-i", wav16k, "-af",
+                                "highpass=f=150,lowpass=f=5000,dynaudnorm=f=150:g=15:p=0.9", nw], check=True)
+            sr, x = read_wav(nw)
+
         # The rally supplies the time anchor and the cache needs only text and language.
         o = mlx_whisper.transcribe(x[int(a * sr):int(b * sr)], path_or_hf_repo=model, word_timestamps=False,
                                    condition_on_previous_text=False, temperature=0.0)
         C[k] = dict(a=a, b=b, first_hit=r["t0"], lang=o.get("language"), text=o["text"].strip())
-    json.dump(C, open(cache, "w"))
+    if C != previous:
+        with TemporaryDirectory(dir=workdir) as staging:
+            pending = os.path.join(staging, "stt_cache.json")
+            with open(pending, "w", encoding="utf-8") as handle:
+                json.dump(C, handle)
+            os.replace(pending, cache)
     return C
 
 
