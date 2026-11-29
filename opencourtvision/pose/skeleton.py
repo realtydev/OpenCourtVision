@@ -9,6 +9,7 @@ JOINTS = ("head",
           "l_hip", "r_hip", "l_knee", "r_knee", "l_ankle", "r_ankle",
           "l_heel", "r_heel", "l_toe", "r_toe")
 J = {n: i for i, n in enumerate(JOINTS)}
+MIN_JOINT_CONFIDENCE = 0.3
 BONES = (("l_shoulder", "r_shoulder"), ("l_shoulder", "l_elbow"), ("l_elbow", "l_wrist"), ("r_shoulder", "r_elbow"),
          ("r_elbow", "r_wrist"), ("l_shoulder", "l_hip"), ("r_shoulder", "r_hip"), ("l_hip", "r_hip"),
          ("l_hip", "l_knee"), ("l_knee", "l_ankle"), ("r_hip", "r_knee"), ("r_knee", "r_ankle"),
@@ -24,7 +25,7 @@ COCO17 = {"head": 0, "l_shoulder": 5, "r_shoulder": 6, "l_elbow": 7, "r_elbow": 
 LAYOUTS = {"mediapipe33": MEDIAPIPE33, "coco17": COCO17}
 
 
-def from_layout(kp, conf=None, layout="coco17", min_conf=0.3):
+def from_layout(kp, conf=None, layout="coco17", min_conf=MIN_JOINT_CONFIDENCE):
     """kp: (T, K, 2) in a model's own joint order -> ((T, 17, 2), (T, 17)) in ours, low-confidence joints -> NaN."""
     kp = np.asarray(kp, float); T = kp.shape[0]
     conf = np.ones(kp.shape[:2]) if conf is None else np.asarray(conf, float)

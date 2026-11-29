@@ -11,7 +11,9 @@ ocv-pose label-hits far.npz --contacts contacts.json --player far --hand left --
 `far.npz` uses the keypoint format from `ocv-pose extract`. The contact file
 contains the audio onset times in seconds, once each, in increasing order.
 Supply candidates for the tracked player. The pose stage corroborates each
-contact with that player's wrist motion.
+contact with that player's wrist motion. It uses the per-joint scores
+from the pose archive. A score below 0.3, above 1, or nonfinite makes that
+joint unavailable for stroke evidence.
 
 ```json
 [

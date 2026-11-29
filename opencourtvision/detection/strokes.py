@@ -4,7 +4,7 @@ from math import isfinite
 
 import numpy as np
 
-from ..pose.skeleton import JOINTS
+from ..pose.skeleton import JOINTS, MIN_JOINT_CONFIDENCE
 from ..pose.strokes import strokes
 
 STROKE_LABELS = frozenset({"serve", "forehand", "backhand", "volley", "overhead", "unknown"})
@@ -28,7 +28,7 @@ def contact_rows(contacts):
     return rows
 
 
-def label_hits(keypoints, fps, contacts, *, player_side, hand="right"):
+def label_hits(keypoints, fps, contacts, *, player_side, hand="right", joint_confidence=None):
     """Return one label per supplied contact, on the source video clock.
 
     Each contact has a `time` in seconds and an optional `phase` of
@@ -36,6 +36,8 @@ def label_hits(keypoints, fps, contacts, *, player_side, hand="right"):
     An optional `airborne` flag means the ball had not bounced after the
     previous opponent contact. It can support a volley during live play.
     The pose must be from the same clock and track the named near/far player.
+    Supply joint_confidence with shape (frames, joints) to treat scores
+    outside [0.3, 1] as missing observations.
     """
     keypoints = np.asarray(keypoints, dtype=float)
     if keypoints.ndim != 3 or keypoints.shape[1:] != (len(JOINTS), 2):
@@ -47,6 +49,15 @@ def label_hits(keypoints, fps, contacts, *, player_side, hand="right"):
 
     rows = contact_rows(contacts)
     times = [time for time, phase, _ in rows if phase is not None and time < len(keypoints) / fps]
+    if joint_confidence is not None:
+        joint_confidence = np.asarray(joint_confidence, dtype=float)
+        if joint_confidence.shape != keypoints.shape[:2]:
+            raise ValueError("joint confidence must have shape (frames, joints)")
+        if times:
+            usable = (joint_confidence >= MIN_JOINT_CONFIDENCE) & (joint_confidence <= 1)
+            if not usable.all():
+                keypoints = keypoints.copy()
+                keypoints[~usable] = np.nan
     detected = {hit["t"]: hit for hit in strokes(keypoints, fps, times, hand)} if times else {}
     labels = []
     for time, phase, airborne in rows:
