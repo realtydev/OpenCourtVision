@@ -23,7 +23,7 @@ Contact: antonyvo@mail.grokbot.com
 | boxmot | AGPL-3.0 | AGPL-3.0 | no | no |
 | yastrebksv-tracknet | no-license | no-license | no | no |
 
-`opencourtvision.models.prepare` refuses every row whose public engine bit is false, and it refuses research-only, non-commercial, AGPL, GPL, and unlicensed weights. It reads a local path. It does not download.
+`opencourtvision.models.prepare` requires the public-engine flag and a code licence allowed by CONTRIBUTING.md (MIT, Apache-2.0, 0BSD, BSD-2-Clause or BSD-3-Clause). Weights use the same licence identifiers, or the explicit `unclear` classification for local bring-your-own files with bundling disabled. This check also applies to registry overrides. The loader only resolves local paths.
 
 TrackNetV3 checkpoints are MIT in the upstream licence text and name "pretrained model checkpoints", but the badminton training-data licence is not stated. They stay out of the bundle. A local file is bring-your-own.
 
