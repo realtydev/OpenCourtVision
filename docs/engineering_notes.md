@@ -1079,6 +1079,8 @@ Decision point stays wk 5.
 
 **Rallies-only mode** (`--mode rallies`, schema `ocv.rally_list.v1`, `editloop/modes.py`)
 - **Pipeline.** The same smart rally boundaries, with no score engine, winner, game or set state, or prompts. The US build uses no motion at all.
+- **Rally times.** `start_s` and `end_s` identify the padded clip. `first_hit_s` and `last_hit_s` carry the detected
+  contact times in source seconds, including equal timestamps for a single hit. Older lists are still readable.
 - **Reel order.** By rally length, or by a rank built from hits, length and reaction, with no won/lost term.
 - **`suggest_mode`.** It recommends rallies-only when:
   - fewer than 24 rallies follow a reset;
