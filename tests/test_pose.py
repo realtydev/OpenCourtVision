@@ -40,6 +40,29 @@ def test_layout_mapping_and_gap_fill():
     assert np.isfinite(filled[2, JOINTS.index("l_wrist")]).all()
 
 
+def test_gap_fill_preserves_edge_runs_long_runs_and_original_input():
+    values = np.asfortranarray([
+        [np.nan, 10], [2, np.nan], [np.nan, 14], [np.nan, np.nan],
+        [8, np.nan], [np.nan, np.nan], [np.nan, 22], [np.nan, np.nan],
+        [16, 26], [np.nan, np.nan],
+    ])
+    original = values.copy()
+    filled = interpolate_gaps(values, 2)
+    np.testing.assert_array_equal(filled, [
+        [np.nan, 10], [2, 12], [4, 14], [6, np.nan],
+        [8, np.nan], [np.nan, np.nan], [np.nan, 22], [np.nan, 24],
+        [16, 26], [np.nan, np.nan],
+    ])
+    np.testing.assert_array_equal(values, original)
+
+
+def test_gap_fill_accepts_an_empty_pose_track():
+    empty = np.empty((0, len(JOINTS), 2), dtype=np.float32)
+    result = interpolate_gaps(empty)
+    assert result.shape == empty.shape
+    assert result.dtype == np.float64
+
+
 def test_stroke_classification_with_audio_hits():
     r = _rally(noise=1.0)
     st = S.strokes(r["kp"], r["fps"], r["hits"] + [8.5])           # 8.5 s: a hit with no swing (the other player)
