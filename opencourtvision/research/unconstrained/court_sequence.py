@@ -10,13 +10,19 @@ from ...multi_angle.timeline import to_match_time
 from ...robust import camera_motion
 from .court_calibration import CourtPose, fit_view_timeline
 from .court_observations import CourtPoint, PlayerBoxFrame, ViewObservation, infer_tennis_format, tennis_format
+from .court_orientation import CourtOrientation, _opposite_camera, resolve_court_orientation
 from .court_tracks import triangulate_tracks
 from .net_tape import NetTapeEstimate, detect_centre_tape
 
 
 @dataclass(frozen=True)
 class CourtSample:
-    """One source-clock exposure. All pixels refer to the same undistorted image."""
+    """One source-clock exposure. All pixels refer to the same undistorted image.
+
+    A local_court_seed maps this view's court metres to that image. It seeds
+    a fit from the matching paint_frame when explicit landmarks and supports
+    are unavailable.
+    """
 
     t_s: float
     ball_px: tuple[float, float] | None = None
@@ -25,15 +31,17 @@ class CourtSample:
     net_supports: Mapping[str, tuple[float, float]] | None = None
     net_frame: np.ndarray | None = None
     player_boxes_px: np.ndarray | None = None
+    local_court_seed: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
 class CourtView:
     """One calibrated-image geometry and its source-clock inputs.
 
-    Supply motion proxies of the same full image as the samples. Label
-    landmarks and supports in the common court coordinates. Player boxes
-    should cover one caller-selected active-play window.
+    Supply motion proxies of the same full image as the samples. Use one
+    consistent end assignment within the view. For local court seeds, specify
+    which support layout is visible, independently of match format. Player
+    boxes should cover one caller-selected active-play window.
     """
 
     samples: Sequence[CourtSample]
@@ -41,6 +49,7 @@ class CourtView:
     intrinsics: np.ndarray
     image_size: tuple[int, int]
     offset_s: float
+    support_layout: Literal["singles", "doubles"] | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +69,7 @@ class CourtReconstruction:
     second: ViewCalibration
     points: tuple[CourtPoint, ...]
     tennis_format: Literal["singles", "doubles"] | None
+    orientation: CourtOrientation | None = None
 
 
 def _calibrate_view(view):
@@ -72,11 +82,13 @@ def _calibrate_view(view):
     if proxies.ndim != 3 or len(proxies) != len(times) or min(proxies.shape[1:]) < 2 or not np.isfinite(proxies).all():
         raise ValueError("motion frames must be same-size finite grayscale proxies, one per exposure")
     motion = camera_motion.analyze(proxies, times)
+    seeds = [sample.local_court_seed for sample in samples]
     poses = fit_view_timeline(
         times, [sample.landmarks for sample in samples], motion,
         intrinsics=view.intrinsics, image_size=view.image_size,
         paint_frames=[sample.paint_frame for sample in samples], motion_image_size=(proxies.shape[2], proxies.shape[1]),
         net_supports=[sample.net_supports for sample in samples],
+        oriented_seeds=seeds if any(seed is not None for seed in seeds) else None, support_layout=view.support_layout,
     )
     ball_track, players, net_heights = [], [], []
     for sample, pose in zip(samples, poses):
@@ -92,7 +104,7 @@ def _calibrate_view(view):
 
 def reconstruct_court(
     first: CourtView, second: CourtView, *, sync_error_bound_s: float | None,
-    configured_format: Literal["singles", "doubles"] | None = None,
+    configured_format: Literal["singles", "doubles"] | None = None, resolve_orientation: bool = False,
 ) -> CourtReconstruction:
     """Measure each view and reconstruct simultaneous ball observations.
 
@@ -100,13 +112,28 @@ def reconstruct_court(
     Pass None to withhold stereo points while retaining per-view measurements.
     Net measurements remain separate by view. Format evidence must agree when
     both views resolve it, or the configured format is used.
+
+    By default the views must already use the same court orientation. Set
+    resolve_orientation when they can differ by a half turn. The first
+    view defines the 3D frame. A resolved assignment puts both pose timelines
+    and the 3D points in that frame. An unresolved assignment withholds
+    stereo points and returns the poses in their local court frames.
     """
     fallback = tennis_format(None, configured=configured_format)
     a, first_track = _calibrate_view(first)
     b, second_track = _calibrate_view(second)
     observed = {format_ for format_ in (a.observed_format, b.observed_format) if format_ is not None}
-    points = triangulate_tracks(
-        first_track, second_track, first_offset_s=first.offset_s, second_offset_s=second.offset_s,
-        sync_error_bound_s=sync_error_bound_s,
-    )
-    return CourtReconstruction(a, b, tuple(points), observed.pop() if len(observed) == 1 else fallback)
+    timing = dict(first_offset_s=first.offset_s, second_offset_s=second.offset_s, sync_error_bound_s=sync_error_bound_s)
+    orientation = None
+    if resolve_orientation:
+        orientation = resolve_court_orientation(first_track, second_track, **timing)
+        points = orientation.points if orientation is not None else ()
+        if orientation is not None and orientation.second_rotated:
+            rotated_poses = {
+                pose: replace(pose, camera=_opposite_camera(pose.camera))
+                for pose in set(b.poses) if pose is not None
+            }
+            b = replace(b, poses=tuple(rotated_poses.get(pose) for pose in b.poses))
+    else:
+        points = tuple(triangulate_tracks(first_track, second_track, **timing))
+    return CourtReconstruction(a, b, points, observed.pop() if len(observed) == 1 else fallback, orientation)

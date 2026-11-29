@@ -222,3 +222,20 @@ no resolved format or the views disagree, the result uses the configured format,
 omitted. With an unknown clock bound, the call can return per-view measurements and format
 evidence while withholding all stereo points. A measured net height is available for downstream
 net events. An interval without visible tape provides no height.
+
+When the per-view court fit has a nearby seed but no labelled support pixels, set that sample's
+`local_court_seed` to a ground-to-image homography and supply its undistorted grayscale
+`paint_frame`. Specify the visible `support_layout` (`"singles"` or `"doubles"`) on its
+`CourtView`. These inputs let the camera timeline initialize or recover from motion using
+visible paint, the cord and a support shaft. The support layout describes geometry. Observed
+match format still comes from player boxes.
+
+Use one consistent end assignment throughout each view. If the views already share that
+assignment, call `reconstruct_court` with its defaults. If the two local ends may differ
+by a half turn, pass `resolve_orientation=True` and supply matched ball observations with
+a verified clock bound. This runs the relative orientation check before publishing stereo
+points. An ambiguous or weak orientation leaves the points empty. With a resolved assignment,
+`result.orientation.second_rotated` records whether the second view required a half turn
+and the 3D points and both pose timelines use the first view's coordinate frame. Each view
+keeps its source-clock pose timestamps. If the assignment is unresolved, per-view poses
+are still available in their local coordinate frames.
