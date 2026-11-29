@@ -687,6 +687,56 @@ def test_make_shot_leaves_sport_vocabulary_to_report_schema(stroke_name, reports
     assert roundtrip["shots"]["items"][0]["stroke"]["value"] == stroke_name
 
 
+@pytest.mark.parametrize(("klass", "kmh", "reason"), [
+    ("serve", 270, "above_cap"),
+    ("serve", math.nextafter(260, math.inf), "above_cap"),
+    ("serve", 260, None),
+    ("rally", 180, None),
+    ("rally", 200, None),
+    ("rally", math.nextafter(200, math.inf), "above_cap"),
+    ("rally", None, "unobserved"),
+    ("rally", math.nan, "unobserved"),
+    ("rally", math.inf, "unobserved"),
+    ("rally", 0, "unobserved"),
+])
+def test_speed_sample_abstains_above_cap_and_validates_across_regions(klass, kmh, reason, reports, validator):
+    for name in ("tennis_singles.json", "tennis_singles_us.json"):
+        report = copy.deepcopy(reports[name])
+        samples = report["ball_speed"]["samples"]
+        existing = samples[0]
+        sample = match_report.make_ball_speed_sample(
+            sample_id=existing["id"], hit_id=existing["hit_id"], player_id=existing["player_id"],
+            stroke="serve" if klass == "serve" else "forehand", speed_class=klass, kmh=kmh, confidence=0.8,
+        )
+
+        assert sample["withheld_reason"] == reason
+        assert sample["kmh"] == {
+            "state": "measured" if reason is None else "abstain", "confidence": 0.8 if reason is None else 0.0,
+            "source": "physics", "value": kmh if reason is None else None,
+        }
+        if reason is None:
+            assert (sample["hit_id"], sample["player_id"]) == (existing["hit_id"], existing["player_id"])
+        else:
+            assert all(sample[key] is None for key in ("hit_id", "player_id", "stroke"))
+        samples[0] = sample
+        validator.validate(json.loads(json.dumps(report, allow_nan=False)))
+
+
+@pytest.mark.parametrize(("kmh", "state", "reason"), [
+    (None, "unsure", "unsure_band"),
+    (180, "unsure", "unsure_band"),
+    (220, "abstain", "above_cap"),
+])
+def test_speed_sample_never_publishes_unsure_readings(kmh, state, reason):
+    sample = match_report.make_ball_speed_sample(
+        sample_id="speed-01", hit_id="hit-01", player_id="A", stroke="forehand",
+        speed_class="rally", kmh=kmh, confidence=0.4, unsure=True,
+    )
+    assert sample["kmh"] == {"state": state, "confidence": 0.4 if state == "unsure" else 0.0,
+                             "source": "physics", "value": None}
+    assert sample["withheld_reason"] == reason
+
+
 def test_schema_rejects_drift(reports, validator):
     def rejects(report):
         assert sorted(validator.iter_errors(report), key=lambda err: list(err.path))
