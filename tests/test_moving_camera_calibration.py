@@ -133,6 +133,7 @@ def test_moved_camera_abstains_until_new_landmarks_support_a_pose(cameras, bump)
     observed[0] = landmarks(fixed)
     observed[30] = landmarks(fixed)
     observed[84] = {"near_left_doubles_corner": landmarks(moved)["near_left_doubles_corner"]}
+    observed[86] = _planar_observations(moved)  # The timeline still needs support-backed landmarks.
     observed[90] = landmarks(moved)
 
     poses = calibration.fit_view_timeline(times, observed, motion, intrinsics=fixed.K, image_size=IMAGE_SIZE)
@@ -197,3 +198,63 @@ def test_pose_expires_even_when_motion_stays_reliable_and_stationary(cameras):
     assert poses[0] is not None and poses[1] is poses[0]
     assert poses[2] is None
     assert poses[3] is not None and poses[3].fitted_at_s == 6.0 and poses[4] is poses[3]
+
+
+def _planar_observations(camera, layout="doubles", *, noise_px=0.0):
+    return {name: uv for name, uv in landmarks(camera, layout, noise_px=noise_px).items() if not name.startswith("net_")}
+
+
+def _support_fit(camera, layout="doubles"):
+    fit = calibration.fit_court_pose(landmarks(camera, layout), intrinsics=camera.K, image_size=IMAGE_SIZE, t_s=0.0)
+    assert fit is not None
+    return fit
+
+
+@pytest.mark.parametrize("layout", ["singles", "doubles"])
+def test_planar_refit_recovers_a_moved_camera_from_noisy_ground_marks(cameras, layout):
+    fixed, _ = cameras
+    moved = Camera.look_at([2.35, -14.65, 6.15], COURT_CENTRE + [2, 0, 0], 900.0, IMAGE_SIZE)
+    observed = _planar_observations(moved, layout, noise_px=0.85)
+    reference = _support_fit(fixed, layout)
+    assert calibration.fit_court_pose(observed, intrinsics=fixed.K, image_size=IMAGE_SIZE, t_s=0.5) is None
+    fit = calibration.refit_planar_court_pose(observed, reference=reference, t_s=0.5)
+    assert fit is not None
+    assert fit.fitted_at_s == 0.5 and fit.max_reprojection_px < 2.0
+    np.testing.assert_array_equal(fit.camera.K, reference.camera.K)
+    assert fit.camera.image_size == reference.camera.image_size
+    assert np.linalg.norm(fit.camera.centre - moved.centre) < 0.06
+    # The held-out points include height above the plane used to fit the pose.
+    assert np.linalg.norm(fit.camera.project(HELD_OUT) - moved.project(HELD_OUT), axis=1).max() < 1.6
+
+
+def test_planar_refit_abstains_for_near_tied_positive_depth_solutions():
+    camera = Camera.look_at(COURT_CENTRE + [0, -1, 100], COURT_CENTRE, 1600.0, IMAGE_SIZE)
+    reference = _support_fit(camera)
+    observed = _planar_observations(camera)
+    # Even with a matching reference, another physical pose projects the
+    # court within a fraction of a pixel. Lowering the gap isolates this guard.
+    assert calibration.refit_planar_court_pose(observed, reference=reference, t_s=1.0) is None
+    permissive = calibration.refit_planar_court_pose(observed, reference=reference, t_s=1.0, min_solution_gap_px=0.1)
+    assert permissive is not None and permissive.max_reprojection_px < 1e-6
+
+
+@pytest.mark.parametrize("case", ["cropped", "thin_image", "swapped_pair", "reversed_court", "visible_supports"])
+def test_planar_refit_abstains_when_observations_cannot_support_the_same_view(cameras, case):
+    fixed, moved = cameras
+    reference = _support_fit(fixed)
+    observed = _planar_observations(moved)
+    if case == "cropped":
+        observed = {name: uv - [455, 0] for name, uv in observed.items()}
+    elif case == "thin_image":
+        observed = {name: (uv[0], 360 + 0.005 * (uv[1] - 360)) for name, uv in observed.items()}
+    elif case == "swapped_pair":
+        left, right = "far_left_doubles_corner", "far_right_doubles_corner"
+        observed[left], observed[right] = observed[right], observed[left]
+    elif case == "reversed_court":
+        # A 180-degree relabeling leaves residuals near zero but puts the
+        # calibrated camera on the opposite side of the court frame.
+        flip = {"near": "far", "far": "near", "left": "right", "right": "left"}
+        observed = {"_".join(flip.get(token, token) for token in name.split("_")): uv for name, uv in observed.items()}
+    else:
+        observed = landmarks(moved)
+    assert calibration.refit_planar_court_pose(observed, reference=reference, t_s=1.0) is None
