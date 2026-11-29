@@ -40,7 +40,7 @@ jobs:
         run: |
           python -m pip install build
           python -m build --outdir "$RUNNER_TEMP/ocv-dists"
-      - name: Verify the installed registry and vendored licences
+      - name: Verify the installed registry and package licences
         run: |
           smoke_dir="$(mktemp -d "$RUNNER_TEMP/ocv-wheel.XXXXXX")"
           python -m venv "$smoke_dir/venv"
@@ -63,11 +63,23 @@ jobs:
           assert installed.read_bytes() == (source / "models" / "registry.yaml").read_bytes(), installed
 
           package = distribution("opencourtvision")
-          for name in (
+          fonts = Path("opencourtvision/style/presets/vamos_clean_v1/fonts")
+          package_licences = {
               "opencourtvision/ball/LICENSE.tennis-vision",
               "opencourtvision/ball/_vendor/tracknetv3/LICENSE",
               "opencourtvision/players/_vendor/osnet/LICENSE",
-          ):
+              *(p.relative_to(source).as_posix() for p in (source / fonts).glob("OFL-*.txt")),
+          }
+          expected = package_licences | {"LICENSE", "LICENSE-MODELS-DATA", "NOTICE", "THIRD_PARTY_NOTICES.md"}
+          metadata = package.metadata
+          assert metadata.get("License-Expression") == "MIT AND OFL-1.1"
+          assert set(metadata.get_all("License-File", [])) == expected
+          info = next(p.parent for p in package.files if p.name == "METADATA" and p.parent.suffix == ".dist-info")
+          for name in expected:
+              licence = Path(package.locate_file(info / "licenses" / name)).resolve()
+              assert licence.is_relative_to(prefix), licence
+              assert licence.read_bytes() == (source / name).read_bytes(), name
+          for name in package_licences:
               licence = Path(package.locate_file(name)).resolve()
               assert licence.is_relative_to(prefix), licence
               assert licence.is_file(), name
