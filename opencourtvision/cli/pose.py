@@ -17,6 +17,10 @@ import argparse
 import glob
 import json
 import os
+import subprocess
+from bisect import bisect_right
+from itertools import repeat
+from math import isfinite
 
 import numpy as np
 
@@ -33,30 +37,79 @@ def _hits(path):
     return hit_times(json.load(open(path))) if path else None
 
 
+def _video_offset(path):
+    """Convert the OpenCV FFmpeg stream clock to the source media clock."""
+    from ..ffmpeg import ffprobe_bin
+
+    probe = subprocess.run([
+        ffprobe_bin(), "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "format=start_time:stream=start_time", "-of", "json", path,
+    ], check=True, capture_output=True, text=True)
+    metadata = json.loads(probe.stdout)
+    try:
+        video_start = float(metadata["streams"][0]["start_time"])
+        media_start = float(metadata["format"]["start_time"])
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise ValueError("--use-pts needs video and media start times from ffprobe") from exc
+    offset = video_start - media_start
+    if not isfinite(offset):
+        raise ValueError("--use-pts needs finite video and media start times")
+    return offset
+
+
 def cmd_extract(A):
     import cv2
 
     from ..pose.estimate import BACKENDS, extract, save_keypoints
-    from ..windows import frame_mask, windows
-    cap = cv2.VideoCapture(A.video); fps = cap.get(cv2.CAP_PROP_FPS) or 30.0; n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    from ..windows import windows
+
+    offset = _video_offset(A.video) if A.use_pts else 0.0
+    cap = cv2.VideoCapture(A.video, cv2.CAP_FFMPEG) if A.use_pts else cv2.VideoCapture(A.video)
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    if A.use_pts and (not isfinite(fps) or fps <= 0):
+        raise ValueError("--use-pts needs a positive nominal video FPS")
+    fps = fps or 30.0
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
-    mask = frame_mask(n, fps, windows(_hits(A.rallies))) if A.rallies else None
+    wins = windows(_hits(A.rallies)) if A.rallies else None
+    starts = [int(a * fps) for a, _ in wins] if wins is not None else []
+    ends = [int(b * fps) for _, b in wins] if wins is not None else []
     est = BACKENDS[A.backend]() if A.backend != "mediapipe" else BACKENDS["mediapipe"](A.variant)
     region = tuple(float(v) for v in A.region.split(",")) if A.region else None
 
     def frames():
-        i = 0
+        index = -1
+        last_timestamp = -float("inf")
         while True:
-            ok, f = cap.read()
-            if not ok: break
-            yield f if mask is None or (i < len(mask) and mask[i]) else np.zeros((1, 1, 3), np.uint8)
-            i += 1
+            ok, frame = cap.read()
+            if not ok:
+                break
+            target = index + 1
+            if A.use_pts:
+                timestamp = cap.get(cv2.CAP_PROP_POS_MSEC)
+                if not isfinite(timestamp) or timestamp <= last_timestamp:
+                    raise ValueError("--use-pts needs increasing decoded presentation timestamps")
+                last_timestamp = timestamp
+                time = timestamp / 1000 + offset
+                if time < 0:
+                    continue
+                target = round(time * fps)
+                if target == index:
+                    continue
+                yield from repeat(None, target - index - 1)
+            index = target
+            window = bisect_right(starts, index) - 1
+            inside = window >= 0 and index <= ends[window] and (A.use_pts or index < n)
+            yield frame if wins is None or inside else None
 
-    class Gate:                                       # skip inference on frames outside the hit windows
-        def __call__(self, f): return [] if f.shape[0] == 1 else est(f)
+    def gate(frame):
+        return [] if frame is None else est(frame)
 
-    kp, conf, fps_out = extract(frames(), Gate(), fps, A.stride, region)
-    save_keypoints(A.out, kp, conf, fps_out, size, dict(backend=A.backend, stride=A.stride))
+    kp, conf, fps_out = extract(frames(), gate, fps, A.stride, region)
+    meta = dict(backend=A.backend, stride=A.stride)
+    if A.use_pts:
+        meta["clock"] = "presentation_timestamps"
+    save_keypoints(A.out, kp, conf, fps_out, size, meta)
     print(json.dumps(dict(out=A.out, frames=len(kp), fps=fps_out, detected=float(np.isfinite(kp[:, 7, 0]).mean()))))
 
 
@@ -146,6 +199,7 @@ def main(argv=None):
     e.add_argument("--backend", choices=("mediapipe", "apple-vision"), default="mediapipe")
     e.add_argument("--variant", choices=("lite", "full", "heavy"), default="full", help="MediaPipe model size (downloaded at runtime)")
     e.add_argument("--rallies", help="rallies.json / hits JSON: run pose only in windows around hits")
+    e.add_argument("--use-pts", action="store_true", help="align to decoded video timestamps, leaving gaps empty")
     e.add_argument("--stride", type=int, default=1, help="run every Nth frame")
     e.add_argument("--region", help="x0,y0,x1,y1 px: only track a player whose hips are inside (e.g. the near half)")
     e.set_defaults(fn=cmd_extract)
