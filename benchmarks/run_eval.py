@@ -21,24 +21,32 @@ from opencourtvision.detection.match_start import estimate_match_start, warmup_c
 from opencourtvision.synthetic import SCENARIOS, make_clip, scenario  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+HIT_TOLERANCE_S = 0.05
+
+
+def pair_hits(pred, truth, tol):
+    """Greedy one-to-one matches, as indices into the supplied predictions and truth."""
+    pred = sorted(enumerate(pred), key=lambda row: row[1])
+    truth = sorted(enumerate(truth), key=lambda row: row[1])
+    used, pairs = set(), []
+    for truth_idx, truth_time in truth:
+        best = None
+        for pred_idx, pred_time in pred:
+            error = abs(pred_time - truth_time)
+            if pred_idx not in used and error <= tol and (best is None or error < best[1]):
+                best = pred_idx, error
+        if best is not None:
+            used.add(best[0])
+            pairs.append((best[0], truth_idx))
+    return pairs
 
 
 def match_hits(pred, truth, tol):
     """Greedy one-to-one matching within tol seconds; returns tp, fp, fn, abs errors."""
-    pred, truth = sorted(pred), sorted(truth)
-    used, errs = set(), []
-    for t in truth:
-        best = None
-        for j, p in enumerate(pred):
-            if j in used or abs(p - t) > tol:
-                continue
-            if best is None or abs(p - t) < abs(pred[best] - t):
-                best = j
-        if best is not None:
-            used.add(best)
-            errs.append(abs(pred[best] - t))
-    tp = len(errs)
-    return tp, len(pred) - tp, len(truth) - tp, errs
+    pred, truth = list(pred), list(truth)
+    pairs = pair_hits(pred, truth, tol)
+    tp = len(pairs)
+    return tp, len(pred) - tp, len(truth) - tp, [abs(pred[i] - truth[j]) for i, j in pairs]
 
 
 def evaluate(name, data_dir, tol):
@@ -76,7 +84,7 @@ def evaluate(name, data_dir, tol):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=os.path.join(HERE, "data"))
-    ap.add_argument("--tol", type=float, default=0.05, help="hit match tolerance (s)")
+    ap.add_argument("--tol", type=float, default=HIT_TOLERANCE_S, help="hit match tolerance (s)")
     ap.add_argument("--json", help="write results JSON here")
     ap.add_argument("--reel", action="store_true", help="also run the synthetic ball-follow reel benchmark (requires OpenCV)")
     A = ap.parse_args(argv)
