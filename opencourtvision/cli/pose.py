@@ -134,12 +134,18 @@ def cmd_analyze(A):
             raise ValueError("match-hands JSON must map player IDs to left or right")
         inputs.append(A.match_hands)
         params["match_hands"] = match_hands
+    story_movement = getattr(A, "story_movement", False)
+    if story_movement:
+        if not A.court or not A.rallies:
+            raise ValueError("--story-movement requires --court and --rallies")
+        params["story_movement"] = True
     if A.player != "near" or A.hand_diagnostics:
         params.update(player=A.player, hand_diagnostics=A.hand_diagnostics)
 
     def fn():
         return analyze(d["kp"], d["fps"], _hits(A.rallies), _court(A.court), A.hand, A.k, player=A.player,
-                       do_syllables=not A.no_syllables, match_hands=match_hands, hand_diagnostics=A.hand_diagnostics)
+                       do_syllables=not A.no_syllables, match_hands=match_hands, hand_diagnostics=A.hand_diagnostics,
+                       movement_confidence=d["conf"] if story_movement else None)
     res, key, hit = StageCache(A.work).run("pose", fn, inputs, params) if A.work else (fn(), None, False)
     if A.out: json.dump(res, open(A.out, "w"), indent=1, default=float)
     ev = res["events"]
@@ -217,6 +223,7 @@ def main(argv=None):
     a.add_argument("--court", help="court corners px: near-left,near-right,far-right,far-left as x1,y1,...,x4,y4")
     a.add_argument("--hand", choices=("right", "left", "auto"), default="right",
                    help="tracked player's hand, or infer it from audio-anchored pose (default right)")
+    a.add_argument("--story-movement", action="store_true", help="measure pre-contact movement for story ranking")
     a.add_argument("--hand-diagnostics", action="store_true", help="flag suspected hand switches and check backhand grip")
     a.add_argument("--player", choices=("near", "far"), default="near", help="player represented in the keypoints file")
     a.add_argument("--match-hands", help='match JSON mapping player to hand, e.g. {"near":"right","far":"left"}; takes precedence')

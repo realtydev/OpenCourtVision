@@ -87,3 +87,27 @@ The report also shows class recall, coverage, and predictions outside the
 label set. Measure real-match accuracy on held-out footage with phase
 evidence available in the intended workflow. Report results that use
 human-provided phase separately from automatically obtained phase.
+
+## Use measured movement for story ranking
+
+For a steady tennis camera, run pose analysis with audio contacts and the
+four doubles-court corners on the original image.
+
+```sh
+ocv-pose analyze far.npz --player far --rallies contacts-times.json \
+  --court 65,690,1210,690,875,315,400,315 --story-movement --out far-pose.json
+ocv-swingcut match.mkv --story --story-pose far-pose.json --work work/
+```
+
+Use the same source clock for the pose file and the story video. Repeat
+`--story-pose` when reports from multiple tracked players are available.
+If multiple verified contacts are within 25 ms of an audio hit, the story
+withholds the movement cue for that hit.
+
+The optional cue estimates net court-plane displacement over 0.6 seconds,
+using the midpoint of the two ankles. It requires confidence of at least
+0.3 for both ankles throughout that window and withholds the result at a
+tracking jump. Movement of at least 1.4 m contributes 1.0–2.2 to the
+editorial score. A contributing shot adds `movement_m` to its existing
+`difficult_shots` row. This estimates a running reply and uses a fixed court
+calibration, so use footage with a stationary camera and a continuous track.

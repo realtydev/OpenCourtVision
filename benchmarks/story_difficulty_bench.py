@@ -4,10 +4,12 @@ Run from the source checkout with python -m benchmarks.story_difficulty_bench.
 Fixtures control timing and audio contrast. They do not measure real matches.
 """
 
+import argparse
 import json
 
 import numpy as np
 
+from opencourtvision.events import Event
 from opencourtvision.story.ranking import build
 
 
@@ -61,5 +63,26 @@ def evaluate(seed=None):
     return dict(seed=seed, correct=correct, precision_at_5=correct / 5, top=top)
 
 
+def evaluate_movement(seed=None):
+    segments, truth, loudness = make_case(seed)
+    times = [120.0, 121.0, 122.0, 123.0]
+    rally = dict(t0=times[0], t1=times[-1], times=times, hits=4, amax=16)
+    segments.append(dict(A=119.0, B=125.0, rallies=[rally], hits=4))
+    truth.add((len(segments), times[2]))
+    events = [
+        Event("contact", times[1], "near", verified=True, attrs={"precontact_displacement_m": 0.4}),
+        Event("contact", times[2], "far", verified=True, attrs={"precontact_displacement_m": 2.4}),
+    ]
+
+    def precision(pose_events):
+        top = build(segments, loudness, 0.0, pose_events=pose_events)["difficult_shots"][:5]
+        return sum((row["point"], row["t"]) in truth for row in top) / 5
+
+    return dict(seed=seed, audio_precision_at_5=precision(()), movement_precision_at_5=precision(events))
+
+
 if __name__ == "__main__":
-    print(json.dumps([evaluate(seed) for seed in (None, 17, 41)], indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--movement", action="store_true", help="include a controlled pose movement case")
+    evaluate_case = evaluate_movement if parser.parse_args().movement else evaluate
+    print(json.dumps([evaluate_case(seed) for seed in (None, 17, 41)], indent=2))

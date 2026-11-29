@@ -10,7 +10,10 @@ from ..pipeline import add_arguments, run
 
 def main(argv=None):
     ap = add_arguments(argparse.ArgumentParser(prog="ocv-swingcut", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter))
-    run(ap.parse_args(argv))
+    args = ap.parse_args(argv)
+    if args.story_pose and (not args.story or args.mode != "match"):
+        ap.error("--story-pose requires --story in match mode")
+    run(args)
 
 
 if __name__ == "__main__":

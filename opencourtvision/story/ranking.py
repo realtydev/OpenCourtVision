@@ -15,7 +15,7 @@ from .difficulty import rank_difficult_shots
 from .highlight import DEFAULT_WEIGHTS, PointInput, personal_reel, score_points
 
 
-def build(segs, lb, start, changeover_after_idx=(), score=None, pose_confirmed=(), settings=None, user=None, weights=DEFAULT_WEIGHTS):
+def build(segs, lb, start, changeover_after_idx=(), score=None, pose_confirmed=(), settings=None, user=None, weights=DEFAULT_WEIGHTS, *, pose_events=()):
     """segs: list of dict(A,B,rallies=[{t0,t1,hits,times,amax}],hits,fault_like,serve_only)
     lb: broadband loudness dB per 10 ms. changeover_after_idx: segment indices followed by a changeover.
     score: optional per-point list of dicts (break_point, set_point, match_point, deuce, tb_game_point, user_set_point,
@@ -68,7 +68,7 @@ def build(segs, lb, start, changeover_after_idx=(), score=None, pose_confirmed=(
         p['reaction_beat_ok'] = bool(hs and hs['reaction_beat_ok'])
     ex = np.array([p['excitement'] for p in P]); w = max(3, n // 15)
     mom = np.convolve(ex, np.ones(w) / w, mode='same')
-    difficult = rank_difficult_shots(segs, lb)
+    difficult = rank_difficult_shots(segs, lb, pose_events)
     def tag(p, kind=''):
         # internal ranking tag from audio-only signals: never shown on screen (rule R3). Captions come only from a
         # verified trigger in opencourtvision.captions; `caption_trigger` names the one a reel moment for this beat should ask for.
@@ -101,10 +101,12 @@ def build(segs, lb, start, changeover_after_idx=(), score=None, pose_confirmed=(
     if pscore and any(x.get('winner') for x in pscore):
         pr = personal_reel(list(scored.values()), (user or UserConfig()).loss_weight, weights=weights)
         personal = dict(loss_weight=pr['loss_weight'], selected=pr['selected'], order=pr['order'], climax=pr['climax'], great=pr['great'])
+    movement_note = ("running contacts use supplied pose movement" if pose_events
+                     else "distance-covered/positional difficulty not computed")
     return dict(match_start=start, n_points=n, hook=hook, beats=beats, personal=personal,
                 reaction_extends=[p['idx'] + 1 for p in P if p['reaction_present']],
                 top_points=[dict(point=p['idx'] + 1, start=p['A'], excitement=p['excitement'], hits=p['hits'], rally_hits=p['rally_hits'], clean=p['clean'], react=round(p['react'], 1),
                                  fast=p['fast'], context=p['context'], tag=tag(p)[0], pq_terms=p['pq_terms'],
                                  reaction_extends_clip=p['reaction_present']) for p in rank[:15]],
                 difficult_shots=difficult[:15], momentum=[round(float(m), 2) for m in mom],
-                note='PQ per highlight_algorithm.md v3.2 (provisional weights); audio-only reactions extend/rank but are no standalone beat until pose confirms (O5); distance-covered/positional difficulty not computed; tags are internal; on-screen captions only via verified triggers (opencourtvision.captions)')
+                note=f'PQ per highlight_algorithm.md v3.2 (provisional weights); audio-only reactions extend/rank but are no standalone beat until pose confirms (O5); {movement_note}; tags are internal; on-screen captions only via verified triggers (opencourtvision.captions)')

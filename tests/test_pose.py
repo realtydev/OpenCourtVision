@@ -204,3 +204,32 @@ def test_analyze_events_verified_only_with_audio(tmp_path):
     res2 = analyze(r["kp"], r["fps"], None, None, do_syllables=False)        # pose-only: one source -> unverified
     assert res2["events"] and not any(e["verified"] for e in res2["events"])
     json.dumps(res, default=float)
+
+
+def test_pose_story_movement_uses_calibrated_ankles_and_hides_missing_contact_frames():
+    from opencourtvision.pose.skeleton import J
+
+    r = syn.rally([dict(t=2.0, kind="forehand")])
+    kp, fps = r["kp"], r["fps"]
+    court = Court([(0, 0), (1097, 0), (1097, 2377), (0, 2377)])
+    times = np.arange(len(kp)) / fps
+    x = 500 + 240 * np.clip((times - 1.4) / 0.6, 0, 1)
+    ankles = [J["l_ankle"], J["r_ankle"]]
+    kp[:, ankles, 0] = x[:, None]
+    kp[:, ankles, 1] = 500
+    confidence = np.ones(kp.shape[:2])
+
+    result = analyze(kp, fps, r["hits"], court, do_syllables=False, movement_confidence=confidence)
+    assert result["events"][0]["verified"]
+    assert result["events"][0]["attrs"]["precontact_displacement_m"] == pytest.approx(2.4, abs=0.02)
+
+    confidence[round(1.65 * fps), ankles[0]] = 0.2
+    result = analyze(kp, fps, r["hits"], court, do_syllables=False, movement_confidence=confidence)
+    assert result["events"][0]["verified"]
+    assert "attrs" not in result["events"][0]
+
+
+def test_precontact_displacement_withholds_tracking_jumps():
+    trajectory = np.zeros((30, 2))
+    trajectory[15:, 0] = 3
+    assert M.precontact_displacement(trajectory, 30, 0.8) is None

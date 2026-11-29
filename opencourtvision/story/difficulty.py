@@ -1,4 +1,7 @@
-"""Bounded audio cues for ranking difficult-shot candidates."""
+"""Bounded audio and pose cues for ranking difficult-shot candidates."""
+
+from bisect import bisect_left, bisect_right
+from math import isfinite
 
 import numpy as np
 
@@ -56,29 +59,51 @@ def fast_finish(gaps, i):
     return 0.6 if i == len(gaps) and len(gaps) >= 5 and 0 < gaps[i - 1] < 0.9 else 0.0
 
 
-def rank_difficult_shots(segments, loudness):
+def running_contact(distance_m):
+    """Return 0–2.2 for a verified pre-contact displacement of at least 1.4 m."""
+    if type(distance_m) not in (float, int) or not isfinite(distance_m) or distance_m < 1.4:
+        return 0.0
+    return min(2.2, 1.0 + (distance_m - 1.4))
+
+
+def rank_difficult_shots(segments, loudness, pose_events=()):
     """Rank candidates from the existing 10 ms audio and detected contact times."""
     loudness = np.asarray(loudness)
+    contacts = sorted((event for event in pose_events if event.verified and event.type == "contact"
+                       and isfinite(event.t)), key=lambda event: event.t)
+    contact_times = [event.t for event in contacts]
     ranked = []
     for point, segment in enumerate(segments, 1):
         if segment.get("fault_like") or segment.get("serve_only"):
             continue
         for rally in segment["rallies"]:
             times = rally["times"]
-            if len(times) < 4:
+            if len(times) < (2 if contacts else 4):
                 continue
             gaps = np.diff(times)
             levels = contact_strength(times, loudness)
             typical = np.median(levels)
-            for i in range(2, len(times)):
+            for i in range(1 if contacts else 2, len(times)):
+                time = times[i]
+                distance = None
+                if contacts:
+                    first = bisect_left(contact_times, time - 0.025)
+                    last = bisect_right(contact_times, time + 0.025)
+                    if last - first == 1:
+                        distance = contacts[first].attrs.get("precontact_displacement_m")
+                movement = running_contact(distance) if distance is not None else 0.0
                 cues = [
                     ("isolated quick reply", isolated_reflex(gaps, i)),
                     ("reply after strong contact", reply_after_strong_contact(gaps, levels, typical, i)),
                     ("long gap before clear contact", long_gap_contact(gaps, levels, i)),
                     ("fast finish", fast_finish(gaps, i)),
+                    ("running contact", movement),
                 ]
                 score = sum(value for _, value in cues)
                 if score:
-                    ranked.append(dict(point=point, t=round(times[i], 2), score=round(score, 2),
-                                       why=[reason for reason, value in cues if value]))
+                    shot = dict(point=point, t=round(time, 2), score=round(score, 2),
+                                why=[reason for reason, value in cues if value])
+                    if movement:
+                        shot["movement_m"] = distance
+                    ranked.append(shot)
     return sorted(ranked, key=lambda row: -row["score"])
