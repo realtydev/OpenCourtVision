@@ -56,3 +56,15 @@ def test_disordered_observations_are_rejected():
 @pytest.mark.parametrize("spacing", [17.9, 30.1])
 def test_cadence_just_outside_bounds_is_withheld(spacing):
     assert structural_match_start(opening(84, spacing)) is None
+
+
+def test_later_changeover_does_not_replace_missing_opening_game():
+    # Video observations start in game two. The teams stay at their ends
+    # between games two and three, then change ends after game three.
+    rows = [
+        {"t_s": (game_index * 4 + i) * 20, "server": server,
+         "side": ("deuce", "ad")[i % 2], "ends": ends}
+        for game_index, (server, ends) in enumerate((("B", 1), ("A", 1), ("B", 0)))
+        for i in range(4)
+    ]
+    assert structural_match_start(rows) is None

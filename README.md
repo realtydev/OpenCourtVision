@@ -175,7 +175,8 @@ seconds), `server` (`A` or `B`), `side` (`deuce` or `ad`), and `ends` (0 or 1 fo
 the end occupied by side A). Use null for unobserved fields. The report looks
 for an opening game with one server, alternating sides, and 18–30 seconds
 between starts, followed by the other server opening on deuce at swapped
-ends. It returns null when that evidence is incomplete. Pass the same
+ends. If the first observed game boundary lacks that confirmation, the
+result stays null even when a later game changes ends. Pass the same
 option to `ocv-swingcut` in match mode to include the advisory result
 in `swingcut_report.json`. The audio estimate, contact sheet, and cuts
 use their existing inputs. [ITF Rules of Tennis](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf)

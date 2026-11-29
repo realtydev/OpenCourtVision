@@ -25,7 +25,7 @@ def _observations(points):
 
 
 def structural_match_start(points):
-    """Return the earliest fully supported opening game, or None.
+    """Return an opening-game estimate only if the first observed boundary supports it.
 
     Provide ordered point starts covering the lead-in and match opening.
     Server, serve side, and the end occupied by team A must come from
@@ -40,9 +40,11 @@ def structural_match_start(points):
         if start is not None:
             last_t, last_server, last_side, last_ends = rows[i - 1]
             spaced = 18 <= t - last_t <= 30
-            # A regulation opening game has at least four played points.
-            # The next server opens on deuce with the teams at opposite ends.
-            if spaced and length >= 4 and server != last_server and ends != last_ends and side == "deuce":
+            # Once a complete-looking game ends, later games cannot stand
+            # in for the opener. Game one requires an observed end change.
+            if length >= 4 and server != last_server and side == "deuce":
+                if not spaced or ends == last_ends:
+                    return None
                 return {
                     "method": "structural",
                     "start_s": start,
