@@ -91,7 +91,7 @@ These are starting points and flow references, not a mandate to clone the old in
 
 ## Platforms
 
-Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Order of work:
+Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Later, low priority: **Wear OS, Garmin, and Huawei watches** (item 7 below). Order of work:
 
 1. **`ocv ui` — local web UI on Mac, Windows, and Linux.** Bind `127.0.0.1` by default. Use `pathlib`, a portable `ffmpeg` lookup, and no OS-specific paths. This is the foundation.
 2. **Responsive, installable PWA** so a phone on the same network can open the UI (a fast path to iPhone and Android). Default bind stays loopback; same-network access is an explicit opt-in later.
@@ -99,10 +99,11 @@ Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Order of work
 4. **Native iPhone** from the shared SwiftUI code. Apple signing for iPhone and Watch builds is still being arranged.
 5. **Android** by wrapping the web UI (Capacitor or Trusted Web Activity, MIT/Apache licences only), unless a native app is later justified.
 6. **Optional later:** a Tauri desktop wrapper around `ocv ui` (permissive licence only).
+7. **Later, low priority — more watches:** **Wear OS** (Samsung Galaxy Watch, Pixel Watch, OnePlus, Xiaomi — one Wear OS app covers them) as the next watch target after Apple Watch; **Garmin** (Fenix / Forerunner / Venu, via Connect IQ) for the sports crowd — Garmin works with both iPhone and Android. **Huawei** (HarmonyOS watches, popular in China): the Chinese market is in scope, but Huawei distribution and signing are a separate question to resolve later, not something to over-promise now.
 
 ## Phases
 
-1. **Foundation (`ocv ui`).** Drag-and-drop or file-picker import; auto-run the existing local pipeline with progress; point-review trainer (scrub, correct start/end, winner, score, labels); save `ocv.point_labels.v1` and a `labels/` event-schema export for `ocv eval` and training; score timeline and points list; optional highlights hook. Clean APIs so AI features can slot in. A thin, stubbed, off-by-default AI hook (no model, no keys, no network required). Cheap gamification hooks (favourites; local match and label counts). Design tokens / theming. Responsive layout. Brand: OCV.
+1. **Foundation (`ocv ui`).** Drag-and-drop or file-picker import; auto-run the existing local pipeline with progress; point-review trainer (scrub, correct start/end, winner, score, labels); scoring mode per match — manual or AI-assisted — and favourite stars on points; save `ocv.point_labels.v1` and a `labels/` event-schema export for `ocv eval` and training; score timeline and points list; optional highlights hook. Clean APIs so AI features can slot in. A thin, stubbed, off-by-default AI hook (no model, no keys, no network required). Cheap gamification hooks (favourites; local match and label counts). Design tokens / theming. Responsive layout. Brand: OCV.
 2. **AI-native coach, insights, and search.** The assistant, automatic post-match insights, and natural-language point search. LLM access uses a pluggable provider interface. The default is local, free, and opt-in (for example Ollama or another local model). A user may optionally supply their own API key for a remote provider. Search uses local embeddings. All of this is optional. The core stays usable offline with AI off. No paid service is required. No keys in the repo.
 3. **Richer match review and installable PWA.** Reel player, best-points list, one-tap correction queue, sport switcher; PWA / same-network access behind an explicit flag.
 4. **Skills dashboard and rewards.** "Your game" stats, weekly focus, week streak, badges (First match, 10 matches, Trusted labeller, long rally, Clip of the Week, Most improved). Local-first. No invented "power" ratings. No paid upsell.
@@ -114,6 +115,14 @@ Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Order of work
 Each implementation phase should land as its own reviewable pull request with tests. Synthetic or already-committed fixtures only in CI. Real match footage and real-match labels stay out of the repository.
 
 Training-data contribution: planned. By default, contributed or corrected labels stay on the user's device and are not uploaded anywhere. EU users may later optionally opt in to upload labels (CC BY-NC 4.0, no video) to a Hugging Face dataset; that upload is optional and never a default, and is not live (consent wording pending; nothing is created or collected until Antony explicitly approves it). Completely separate from bring-your-own storage (see below).
+
+## Scoring modes and the learning loop
+
+Users choose how a match is scored: **manual scoring** (they keep the score themselves, point by point) or **AI scoring** (the engine scores and they correct it). Either way they can mark **favourite points**.
+
+Manual corrections and favourites are the learning signal: they feed highlight ranking (which points are worth surfacing) and scoring calibration (where the engine gets the score wrong), so the app picks better highlights and scores better over time. This builds on what already exists — point review and correction, the score lock, and favourite stars in the labeler.
+
+The loop stays human-reviewed: corrections improve the engine through the existing labels-and-eval flow, never by silent auto-training. Labels stay on the user's device by default, under the same contribution rules as the rest of the plan.
 
 ## Bring your own storage
 
