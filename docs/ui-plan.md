@@ -10,6 +10,8 @@ The GitHub repository name remains OpenCourtVision. Historical mentions of the o
 
 That is the path the phases below trace: accurate scoring and video segmentation first, exceeding professional quality; then the fun clips and sharing; then coaching; then leagues and tournaments — with the network effect as the growth engine.
 
+The beachhead audience is **tennis YouTubers and content creators**: the person with a camera and a YouTube channel gets broadcast-level output with minimal input. That is the concrete expression of this vision.
+
 OCV should feel like a modern coaching partner, not a research tool with a form around it.
 
 - A **coach-style assistant** you can ask about your match. Answers are grounded in that match's events and stats, and they cite points with timestamps so you can jump to the rally.
@@ -229,4 +231,5 @@ Lands after phase 1 `ocv ui`. Suggested order:
 
 - UI, app names, and bundle display names: **OCV**.
 - MIT code, permissive dependencies only. No AGPL, no Ultralytics, no non-commercial runtime dependencies.
+- First-party models and published labels stay CC BY-NC 4.0 (PR #159 stays closed, unmerged) — open-core: MIT code, with non-commercial models/data as the proprietary asset.
 - No default home-directory data paths. Use `$OCV_DATA` or an explicit argument.
