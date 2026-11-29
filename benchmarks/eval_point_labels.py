@@ -2,6 +2,15 @@
 
   python benchmarks/eval_point_labels.py LABELS.json --sv tests/fixtures/sv_17oct_points.json \
       [--stt work/stt_win_cache.json] [--final 2-0] [--tau 0.999] [--json out.json]
+  python benchmarks/eval_point_labels.py --decoder-confidence [--winner-threshold 0.8] [--json out.json]
+  python benchmarks/eval_point_labels.py --decoder-confidence LABELS.json --evidence EVIDENCE.json
+
+Decoder-confidence mode defaults to invented sequences. With labels, supply independent soft evidence as
+a JSON list in label order. Each row has idx, p_a, and optionally p_point. The report grades unconfirmed
+true points, compares input P(A) and MAP-choice confidence with their respective outcomes, and reports
+winner coverage under the evaluation threshold. MAP winner accuracy uses A/B predictions only.
+The separate correct-over-eligible fraction includes all graded points in its denominator.
+This mode leaves decoder parameters unchanged.
 
 Segments = the human-labelled segments (so segmentation errors are out of scope here); truth per segment = A / B / skip
 (unlabelled segments are left out of every metric). Signals, each mapped to segments by time:
@@ -140,7 +149,10 @@ def run(L, sv, stt, final, tau, sv_acc=0.90, sv_srv_acc=0.95, do_decode=True):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("labels")
+    ap.add_argument("labels", nargs="?")
+    ap.add_argument("--decoder-confidence", action="store_true", help="report input reliability, posterior reliability, and offline winner coverage")
+    ap.add_argument("--evidence", help="independent soft evidence JSON for decoder-confidence mode")
+    ap.add_argument("--winner-threshold", type=float, default=0.8, help="evaluation-only cutoff for an A/B MAP winner")
     ap.add_argument("--sv")
     ap.add_argument("--stt")
     ap.add_argument("--final", default=None, help="sets, e.g. 2-0")
@@ -149,6 +161,30 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--no-decode", action="store_true", help="skip the (slow, ~6 min) decoder runs")
     a = ap.parse_args()
+    if a.decoder_confidence:
+        from benchmarks.decoder_confidence import case_from_labels, evaluate, synthetic_cases
+
+        if (a.labels is None) != (a.evidence is None):
+            ap.error("decoder confidence requires both labels and independent --evidence, or neither for the synthetic benchmark")
+        if a.sv or a.stt or a.final or a.no_decode:
+            ap.error("decoder confidence uses synthetic cases or --evidence instead of SwingVision, STT, or final-score options")
+        if a.labels is None:
+            cases = synthetic_cases()
+        else:
+            with open(a.evidence, encoding="utf-8") as source:
+                cases = [case_from_labels(load_point_labels(a.labels), json.load(source))]
+        report = evaluate(cases, threshold=a.winner_threshold)
+        report["dataset"] = "synthetic" if a.labels is None else "point_labels_with_external_evidence"
+        summary = json.dumps(report, indent=2, allow_nan=False)
+        print(summary)
+        if a.json:
+            with open(a.json, "w", encoding="utf-8") as destination:
+                destination.write(summary + "\n")
+        return
+    if a.labels is None:
+        ap.error("labels are required without --decoder-confidence")
+    if a.evidence is not None:
+        ap.error("--evidence requires --decoder-confidence")
     L = load_point_labels(a.labels)
     sv = json.load(open(a.sv))["points"] if a.sv else None
     stt = json.load(open(a.stt)) if a.stt else None
