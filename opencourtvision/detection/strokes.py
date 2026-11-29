@@ -10,6 +10,24 @@ from ..pose.strokes import strokes
 STROKE_LABELS = frozenset({"serve", "forehand", "backhand", "volley", "overhead", "unknown"})
 
 
+def contact_rows(contacts):
+    """Validate contact anchors and return (time, phase, airborne) rows."""
+    rows = []
+    previous = -1.0
+    for contact in contacts:
+        if not isinstance(contact, dict):
+            raise ValueError("each contact must be an object")
+        time = contact.get("time")
+        if isinstance(time, bool) or not isinstance(time, (int, float)) or not isfinite(time) or time < 0 or time <= previous:
+            raise ValueError("contact times must be finite, nonnegative, and strictly increasing")
+        phase, airborne = contact.get("phase"), contact.get("airborne")
+        if phase not in (None, "service", "rally") or (airborne is not None and type(airborne) is not bool):
+            raise ValueError("expected service/rally phase and an optional boolean airborne flag")
+        rows.append((float(time), phase, airborne))
+        previous = time
+    return rows
+
+
 def label_hits(keypoints, fps, contacts, *, player_side, hand="right"):
     """Return one label per supplied contact, on the source video clock.
 
@@ -27,20 +45,7 @@ def label_hits(keypoints, fps, contacts, *, player_side, hand="right"):
     if player_side not in ("near", "far") or hand not in ("left", "right"):
         raise ValueError("expected a near/far player and a left/right hitting hand")
 
-    rows = []
-    previous = -1.0
-    for contact in contacts:
-        if not isinstance(contact, dict):
-            raise ValueError("each contact must be an object")
-        time = contact.get("time")
-        if isinstance(time, bool) or not isinstance(time, (int, float)) or not isfinite(time) or time < 0 or time <= previous:
-            raise ValueError("contact times must be finite, nonnegative, and strictly increasing")
-        phase, airborne = contact.get("phase"), contact.get("airborne")
-        if phase not in (None, "service", "rally") or (airborne is not None and type(airborne) is not bool):
-            raise ValueError("expected service/rally phase and an optional boolean airborne flag")
-        rows.append((float(time), phase, airborne))
-        previous = time
-
+    rows = contact_rows(contacts)
     times = [time for time, phase, _ in rows if phase is not None and time < len(keypoints) / fps]
     detected = {hit["t"]: hit for hit in strokes(keypoints, fps, times, hand)} if times else {}
     labels = []

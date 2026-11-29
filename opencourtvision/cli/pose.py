@@ -4,6 +4,7 @@ Subcommands:
   extract  VIDEO --out kp.npz      run a pose backend (mediapipe | apple-vision) over the video, optionally only near hits
   analyze  KP.npz --out pose.json  strokes (serve/forehand/backhand) + mechanics + footwork + syllables + verified events
   label-hits KP.npz --contacts contacts.json --out hits.json  label contacts from supplied point context
+  review-hits VIDEO --contacts contacts.json --out-dir DIR  export local clips and a blank labels CSV
   compare  POSE.json ...           era/group comparison of stroke mechanics (Welch t-test, Holm, effect-size gate)
   demo     --out-dir DIR           synthetic player (no footage) through analyze, to try it without a video
 
@@ -166,6 +167,16 @@ def cmd_label_hits(args):
         output.write("\n")
 
 
+def cmd_review_hits(args):
+    from pathlib import Path
+
+    from ..pose.review import export_review
+
+    contacts = json.loads(Path(args.contacts).read_text(encoding="utf-8"))
+    count = export_review(args.video, contacts, Path(args.out_dir), before=args.before, after=args.after)
+    print(json.dumps(dict(out=args.out_dir, clips=count)))
+
+
 def cmd_compare(A):
     from ..pose.compare import compare
     from ..pose.metrics import STROKE_METRICS
@@ -231,6 +242,13 @@ def main(argv=None):
     label.add_argument("--hand", choices=("right", "left"), default="right")
     label.add_argument("--out", required=True)
     label.set_defaults(fn=cmd_label_hits)
+    review = sub.add_parser("review-hits", help="export local review clips and a blank stroke-label CSV")
+    review.add_argument("video")
+    review.add_argument("--contacts", required=True, help="JSON array of audio contact records")
+    review.add_argument("--out-dir", required=True, help="new local directory for clips and labels.csv")
+    review.add_argument("--before", type=float, default=0.75, help="context seconds before each contact")
+    review.add_argument("--after", type=float, default=0.75, help="context seconds after each contact")
+    review.set_defaults(fn=cmd_review_hits)
     c = sub.add_parser("compare", help="compare stroke mechanics between two groups of sessions")
     c.add_argument("inputs", nargs="+", help="pose JSON globs, each optionally suffixed :GROUP")
     c.add_argument("--metrics", nargs="*"); c.add_argument("--kind", choices=("forehand", "backhand", "serve"))
