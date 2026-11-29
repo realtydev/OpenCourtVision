@@ -80,8 +80,8 @@ propose a pose from the two opposite cord supports and the foot directly beneath
 The three input pixels must already be labelled in the shared frame. OpenCV AP3P proposes the
 poses. Ground junctions measured in the current frame corroborate them, and the foot is checked
 again after the pose is refined. Require exactly one passing fit. In a rendered check this
-approach recovered oblique views where the coarse court finder withheld a seed. Use the existing
-paint-seed path when a frontal view gives weak three-anchor geometry.
+approach recovered oblique views where the coarse court finder withheld a seed. Use labelled
+court landmarks with `fit_court_pose` when a frontal view gives weak three-anchor geometry.
 [OpenCV three-point pose estimation](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html)
 
 For an oblique view with two labelled cord support pixels, `net_posts.initialize_court_pose_from_visible_posts`
