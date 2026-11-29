@@ -160,7 +160,8 @@ def run(A):
     from .scoring.replay import entries_from_segments
     from .scoring.winner import annotate_points
     annotate_points(segs)          # winner / winner_confidence on every segment (abstain = None / 0.0)
-    score_format = getattr(A, "callout_format", callout_validation_format(getattr(A, "sport", None) or "tennis"))
+    callout_format = getattr(A, "callout_format", callout_validation_format(getattr(A, "sport", None) or "tennis"))
+    score_format = getattr(A, "scoring_format", callout_format)
     # Known first-serve faults are not scored points; serve outcomes fill in ace / double-fault winners.
     first_server = getattr(A, "first_server", "A")
     winner_entries = entries_from_segments(segs, fmt=score_format, first_server=first_server)
@@ -218,7 +219,7 @@ def run(A):
     replayed = replay_points(winner_entries, fmt=score_format, first_server=first_server)
     measured_final = final_score(winner_entries, fmt=score_format, first_server=first_server)
     # Callouts are a cross-check on the replayed score, never its source.
-    tl = score_timeline(segs, C, start, fmt=score_format)
+    tl = score_timeline(segs, C, start, fmt=callout_format)
     write_score_csv(tl, P("score_timeline.csv"))
     mismatches = cross_check_callouts(
         replayed, [dict(point=r["point"], text=r["callout"]) for r in tl if r["callout"]],
@@ -230,8 +231,8 @@ def run(A):
     spans = [b - a for a, b in zip([start] + ends, ends)]
     chk["changeover_spans_s"] = [round(v) for v in spans]
     chk["changeover_pattern_ok"] = len(ends) == len(games["changeover_after_games"]) and all(60 < v < 720 for v in spans)
-    chk["callout_validation_rule"] = score_format.deuce_rule if score_format is not None else None
-    chk["scoreboard_ok"] = score_format is not None and chk["callouts_matched"] >= 0.6 * len(tl) and not chk["discrepancies"]
+    chk["callout_validation_rule"] = callout_format.deuce_rule if callout_format is not None else None
+    chk["scoreboard_ok"] = callout_format is not None and chk["callouts_matched"] >= 0.6 * len(tl) and not chk["discrepancies"]
     cf = found_callouts(C, start)
     rep = dict(mode="match", mode_suggestion=suggestion, match_start_s=start, match_start_hms=hms(start), warmup_evidence=ev, games=games, checks=chk, n_callouts=len(cf),
                callouts=cf[:200], highlights=[(i + 1, hms(segs[i]["A"]), round(segs[i]["B"] - segs[i]["A"], 1), why[i]) for i in hl],

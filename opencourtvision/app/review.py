@@ -85,7 +85,7 @@ def apply_fix(session, item_id, value, source="user"):
         from ..api.engine import rescore_corrections
         from ..api.types import MatchResult
 
-        meta = {key: session.get(key) for key in ("sport", "format_preset", "first_server")}
+        meta = {key: session.get(key) for key in ("sport", "format_preset", "format", "first_server")}
         match = MatchResult(points=session.get("points") or [], uncertain_queue=session["review"], meta=meta)
         points, _, (timeline, _) = rescore_corrections(match, [{"item_id": item_id, "value": value, "source": source}])
     ex = dict(schema="vamos.fix.v1", id=str(uuid.uuid4()), item_id=item_id, kind=item["kind"],

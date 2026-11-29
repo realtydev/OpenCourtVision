@@ -6,6 +6,7 @@ import sys
 
 from ..pipeline import run as pipeline_run
 from ..scoring.callouts import callout_validation_format
+from ..scoring.formats import get_format, with_options
 from . import quality, review
 from . import session as sess
 
@@ -28,16 +29,19 @@ class Args:
 
 
 def analyze(video, work, final=None, mode="match", teams=None, sport="tennis", labels=None, region=None, framing=None, *,
-            format_preset=None, first_server="A"):
+            format_preset=None, first_server="A", format_options=None):
     """Run the pipeline, write a session.json, seed the fix-screen queue. No sign-in required.
     framing: the record screen's vamos.framing_quality.v1 (dict or path). Never a reason to refuse: it is stored as
     doc["framing_quality"] and each point gets point["framing"] (court visible, per-side visibility, vision mode,
     uncertainty scale) so later stages widen their uncertainty on imperfect framing."""
-    score_format = callout_validation_format(sport, format_preset)
+    explicit_format = with_options(get_format(sport, format_preset), **format_options) if format_options else None
+    callout_format = callout_validation_format(sport, format_preset, fmt=explicit_format)
     os.makedirs(work, exist_ok=True)
     q = quality.analyse(video)
     doc = sess.new_session(work, video, mode=mode, final=final, teams=teams, sport=sport,
                            format_preset=format_preset, first_server=first_server)
+    if format_options:
+        doc["format"] = dict(format_options)
     doc["quality"] = q
     # If the user passed labels (e.g. Antony's 17 Oct labels), prefer those as ground-truth points.
     if labels and os.path.exists(labels):
@@ -46,7 +50,8 @@ def analyze(video, work, final=None, mode="match", teams=None, sport="tennis", l
         # still run audio segmentation for comparison / mode suggestion when possible
     args = Args(video=video, work=work, final=final or (doc.get("final")), mode=mode,
                 teams=doc["teams"], story=True, region=region, first_server=first_server)
-    args.callout_format = score_format
+    args.callout_format = callout_format
+    args.scoring_format = explicit_format or callout_format
     # Match mode no longer requires --final: the pipeline measures the score from point winners
     # and withholds a final when winners abstain. Do not fall back to rallies-only.
     try:

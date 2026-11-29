@@ -115,6 +115,34 @@ def test_cli_verifies_offline_and_accepts_predictions_for_one_selected_video(lab
     assert report["videos"]["invented-two"]["evaluation"]["replay"]["final_score_agrees"]
 
 
+@pytest.mark.parametrize(("preset", "options"), [
+    ("golden_point", {}),
+    ("advantage", {"tiebreak": "super_tiebreak"}),
+    ("no_ad_match_tb", {"deuce_rule": "advantage", "tiebreak": "none"}),
+])
+def test_blind_video_uses_the_verified_scoring_format(labels, tmp_path, monkeypatch, preset, options):
+    from benchmarks.eval_public_scoring import analyze_local_video
+    from opencourtvision.app import analyze as app
+
+    labels.match.update(preset=preset, format=options)
+    video = tmp_path / "invented.mp4"
+    video.touch()
+    formats = []
+
+    def capture_pipeline(args):
+        assert args.final is None
+        formats.append(getattr(args, "scoring_format", args.callout_format))
+        return {"mode": "match"}
+
+    monkeypatch.setattr(app, "pipeline_run", capture_pipeline)
+    monkeypatch.setattr(app.quality, "analyse", lambda _: {})
+    _, report = analyze_local_video(video, labels)
+
+    assert report["engine_mode"] == "match"
+    selected, = formats
+    assert selected == labels.fmt
+
+
 def test_running_score_withholds_after_unresolved_non_point(labels):
     segments = labels.segments
     segments.insert(1, LabeledSegment(3, 6, 7, kind="non_point"))

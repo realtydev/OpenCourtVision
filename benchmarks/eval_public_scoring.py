@@ -133,9 +133,13 @@ def analyze_local_video(path, labels):
 
     if not path.is_file():
         raise ValueError("the selected video must be a local file")
+    preset = labels.match["preset"]
+    if labels.match["sport"] == "tennis" and preset == "golden_point":
+        preset = "no_ad"
     with TemporaryDirectory(prefix="ocv-public-score-") as work:
         match = api.analyze(str(path), {"engine": "real", "work": work, "sport": labels.match["sport"],
-                                       "format_preset": labels.match["preset"], "first_server": labels.match["first_server"]})
+                                       "format_preset": preset, "format": labels.match.get("format"),
+                                       "first_server": labels.match["first_server"]})
     by_segment = defaultdict(list)
     outside = ambiguous = 0
     ambiguous_segments = set()
