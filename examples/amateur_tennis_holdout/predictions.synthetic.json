@@ -1,0 +1,31 @@
+{
+  "schema": "ocv.amateur_tennis_holdout_predictions.v1",
+  "dataset_revision": "synthetic-v1",
+  "windows": [
+    {
+      "window_id": "development-main-1",
+      "time_base": [1, 1000],
+      "media_zero_pts": 1000,
+      "ball": [
+        {"pts": 1004, "xy_px": [61, 80], "source": "raw"},
+        {"pts": 1038, "xy_px": [64.5, 81.25], "source": "raw"},
+        {"pts": 1037, "xy_px": [64.5, 81.25], "source": "filled"}
+      ],
+      "events": [
+        {"type": "contact", "pts": 1078},
+        {"type": "bounce", "pts": 1038}
+      ]
+    },
+    {
+      "window_id": "development-main-2",
+      "time_base": [1, 1000],
+      "media_zero_pts": 1000,
+      "ball": [{"pts": 1110, "xy_px": [80, 121], "source": "raw"}],
+      "events": [
+        {"type": "bounce", "pts": 1094},
+        {"type": "bounce", "pts": 1150},
+        {"type": "bounce", "pts": 1190}
+      ]
+    }
+  ]
+}

@@ -224,3 +224,47 @@ window-relative frame ordinals and source seconds. It rejects exposures
 that collide under the legacy reader's four-decimal key. Use the JSON
 for exact joins and irregular-cadence evaluation. The CSV projection alone
 does not make a native window compatible with a constant-cadence scorer.
+
+## Score a holdout export
+
+Run the scorer with the JSON annotation export and a prediction JSON document.
+The generated example has predictions for the development split.
+
+```sh
+python -m opencourtvision.labels.export_amateur_holdout \
+  examples/amateur_tennis_holdout/manifest.synthetic.json \
+  --decoded-index examples/amateur_tennis_holdout/decoded.synthetic.json \
+  --ball-csv examples/amateur_tennis_holdout/ball.synthetic.csv > /tmp/ocv-annotations.json
+
+python -m benchmarks.eval_amateur_holdout /tmp/ocv-annotations.json \
+  examples/amateur_tennis_holdout/predictions.synthetic.json --split development
+```
+
+Predictions use `ocv.amateur_tennis_holdout_predictions.v1`, the matching
+`dataset_revision`, and one row per selected `window_id` with the same
+`time_base` and `media_zero_pts`. Use empty arrays when a window produced
+no predictions. Each `ball` row provides integer `pts`, finite native
+`xy_px`, and `source` of `raw`, `inlier`, or `filled`. Supply at most
+one ball location per source and tick. Each `events` row gives integer
+`pts` and `type` of `bounce` or `contact`. Multiple event predictions can
+share a tick. The default scores the primary views of the test split.
+Use `--include-secondary` for a separate report that also includes other
+views. The report contains pooled, per-match, and per-window counts.
+
+Ball scoring joins on the integer tick and uses only checked exposures.
+The three prediction sources get independent metrics. In particular,
+filled positions do not improve raw recall. Report localization recall,
+predictions on occluded or out-of-frame exposures, and visible miss
+streaks that stop at unlabelled frames and window boundaries.
+
+Events match one-to-one within continuous, type-specific reviewed intervals.
+The scorer runs separate ±40 ms and ±80 ms assignments. It converts each
+limit to an exact integer tick distance before matching. An event with a
+possible interval wider than the current tolerance, or an untimed or
+unresolved event, does not supply a timed reference. An unmatched
+prediction in that event's possible interval is masked for that type.
+A valid match to another confirmed event still counts. The report includes
+the excluded reference and prediction counts and the reviewed and masked
+durations. A prediction in a reviewed, event-free interval counts as a
+false positive. An unmatched, unmasked prediction near a confirmed event
+of the other type is also counted as a possible confusion.
