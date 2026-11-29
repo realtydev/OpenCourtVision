@@ -183,12 +183,14 @@
     "heatmaps.cells",
     "heatmaps.cells[].confidence",
     "heatmaps.cells[].count",
+    "heatmaps.cells[].in_court",
     "heatmaps.cells[].ix",
     "heatmaps.cells[].iy",
     "heatmaps.cells[].kind",
     "heatmaps.cells[].player_id",
     "heatmaps.cells[].source",
     "heatmaps.cells[].state",
+    "heatmaps.margin_m",
     "heatmaps.plane",
     "heatmaps.status",
     "highlights",
@@ -631,6 +633,7 @@
     ],
     "heatmaps.cells[].kind": [
       "bounce",
+      "no_bounce",
       "player_path",
       "shot_origin"
     ],

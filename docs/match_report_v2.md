@@ -157,7 +157,11 @@ The US fixture is a user-entered 7-point tiebreak at 6-5, one set to love, and t
 
 `stats.rally` has `count`, `mean_shots`, and `longest_shots`, each an observation. `stats.players[]` has `winners`, `errors`, `shots`, `distance_m` (court-plane path length, not a height), and `first_serve_in_rate` (0 to 1). Each of those has its own state, so one player can have a measured winner count and an abstained distance.
 
-`heatmaps.cells[]` are `{kind, player_id, ix, iy, count, state, confidence, source}` with `kind` `bounce`, `shot_origin`, or `player_path`. `bin_m` is the bin size in court metres. `count` is null when the cell is unsure or abstain.
+`heatmaps.cells[]` are `{kind, player_id, ix, iy, count, state, confidence, source}` with `kind` `bounce`, `no_bounce`, `shot_origin`, or `player_path`. `bin_m` is the bin size in court metres. `count` is null when the cell is unsure or abstain.
+
+`bin_bounce_heatmap` uses the near-left origin by default. To include a margin, supply `margin_m` and the report's `court.dimensions_m.width_m` and `length_m` as `court_width_m` and `court_length_m`. Publish the same `margin_m` in `heatmaps` so readers can place the shared grid origin at `(-margin_m, -margin_m)`. Any other cell kinds in that section must use the same shifted grid. The margin extends the court rectangle on every side and includes its outer edges. Points on the actual court lines count as in.
+
+Margin-mode rows include `in_court`. When a bin straddles a court line, rows with the same indices can count its in-court and out-of-court points separately. Supply `no_bounce_points` with court-plane endpoints for shots with no bounce, such as a net contact localized on the court plane. Their counts use `kind: "no_bounce"` and stay separate from bounce counts at the same indices. Output includes only occupied rows.
 
 `highlights.items[]` carry `rank`, `aspect` (`9:16` or `16:9`), `reason` (`long_rally`, `break_point`, `deciding_point`, `user_star`), and `score`. An unsure or abstain highlight has null times, rank, aspect, and reason, and a null score value.
 

@@ -139,26 +139,52 @@ def apply_model_rescore(scoring, updates):
     return out
 
 
-def bin_bounce_heatmap(points, *, bin_x_m, bin_y_m, confidence=1.0):
-    """Count court-metre (x, y) bounce pairs in occupied MatchReport cells.
+def bin_bounce_heatmap(
+    points, *, bin_x_m, bin_y_m, confidence=1.0,
+    margin_m=None, court_width_m=None, court_length_m=None, no_bounce_points=(),
+):
+    """Count court-metre bounces and optional non-bouncing shot endpoints.
 
-    Bins start at the near-left court origin and include their lower edges.
-    Skip negative and nonfinite coordinates. Return cells ordered by (ix, iy).
-    Confidence applies to the count over the supplied points.
+    Without a margin, bins start at the near-left court origin and negative
+    coordinates are skipped. A margin moves the origin to (-margin_m, -margin_m)
+    and requires court width and length in metres. Include the expanded edges and
+    count court lines as in. Split bins by kind and in-court status when needed.
+    Skip nonfinite coordinates in either mode.
     """
     if not (0 < bin_x_m < math.inf and 0 < bin_y_m < math.inf):
         raise ValueError("heatmap bin widths must be positive and finite")
     if not 0 <= confidence <= 1:
         raise ValueError("heatmap confidence must be between zero and one")
 
+    if margin_m is not None:
+        if not 0 <= margin_m < math.inf:
+            raise ValueError("heatmap margin must be nonnegative and finite")
+        if court_width_m is None or court_length_m is None or not (0 < court_width_m < math.inf and 0 < court_length_m < math.inf):
+            raise ValueError("heatmap margin requires positive finite court width and length")
+        max_x_m = court_width_m + margin_m
+        max_y_m = court_length_m + margin_m
+        if not math.isfinite(max(max_x_m, max_y_m) + margin_m):
+            raise ValueError("heatmap extent including margin must be finite")
+
     counts = Counter()
-    for x_m, y_m in points:
-        if 0 <= x_m < math.inf and 0 <= y_m < math.inf:
-            counts[math.floor(x_m / bin_x_m), math.floor(y_m / bin_y_m)] += 1
+    for kind, samples in (("bounce", points), ("no_bounce", no_bounce_points)):
+        if margin_m is None:
+            counts.update(
+                (math.floor(x_m / bin_x_m), math.floor(y_m / bin_y_m), kind, None)
+                for x_m, y_m in samples
+                if 0 <= x_m < math.inf and 0 <= y_m < math.inf
+            )
+        else:
+            for x_m, y_m in samples:
+                if -margin_m <= x_m <= max_x_m and -margin_m <= y_m <= max_y_m:
+                    ix = math.floor((x_m + margin_m) / bin_x_m)
+                    iy = math.floor((y_m + margin_m) / bin_y_m)
+                    in_court = bool(0 <= x_m <= court_width_m and 0 <= y_m <= court_length_m)
+                    counts[ix, iy, kind, in_court] += 1
 
     return [
         {
-            "kind": "bounce",
+            "kind": kind,
             "player_id": None,
             "ix": ix,
             "iy": iy,
@@ -166,8 +192,9 @@ def bin_bounce_heatmap(points, *, bin_x_m, bin_y_m, confidence=1.0):
             "state": "measured",
             "confidence": float(confidence),
             "source": "physics",
+            **({"in_court": in_court} if in_court is not None else {}),
         }
-        for (ix, iy), count in sorted(counts.items())
+        for (ix, iy, kind, in_court), count in sorted(counts.items())
     ]
 
 
