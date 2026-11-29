@@ -24,6 +24,7 @@ MIN_BALL_CONF = 0.5       # frames below this ball confidence count as lost (not
 FIT_PLAYERS = 2           # players framed in the fallback: the 2 blobs nearest the last ball position (hitting pair)
 WEAK_CANDIDATE_LIMIT = 32
 WEAK_PRIOR_RADIUS_PX = 8
+STREAK_ALIGNMENT_MIN = np.cos(np.pi / 6)  # 30 degrees between the streak axis and the local trajectory
 FLANK_MAX_RESIDUAL_PX = 2
 
 
@@ -42,22 +43,43 @@ def decode(src, a, b, aw=1280, ah=720, fps=60, hwaccel=None):
     p.wait()
 
 
-def _ball_candidates(mask, limit=None):
-    n, _, stats, centers = cv2.connectedComponentsWithStats(mask, 8)
-    candidates = []
+def _streak_axis(component):
+    # fitLine returns the direction of the least-squares centerline through the foreground pixels.
+    points = cv2.findNonZero(component.astype(np.uint8)).reshape(-1, 2)
+    dx, dy = cv2.fitLine(points, cv2.DIST_L2, 0, 0.01, 0.01).ravel()[:2]
+    length = np.ptp(points @ [dx, dy]) + 1
+    thickness = np.ptp(points @ [-dy, dx]) + 1
+    if length >= 2.75 * thickness and thickness <= 6:
+        return float(dx), float(dy)
+    return None
+
+
+def _ball_candidates(mask, limit=None, *, collect_streaks=False):
+    n, labels, stats, centers = cv2.connectedComponentsWithStats(mask, 8)
+    candidates, rejected, streaks = [], [], []
     for k in range(1, n):
-        _, y, w, h, area = stats[k]
-        if 2 <= area <= 90 and w <= 14 and h <= 14 and max(w, h) <= 2.6 * min(w, h) + 1 and y > mask.shape[0] * 0.08:
+        x, y, w, h, area = stats[k]
+        if y <= mask.shape[0] * 0.08:
+            continue
+        if 2 <= area <= 90 and w <= 14 and h <= 14 and max(w, h) <= 2.6 * min(w, h) + 1:
             candidates.append((float(centers[k][0]), float(centers[k][1]), int(area)))
             if limit is not None and len(candidates) > limit:
-                return []
-    return candidates
+                return [], []
+        elif collect_streaks and not candidates and len(rejected) <= WEAK_CANDIDATE_LIMIT and 6 <= area <= 90 and max(w, h) <= 24:
+            rejected.append((k, x, y, w, h, area))
+    if not candidates and len(rejected) <= WEAK_CANDIDATE_LIMIT:
+        for k, x, y, w, h, area in rejected:
+            axis = _streak_axis(labels[y:y + h, x:x + w] == k)
+            if axis is not None:
+                streaks.append((float(centers[k][0]), float(centers[k][1]), int(area), *axis))
+    return candidates, streaks
 
 
 def detect(frames, a=0.0, fps=60, dbg_times=(), keep_small=False, with_boxes=False, *, weak_candidates=None):
     """Ball candidates per frame [(x, y, area)], player-activity centre x per frame, debug frames, 640x360 frames (for TrackNet).
     with_boxes=True also returns, per frame, the player-sized moving blobs as [(x0, x1, area, y0, y1)] (analysis px).
-    An optional weak_candidates list collects a separate set of low-saturation contours on frames without strong blobs.
+    An optional weak_candidates list collects low-saturation contours and thin streaks on frames without strong blobs.
+    Streak candidates append a unit direction vector to the usual x, y, area triple.
     """
     cands, act, frames_dbg, small, boxes = [], [], {}, [], []
     g2 = g1 = None
@@ -73,11 +95,14 @@ def detect(frames, a=0.0, fps=60, dbg_times=(), keep_small=False, with_boxes=Fal
             hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)
             ym = cv2.inRange(hsv, (22, 80, 130), (45, 255, 255))
             moving = cv2.dilate(mm, np.ones((3, 3), np.uint8))
-            c = _ball_candidates(moving & (ym > 0).astype(np.uint8))
+            c, weak = _ball_candidates(moving & (ym > 0).astype(np.uint8), collect_streaks=weak_candidates is not None)
             if weak_candidates is not None and not c:
                 weak_mask = cv2.inRange(hsv, (22, 20, 130), (45, 79, 255)) & moving
                 if cv2.countNonZero(weak_mask):
-                    weak = _ball_candidates(weak_mask, limit=WEAK_CANDIDATE_LIMIT)
+                    low_saturation, _ = _ball_candidates(weak_mask, limit=WEAK_CANDIDATE_LIMIT)
+                    weak.extend(low_saturation)
+                    if len(weak) > WEAK_CANDIDATE_LIMIT:
+                        weak = []
             # activity centre: big moving blobs (players)
             big = cv2.morphologyEx(mm, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
             n2, _, st2, cen2 = cv2.connectedComponentsWithStats(big, 8)
@@ -265,6 +290,7 @@ def recover_weak_observations(pos, conf, weak_candidates, fps, frame_size):
     The prior defines a corridor for a unique, continuous candidate chain over
     the entire gap. Every returned center comes from the image. The bracket
     uses contiguous confident observations on both sides and lasts at most 1 s.
+    A streak must also point along the local direction of that prior.
     """
     recovered = np.full(pos.shape, np.nan)
     if not any(weak_candidates):
@@ -286,12 +312,19 @@ def recover_weak_observations(pos, conf, weak_candidates, fps, frame_size):
         if prior is None:
             continue
         observations = []
-        for frame, expected in zip(weak_gap, prior):
-            centers = np.asarray(frame)[:, :2]
-            nearby = centers[np.linalg.norm(centers - expected, axis=1) <= WEAK_PRIOR_RADIUS_PX]
+        bracket = np.vstack((pos[left], prior, pos[right]))
+        for i, (frame, expected) in enumerate(zip(weak_gap, prior)):
+            centers = np.asarray([candidate[:2] for candidate in frame])
+            nearby = np.flatnonzero(np.linalg.norm(centers - expected, axis=1) <= WEAK_PRIOR_RADIUS_PX)
             if len(nearby) != 1:
                 break
-            observations.append(nearby[0])
+            candidate = frame[nearby[0]]
+            if len(candidate) == 5:
+                direction = bracket[i + 2] - bracket[i]
+                # A streak has an axis rather than a signed direction.
+                if abs(direction @ candidate[3:]) <= STREAK_ALIGNMENT_MIN * np.linalg.norm(direction):
+                    break
+            observations.append(centers[nearby[0]])
         if len(observations) != len(prior):
             continue
         residual_steps = np.diff(observations - prior, axis=0)

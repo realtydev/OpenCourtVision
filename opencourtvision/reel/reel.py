@@ -11,6 +11,8 @@ import os
 import pickle
 import subprocess
 import sys
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import cv2
 import numpy as np
@@ -134,6 +136,19 @@ def _load_weak_cache(path, detector_mtime, frame_count):
     return None
 
 
+def _write_weak_cache(path, detector_mtime, candidates):
+    # Readers either get the complete sidecar for a detection cache or a miss.
+    temp = None
+    try:
+        with NamedTemporaryFile(mode="wb", dir=os.path.dirname(path), delete=False) as f:
+            temp = Path(f.name)
+            pickle.dump((detector_mtime, candidates), f)
+        os.replace(temp, path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
 def build(cfg, work, out=None, tracknet_dir=None):
     src = os.path.abspath(cfg["source"])
     out = os.path.abspath(out or cfg["output"])
@@ -164,14 +179,30 @@ def build(cfg, work, out=None, tracknet_dir=None):
         ct = verified_contacts(events, a, b)
         use_weak = not ct and not m.get("end_card") and m.get("mode") != "wide"
         dc = os.path.join(cfg["det_cache"], f"det_{name}_{a:.2f}_{b:.2f}.pkl") if cfg.get("det_cache") else None
-        weak_cache = f"{dc}.weak-v1" if dc else None
+        weak_cache = f"{dc}.weak-v2" if dc else None
         weak_candidates = None
-        if dc and os.path.exists(dc):                                 # detection cache: camera re-checks without a decode
+        if dc and os.path.exists(dc):
             with open(dc, "rb") as f:
                 hsv_pos, tn_pos, act, fd, boxes = pickle.load(f)
                 detector_mtime = os.fstat(f.fileno()).st_mtime_ns
             if use_weak:
                 weak_candidates = _load_weak_cache(weak_cache, detector_mtime, len(hsv_pos))
+                if weak_candidates is None:
+                    # Upgrade or rebuild the optional evidence without replacing the detector outputs.
+                    refreshed = []
+                    try:
+                        ball.detect(ball.decode(src, a, b, AW, AH, FPS, hw), weak_candidates=refreshed)
+                    except OSError:
+                        refreshed = []
+                    if len(refreshed) == len(hsv_pos):
+                        weak_candidates = refreshed
+                        try:
+                            _write_weak_cache(weak_cache, detector_mtime, refreshed)
+                        except OSError:
+                            pass  # A read-only cache can still use the evidence for this run.
+                    else:
+                        # An offline rebuild can still use v1 evidence from the same raw cache.
+                        weak_candidates = _load_weak_cache(f"{dc}.weak-v1", detector_mtime, len(hsv_pos))
         else:
             # Capture evidence for later camera re-checks when saving a reusable cache.
             weak_candidates = [] if use_weak or weak_cache else None
@@ -188,8 +219,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
                     pickle.dump((hsv_pos, tn_pos, act, fd, boxes), f)
                     f.flush()
                     detector_mtime = os.fstat(f.fileno()).st_mtime_ns
-                with open(weak_cache, "wb") as f:
-                    pickle.dump((detector_mtime, weak_candidates), f)
+                _write_weak_cache(weak_cache, detector_mtime, weak_candidates)
         n = len(hsv_pos)
         boxes, box_src = load_player_boxes(cfg.get("player_boxes"), name, a, n, boxes, FPS)
         pos = np.where(np.isnan(tn_pos), hsv_pos, tn_pos)  # fuse: TrackNet first, HSV fills gaps

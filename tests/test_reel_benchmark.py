@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from benchmarks.reel_tracking_bench import evaluate_scene, rendered_centers, score_tracking
 
@@ -29,4 +30,20 @@ def test_occluded_scene_uses_production_tracker_and_reel_planner():
     assert result["mean_matched_error_px"] <= 5.0
     assert 0 < result["true_crop_coverage_pct"] <= 100.0
     assert not result["wide"]
+    assert result["pan_cap_pass"]
+
+
+def test_motion_blur_guides_the_crop_without_changing_detector_coverage():
+    result = evaluate_scene("reel_motion_blur")
+    assert result["camera_weak_observations"] == 57
+    assert result["candidate_backed_frames"] == result["matched_frames"] == 91
+    assert result["mean_matched_error_px"] == 0.0
+    assert result["true_crop_coverage_pct"] >= 90.0
+    assert result["pan_cap_pass"] and not result["wide"]
+
+
+@pytest.mark.parametrize("scene", ["reel_motion_blur_ambiguous", "reel_motion_blur_perpendicular"])
+def test_motion_blur_abstains_on_ambiguous_or_perpendicular_streaks(scene):
+    result = evaluate_scene(scene)
+    assert result["camera_weak_observations"] == 0
     assert result["pan_cap_pass"]
