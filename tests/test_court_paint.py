@@ -79,20 +79,20 @@ def _check_oblique_projection(frame, camera, layout):
     return pose
 
 
-@pytest.mark.parametrize("eye", [(-9, 13.4, 7), (22, 4, 7), (-12, 3, 7)])
+@pytest.mark.parametrize("eye", [(-9, 13.4, 7), (22, 4, 7), (-12, 3, 7), (19.5, 12, 6.5)])
 @pytest.mark.parametrize("layout", ["singles", "doubles"])
 def test_oblique_court_initializes_from_both_line_families_and_net_support(eye, layout):
     camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
     _check_oblique_projection(render_cord_scene(camera, layout), camera, layout)
 
 
-@pytest.mark.parametrize("scene", ["no tape", "paint only", "wrong layout", "side on"])
+@pytest.mark.parametrize("scene", ["no tape", "paint only", "wrong layout", "side on without tape"])
 def test_oblique_court_withholds_without_verified_net_evidence(scene):
     from opencourtvision.research.unconstrained.court_oblique import initialize_court_pose_from_oblique_frame
 
-    eye = (19.5, 12, 6.5) if scene == "side on" else (-9, 13.4, 7)
+    eye = (19.5, 12, 6.5) if scene == "side on without tape" else (-9, 13.4, 7)
     camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
-    frame = render_cord_scene(camera, "doubles", tape=scene not in ("no tape", "paint only"),
+    frame = render_cord_scene(camera, "doubles", tape=scene not in ("no tape", "paint only", "side on without tape"),
                               posts=() if scene == "paint only" else (0, 1))
     assert initialize_court_pose_from_oblique_frame(
         frame, intrinsics=camera.K, t_s=0, support_layout="singles" if scene == "wrong layout" else "doubles",
@@ -250,15 +250,16 @@ def test_court_initializes_from_paint_and_visible_support_in_local_orientation(e
     np.testing.assert_allclose(pose.camera.project(local_points), camera.project(points), atol=0.6)
 
 
-@pytest.mark.parametrize("scene", ["paint only", "no shafts", "short shafts", "wrong layout", "side-on"])
+@pytest.mark.parametrize("scene", ["paint only", "no shafts", "short shafts", "wrong layout", "side-on without tape"])
 def test_court_initialization_withholds_pose_without_compelling_geometry(scene):
     from opencourtvision.research.unconstrained.court_bootstrap import initialize_court_pose_from_frame
 
-    eye = (22, 4, 7) if scene == "side-on" else (2, -12, 6)
+    eye = (19.5, 12, 6.5) if scene == "side-on without tape" else (2, -12, 6)
     camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
     gray = render_cord_scene(
         camera, "doubles",
-        tape=scene != "paint only", posts=() if scene in ("paint only", "no shafts") else (0, 1),
+        tape=scene not in ("paint only", "side-on without tape"),
+        posts=() if scene in ("paint only", "no shafts") else (0, 1),
         shaft_fraction=0.32 if scene == "short shafts" else 1.0,
     )
     layout = "singles" if scene == "wrong layout" else "doubles"
@@ -330,6 +331,64 @@ def test_stereo_cold_starts_once_per_reliable_view_and_preserves_local_end(monke
     assert len(result.points) == len(times) - 2
     np.testing.assert_allclose([point.xyz_m for point in result.points], truth[2:], atol=.045)
 
+
+@pytest.mark.parametrize(("second_eye", "decode"), [((22, 4, 7), False), ((19.5, 12, 6.5), True)])
+def test_stereo_uses_oblique_fallback_only_on_selected_initialization_frame(second_eye, decode, monkeypatch, tmp_path):
+    import shutil
+    import subprocess
+
+    from opencourtvision.ffmpeg import ffmpeg_bin
+    from opencourtvision.research.unconstrained import court_bootstrap
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+    from opencourtvision.research.unconstrained.court_video import court_view_from_video
+
+    if decode and not shutil.which(ffmpeg_bin()):
+        pytest.skip("requires FFmpeg")
+    fallback_times = []
+    fallback = court_bootstrap.initialize_court_pose_from_oblique_frame
+
+    def record_fallback(frame, **kwargs):
+        fallback_times.append(kwargs["t_s"])
+        return fallback(frame, **kwargs)
+
+    monkeypatch.setattr(court_bootstrap, "initialize_court_pose_from_oblique_frame", record_fallback)
+    times = np.arange(24) / 24
+    truth = np.column_stack((3 + 3 * times, 6 + 8 * times, 2 + 0.4 * np.sin(times)))
+    views = []
+    for eye, delay in (((2, -12, 6), 0.), (second_eye, 3.)):
+        camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        frame = render_cord_scene(camera, "doubles")
+        if decode and delay:
+            path = tmp_path / "side-on.mkv"
+            subprocess.run([
+                ffmpeg_bin(), "-nostdin", "-v", "error",
+                "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono:d=4",
+                "-itsoffset", str(delay), "-f", "rawvideo", "-pixel_format", "gray",
+                "-video_size", "1280x720", "-framerate", "24", "-i", "pipe:0", "-map", "1:v", "-map", "0:a",
+                "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-c:a", "pcm_s16le", str(path),
+            ], check=True, input=frame.tobytes() * len(times))
+
+            def observe(t_s, gray):
+                index = round((t_s - delay) * 24)
+                return CourtSample(t_s, tuple(camera.project(truth[index])), paint_frame=gray if index == 0 else None)
+
+            views.append(court_view_from_video(
+                path, intrinsics=camera.K, image_size=SIZE, window_s=(delay, delay + 1), offset_s=-delay,
+                auto_initialize=True, support_layout="doubles", observe=observe,
+            ))
+            continue
+        proxy = cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
+        samples = [CourtSample(t + delay, tuple(camera.project(point)), paint_frame=frame if i == 0 else None)
+                   for i, (t, point) in enumerate(zip(times, truth))]
+        views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, -delay,
+                               support_layout="doubles", auto_initialize=True))
+
+    result = reconstruct_court(*views, sync_error_bound_s=.001, resolve_orientation=True)
+    assert fallback_times == [3.]
+    assert result.orientation is not None and len(result.points) == len(times)
+    np.testing.assert_allclose([point.xyz_m for point in result.points], truth, atol=.03)
+
+
 @pytest.mark.parametrize("eye", [(2, -12, 6), (22, 4, 7), (-12, 3, 7)])
 @pytest.mark.parametrize("layout", ["singles", "doubles"])
 def test_oriented_paint_finds_cord_supports_without_clicked_pixels(eye, layout):
@@ -343,10 +402,79 @@ def test_oriented_paint_finds_cord_supports_without_clicked_pixels(eye, layout):
     np.testing.assert_allclose(fit.camera.project(held_out), camera.project(held_out), atol=0.8)
 
 
-@pytest.mark.parametrize("case", ["no tape", "no posts", "truncated shaft", "wrong layout", "side on"])
+def _side_on_pose(camera, frame, layout):
+    return net_posts.initialize_court_pose_from_oriented_paint(
+        frame, camera.P[:, (0, 1, 3)], intrinsics=camera.K, t_s=2.5, support_layout=layout,
+    )
+
+
+@pytest.mark.parametrize("layout", ["singles", "doubles"])
+@pytest.mark.parametrize("y", [11.45, 12, 12.35])
+def test_oriented_paint_verifies_side_on_court_with_visible_cap_foot_and_tape(y, layout, monkeypatch):
+    camera = physics3d.Camera.look_at((19.5, y, 6.5), TARGET, 900, SIZE)
+    frame = render_cord_scene(camera, layout, posts=(1,))
+
+    def unexpected_cord_fit(*args, **kwargs):
+        pytest.fail("side-on cap must not be treated as a labelled cord correspondence")
+
+    monkeypatch.setattr(net_posts, "fit_court_pose", unexpected_cord_fit)
+    pose = _side_on_pose(camera, frame, layout)
+    assert pose is not None and pose.fitted_at_s == 2.5
+    assert pose.max_reprojection_px <= 3
+    held_out = [[2, 4, .5], [4, 12, 2], [8, 19, 2.5]]
+    np.testing.assert_allclose(pose.camera.project(held_out), camera.project(held_out), atol=.4)
+
+
+@pytest.mark.parametrize("case", ["no tape", "no shaft", "truncated", "occluded cap", "broken shaft"])
+def test_side_on_court_withholds_without_separate_tape_and_continuous_shaft(case):
+    camera = physics3d.Camera.look_at((19.5, 12, 6.5), TARGET, 900, SIZE)
+    frame = render_cord_scene(camera, "doubles", tape=case != "no tape",
+                              posts=() if case == "no shaft" else (1,),
+                              shaft_fraction=.8 if case == "truncated" else 1.)
+    if case == "occluded cap":
+        support = COURT_LANDMARKS["net_right_doubles_support"]
+        x, y = np.rint(camera.project(support)).astype(int)
+        frame[y - 5:y + 4, x - 8:x + 9] = 85
+    if case == "broken shaft":
+        support = COURT_LANDMARKS["net_right_doubles_support"]
+        x, y = np.rint(camera.project(np.asarray(support) * [1, 1, .5])).astype(int)
+        frame[y - 4:y + 5, x - 8:x + 9] = 85
+    assert _side_on_pose(camera, frame, "doubles") is None
+
+
+@pytest.mark.parametrize("layout", ["singles", "doubles"])
+def test_side_on_far_shaft_cannot_supply_the_tape_check(layout):
+    camera = physics3d.Camera.look_at((19.5, 12, 6.5), TARGET, 900, SIZE)
+    frame = render_markings(camera)
+    far_shaft = np.asarray([COURT_LANDMARKS[f"net_left_{layout}_support"]])
+    render_support_posts(
+        frame, camera.project(far_shaft + [0, 0, .025]), camera.project(far_shaft * [1, 1, 0]), [225],
+    )
+    # The projected inward tape search overlaps this bright far shaft.
+    assert _side_on_pose(camera, frame, layout) is None
+
+
+@pytest.mark.parametrize(("height_offset", "support_shift", "accepted"), [
+    (0, (0, 0, 0), True),
+    (.025, (0, 0, 0), True),
+    (-.04, (0, 0, 0), False),
+    (.06, (0, 0, 0), False),
+    (.025, (.25, 0, 0), False),
+    (.025, (0, .25, 0), False),
+])
+def test_side_on_shaft_cap_obeys_height_interval_and_support_location(height_offset, support_shift, accepted):
+    camera = physics3d.Camera.look_at((19.5, 12, 6.5), TARGET, 900, SIZE)
+    frame = render_cord_scene(camera, "doubles", posts=())
+    shaft = np.array([COURT_LANDMARKS["net_right_doubles_support"]]) + support_shift
+    render_support_posts(
+        frame, camera.project(shaft + [0, 0, height_offset]), camera.project(shaft * [1, 1, 0]), [225],
+    )
+    assert (_side_on_pose(camera, frame, "doubles") is not None) is accepted
+
+
+@pytest.mark.parametrize("case", ["no tape", "no posts", "truncated shaft", "wrong layout"])
 def test_oriented_paint_withholds_calibration_without_corroborating_net_evidence(case):
-    eye = (19.5, 12, 6.5) if case == "side on" else (22, 4, 7)
-    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    camera = physics3d.Camera.look_at((22, 4, 7), TARGET, 900, SIZE)
     frame = render_cord_scene(
         camera, "doubles", tape=case != "no tape", posts=() if case == "no posts" else (0, 1),
         shaft_fraction=0.58 if case == "truncated shaft" else 1.0,

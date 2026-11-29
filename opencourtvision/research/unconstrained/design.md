@@ -111,8 +111,16 @@ homography in the shared orientation, but lacks labelled cord pixels. The curren
 a planar pose proposal. Two shaft edges and an inward tape segment locate the cord at a support.
 The shaft's visible foot must agree with the elevated fit. One complete support can be enough.
 The selected layout describes which posts or sticks to look for. Match format is determined
-separately. A side-on view where tape and shaft nearly overlap can abstain. The orientation
-still comes from the supplied seed because the two court ends look alike from the paint alone.
+separately. The orientation comes from the supplied seed because the two court ends look
+alike from the paint alone.
+
+When tape and shaft project too close to parallel for a reliable crossing, an independent
+tape segment above the near shaft can corroborate the paint pose. This also requires a
+continuous visible shaft and its foot. Its cap must project within the interval from the
+1.07 m cord height to 1.095 m, with a small pixel tolerance. The cap and foot come from
+the same shaft edges. The tape search excludes those shaft pixels. The helper returns the
+verified paint pose and leaves the precise cord attachment unmeasured. If any evidence is
+missing or inconsistent, the fit is withheld. [ITF Rules of Tennis, Rule 1](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf)
 
 `court_oblique.initialize_court_pose_from_oblique_frame` can initialize a local pose
 without a seed from a reliable undistorted frame with known intrinsics and support
@@ -147,7 +155,9 @@ landmarks and a synthetic camera bump.
 frame, known intrinsics, and the visible support layout. The existing court finder
 proposes an end-on registration. A short search around that proposal measures paint
 junctions. The cord, a visible support and its foot must then corroborate the pose.
-An oblique or cropped view with weak paint or support evidence can be withheld.
+If the end-on proposal is missing or fails verification, the initializer tries the
+oblique calibrated line search. A view with weak paint or support evidence can
+still be withheld.
 
 Set `auto_initialize=True` on a `CourtView` and supply `paint_frame` at selected
 exposures where the court and net are visible. Use `resolve_orientation=True` for
@@ -245,8 +255,9 @@ timestamp and matches the calibrated dimensions.
 The optional `observe(t_s, gray)` callback returns a `CourtSample` using that frame's timestamp
 and full-size pixels. Supply a paint frame when requesting a paint fit and a net frame when
 requesting a net-height measurement. They can share the same grayscale array. Include ball
-pixels, player boxes or court seed observations when available. Without the callback only
-motion proxies are retained. The proxy dimensions affect the camera-motion thresholds in
+pixels, player boxes or court seed observations when available. With `auto_initialize=True`,
+supply the support layout and return paint frames at the selected initialization exposures.
+Without the callback only motion proxies are retained. The proxy dimensions affect the camera-motion thresholds in
 pixels. Keep enough samples to observe short movements before using a larger stride.
 
 The adapter accepts up to `max_samples` full-size grayscale frames per input window. It
