@@ -113,7 +113,7 @@ Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Order of work
 
 Each implementation phase should land as its own reviewable pull request with tests. Synthetic or already-committed fixtures only in CI. Real match footage and real-match labels stay out of the repository.
 
-Opt-in training-data contributions: planned, gated on approved consent text. Labels only, no video, into a private Hugging Face dataset under CC BY-NC 4.0. Completely separate from bring-your-own storage (see below).
+Training-data contribution: planned. By default, contributed or corrected labels stay on the user's device and are not uploaded anywhere. EU users may later optionally opt in to upload labels (CC BY-NC 4.0, no video) to a Hugging Face dataset; that upload is optional and never a default, and is not live (consent wording pending; nothing is created or collected until Antony explicitly approves it). Completely separate from bring-your-own storage (see below).
 
 ## Bring your own storage
 
@@ -153,9 +153,9 @@ When a backend is enabled, **derived outputs** sync by default: points, labels, 
 
 ### Not a contribution path
 
-Bring-your-own storage is completely separate from opt-in training-data contribution. Connecting a backend never sends labels, video, or metadata to OCV.
+Bring-your-own storage is completely separate from training-data contribution. Connecting a backend never sends labels, video, or metadata to OCV or to any dataset.
 
-Opt-in contribution, when it exists, will be its own explicit consent step: labels only, no video, into a private Hugging Face dataset (decision of 29 November 2026), licensed CC BY-NC 4.0. It is not live until the consent text is approved. That path does not use the user's Drive, Dropbox, iCloud, or S3 bucket.
+By default, contributed or corrected labels stay on the user's device, with no upload anywhere. EU users may later optionally opt in to upload their labels (not video) to a Hugging Face dataset, licensed CC BY-NC 4.0. That upload is optional and never a default. It is not live: consent wording is pending, and nothing is created or collected until Antony explicitly approves it. That path does not use the user's Drive, Dropbox, iCloud, or S3 bucket.
 
 ### Phasing
 
