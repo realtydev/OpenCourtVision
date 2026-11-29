@@ -67,6 +67,7 @@ def test_review_failure_cleans_new_output_and_preserves_existing_directory(tmp_p
 
     def encode(command, **_):
         calls.append(command[-1])
+        assert command[command.index("-fps_mode") + 1] == "vfr"  # CFR shifts delayed video to 0 on FFmpeg 7.0
         (other / "hit-0001.mp4").touch()
         if len(calls) == 2:
             raise subprocess.CalledProcessError(1, command)

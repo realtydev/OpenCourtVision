@@ -61,7 +61,9 @@ def export_review(video, contacts, output, *, before, after):
                     binary, "-nostdin", "-v", "error", "-n", "-abort_on", "empty_output_stream",
                     *input_seek, "-i", str(video), "-ss", f"{start - seek:.6f}", "-t", f"{length:.6f}",
                     "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
-                    "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                    # Keep source video timestamps. FFmpeg 7.0 picks CFR for MP4 by default,
+                    # which back-fills a delayed first frame to the clip start.
+                    "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-fps_mode", "vfr",
                     "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-movflags", "+faststart", str(output / clip),
                 ], check=True)
