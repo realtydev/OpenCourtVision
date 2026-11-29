@@ -32,8 +32,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from .. import ffmpeg
 from ..detection.audio import detect_hits, extract_wav, loudness, read_wav
-from ..ffmpeg import ffmpeg_bin, ffprobe_bin, fontfile_opt, is_macos
+from ..ffmpeg import ffmpeg_bin, ffprobe_bin, is_macos
 
 SPORT = {  # max gap between hits inside one rally (s); padel rallies have wall bounces and slower lobs
     "tennis": dict(gap=4.0, th=14.0), "padel": dict(gap=4.5, th=11.0), "pickleball": dict(gap=3.5, th=14.0)}
@@ -378,7 +379,7 @@ def _card_cmd(path, lines, dur, fps, ch, preset, size=(1920, 1080)):
     n = len(lines); y0 = H // 2 - (n * 70) // 2
     for i, (txt, big) in enumerate(lines):
         f = fh if big else fn
-        fo = fontfile_opt(f)
+        fo = ffmpeg.fontfile_opt(f)
         vf.append(f"drawtext={fo}text='{_esc(txt)}':fontsize={84 if big else 44}:fontcolor=0x{(chalk if big else mist).upper()}:"
                   f"x=(w-text_w)/2:y={y0 + i * 78 + (0 if big else 14)}")
     vf.append(f"drawbox=x=(w-160)/2:y={y0 + n * 78 + 20}:w=160:h=4:color=0x{volt.upper()}@1:t=fill")
@@ -435,7 +436,7 @@ def render_recruiting(video, meta, secs, out, work, preset_name, profile, mute, 
     with open(lst, "w") as f:
         for p in files: f.write(f"file '{p}'\n")
     pal = preset["palette"]; fn = font(preset, "names")
-    fo = fontfile_opt(fn)
+    fo = ffmpeg.fontfile_opt(fn)
     lower = " · ".join(x for x in (name, info) if x)
     en = "+".join(f"between(t,{a:.2f},{b:.2f})" for k, a, b in timeline if k == "clip") or "0"
     vf = (f"drawtext={fo}text='{_esc(lower)}':fontsize=34:fontcolor=0x{pal['chalk'].lstrip('#').upper()}:"

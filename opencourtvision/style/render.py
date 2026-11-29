@@ -10,7 +10,8 @@ import tempfile
 
 import numpy as np
 
-from ..ffmpeg import ffmpeg_bin, fontfile_opt, is_macos
+from .. import ffmpeg
+from ..ffmpeg import ffmpeg_bin, is_macos
 from .plan import PlanError, validate
 from .preset import asset, font, grade_filter
 
@@ -59,7 +60,7 @@ def _overlay_filters(plan, preset, ow, oh, aspect):
             col = mist if i < 2 else chalk
             ff = fn if i < 2 else fh
             y = y0 + 24 + i * (size + 10)
-            ff_opt = fontfile_opt(ff)
+            ff_opt = ffmpeg.fontfile_opt(ff)
             filters.append(f"drawtext={ff_opt}text='{_escape_drawtext(line)}':fontsize={size}:fontcolor=0x{col.lstrip('#').upper()}:"
                            f"x=(w-text_w)/2:y={y}:enable='between(t,{intro['start']:.3f},{intro['end']:.3f})'")
     # stakes captions
@@ -68,7 +69,7 @@ def _overlay_filters(plan, preset, ow, oh, aspect):
     cx_bias = zone.get("center_x_bias_px", 0) if aspect == "9:16" else 0
     cap_size = preset["typography"]["sizes_px"]["1080x1920" if aspect == "9:16" else "1920x1080"]["caption"]
     for o in plan["captions"]:
-        ff_opt = fontfile_opt(fc)
+        ff_opt = ffmpeg.fontfile_opt(fc)
         filters.append(f"drawtext={ff_opt}text='{_escape_drawtext(o['text'])}':fontsize={cap_size}:fontcolor=0x{chalk.lstrip('#').upper()}:"
                        f"x=(w-text_w)/2+{cx_bias}:y={cy}:enable='between(t,{o['start']:.3f},{o['end']:.3f})'")
         # Volt underline (approx: a thin box under the caption centre)
@@ -85,7 +86,7 @@ def _overlay_filters(plan, preset, ow, oh, aspect):
         if not call: continue
         filters.append(f"drawbox=x={bug_x}:y={bug_y}:w={bug_w}:h={bug_h}:color=0x{night.lstrip('#').upper()}@0.90:t=fill:"
                        f"enable='between(t,{o['start']:.3f},{o['end']:.3f})'")
-        ff_opt = fontfile_opt(fnum)
+        ff_opt = ffmpeg.fontfile_opt(fnum)
         filters.append(f"drawtext={ff_opt}text='{_escape_drawtext(call)}':fontsize={26 if aspect == '9:16' else 20}:"
                        f"fontcolor=0x{chalk.lstrip('#').upper()}:x={bug_x + 16}:y={bug_y + bug_h // 2 - 10}:"
                        f"enable='between(t,{o['start']:.3f},{o['end']:.3f})'")
@@ -96,10 +97,10 @@ def _overlay_filters(plan, preset, ow, oh, aspect):
         filters.append(f"drawbox=x=0:y=0:w={ow}:h={oh}:color=0x{night.lstrip('#').upper()}@0.85:t=fill:enable='between(t,{t0:.3f},{t1:.3f})'")
         winner = o.get("winner") or (o.get("teams") or ["", ""])[0]
         score = o.get("score") or ""
-        ff_opt = fontfile_opt(fh)
+        ff_opt = ffmpeg.fontfile_opt(fh)
         filters.append(f"drawtext={ff_opt}text='{_escape_drawtext(winner)}':fontsize={48 if aspect == '9:16' else 56}:"
                        f"fontcolor=0x{chalk.lstrip('#').upper()}:x=(w-text_w)/2:y=h*0.42:enable='between(t,{t0:.3f},{t1:.3f})'")
-        ff_opt = fontfile_opt(fnum)
+        ff_opt = ffmpeg.fontfile_opt(fnum)
         filters.append(f"drawtext={ff_opt}text='{_escape_drawtext(score)}':fontsize={52 if aspect == '9:16' else 64}:"
                        f"fontcolor=0x{chalk.lstrip('#').upper()}:x=(w-text_w)/2:y=h*0.52:enable='between(t,{t0:.3f},{t1:.3f})'")
         logo = asset(preset, preset.get("assets", {}).get("logo_c", ""))
@@ -199,7 +200,7 @@ def render_broadcast_clip(src, clip, preset, aspect, work, SW=3840, SH=2160, fps
             x, y, w, h = (int(v) // 2 * 2 for v in s["window"])
             fc = f"[0:v]fps={fps},format=yuv420p,crop={w}:{h}:{x}:{y},scale={ow}:{oh}:flags=lanczos,setsar=1{g}"
             if s["kind"] == "replay":
-                tag = f"drawtext={fontfile_opt(fh)}text='REPLAY':fontsize={40 if aspect == '9:16' else 34}:" \
+                tag = f"drawtext={ffmpeg.fontfile_opt(fh)}text='REPLAY':fontsize={40 if aspect == '9:16' else 34}:" \
                       f"fontcolor=0x{preset['palette']['chalk'].lstrip('#').upper()}:x={60 if aspect == '16:9' else 64}:" \
                       f"y={60 if aspect == '16:9' else 260}:box=1:boxcolor=0x{preset['palette']['night'].lstrip('#').upper()}@0.75:boxborderw=12"
                 mi = "mci" if fps >= 50 else "blend"
