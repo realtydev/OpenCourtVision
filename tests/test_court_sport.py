@@ -1,5 +1,8 @@
 """Court-sport evidence from projectively rendered paint."""
 
+import shutil
+import subprocess
+
 import numpy as np
 import pytest
 
@@ -89,3 +92,42 @@ def test_net_tape_and_local_occlusion_leave_enough_paint(variant, expected):
     cv2.line(frame, (115, 150), (525, 150), (194, 194, 194), 2)
     frame[270:300, 308:330] = (98, 114, 68)
     assert detect_pickleball(frame) is expected
+
+
+@pytest.mark.parametrize(("sport", "expected"), [("pickleball", True), ("tennis", False)])
+def test_scout_reads_compressed_court_frames(tmp_path, sport, expected):
+    from opencourtvision.app.highlights import _detect_video_pickleball
+    from opencourtvision.ffmpeg import ffmpeg_bin
+
+    ffmpeg = ffmpeg_bin()
+    if shutil.which(ffmpeg) is None:
+        pytest.skip("ffmpeg")
+
+    clip = tmp_path / "painted court.mp4"
+    frame = painted_court(sport, END_ON)
+    subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "bgr24",
+            "-s",
+            "640x360",
+            "-r",
+            "1",
+            "-i",
+            "-",
+            "-vf",
+            "tpad=stop_mode=clone:stop_duration=7,format=yuv420p",
+            "-c:v",
+            "mpeg4",
+            str(clip),
+        ],
+        input=frame.tobytes(),
+        check=True,
+        timeout=15,
+    )
+    assert _detect_video_pickleball(str(clip), 8.0) is expected
