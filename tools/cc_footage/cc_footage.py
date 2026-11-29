@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Vamos CC BY bootstrap footage: polite resumable download + pre-label pass (worker; launched by vamos_cc_footage.sh).
 
-Per video: re-verify the licence from yt-dlp metadata (must be "Creative Commons Attribution"), download (source
+Per video: re-verify the attribution-only licence from yt-dlp metadata, download (source
 resolution up to 2160p, VP9 preferred over AV1 for Apple decode), log to footage_credits_manifest.csv, then pre-label:
   1. contact sheet (1 frame/min, seeks only) + automatic checks: fixed camera, vertical, burned-in overlay, music hint
   2. warm-up / non-play trim from audio hits (detection.audio + detection.match_start.warmup_cutoff) -> trim.json sidecar
@@ -232,6 +232,10 @@ def yt(base):
             "--fragment-retries", "10", "--retry-sleep", "exp=5:120", "--extractor-retries", "2"]
 
 
+# Exact YouTube metadata labels. A shared prefix also matches BY-NC, BY-SA and BY-ND.
+YOUTUBE_CC_BY_LABELS = ("Creative Commons Attribution", "Creative Commons Attribution license (reuse allowed)")
+
+
 # No AV1: Apple M2 has no AV1 hardware decode (VideoToolbox fails on it). VP9/H.264 up to 2160p, higher fps preferred.
 FMT = ["-f", "bv*[vcodec!*=av01]+ba/b[vcodec!*=av01]/bv*+ba/b", "-S", "res:2160,fps,acodec:m4a", "--merge-output-format", "mp4"]
 
@@ -268,7 +272,7 @@ def download(base, st, r, between_fn):
     json.dump({k: info.get(k) for k in keep} | {"license_checked_at": now()}, open(os.path.join(base, "meta", f"{vid}.json"), "w"), indent=1)
     m.update(license_verified=lic, license_verified_at=now(), upload_date=info.get("upload_date", ""),
              channel=info.get("channel") or r["channel"], channel_url=info.get("channel_url") or r["channel_url"], title=info.get("title") or r["title"])
-    if not lic.startswith("Creative Commons Attribution"):
+    if lic not in YOUTUBE_CC_BY_LABELS:
         log(vid, "licence did not re-verify as CC BY:", repr(lic))
         m.update(status="skipped", reason=f'licence not CC BY at download time ("{lic}")'); st.p(r, download="skipped", note="licence"); return None
     est = (info.get("filesize") or info.get("filesize_approx") or 0) / 1e9
