@@ -15,8 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from opencourtvision.scoring.formats import game_point_state, get_format  # noqa: E402
-from opencourtvision.scoring.rules import ScoreState, advance, initial_state, score_call, serve_side  # noqa: E402
+from opencourtvision.scoring.formats import get_format  # noqa: E402
+from opencourtvision.scoring.report import abstain_score_snapshot, describe_score_snapshot  # noqa: E402
+from opencourtvision.scoring.rules import ScoreState, advance, initial_state  # noqa: E402
 
 OUT = Path(__file__).resolve().parent
 W, H = 1920, 1080
@@ -73,65 +74,6 @@ def score_cell(value, state="measured", confidence=0.9, source="model"):
     return cell
 
 
-def blank_snapshot(state, confidence=None):
-    if confidence is None:
-        confidence = 0.0 if state == "abstain" else 0.4
-    out = {k: None for k in (
-        "sets", "games", "points", "call", "server_team", "serve_side", "tiebreak", "deciding_point",
-        "deuce_index", "advantage_team", "game_point", "break_point", "set_point", "match_point", "done",
-    )}
-    out.update(state=state, confidence=r4(confidence), source="model", locked=False)
-    return out
-
-
-def _flags(st, fmt):
-    set_point = match_point = False
-    if not st.done:
-        for winner in ("A", "B"):
-            nxt = advance(st, winner, fmt)
-            if sum(nxt.sets) > sum(st.sets):
-                set_point = True
-            if nxt.done:
-                match_point = True
-    return set_point, match_point
-
-
-def describe(st, fmt, source="model", confidence=0.92):
-    set_point, match_point = _flags(st, fmt)
-    if st.done:
-        body = dict(
-            sets=list(st.sets), games=list(st.games), points=list(st.pts), call="0-0", server_team=st.server,
-            serve_side=None, tiebreak=False, deciding_point=None, deuce_index=0, advantage_team=None,
-            game_point=False, break_point=False, set_point=False, match_point=False, done=True,
-        )
-    elif st.tb:
-        body = dict(
-            sets=list(st.sets), games=list(st.games), points=list(st.pts), call=score_call(st, fmt),
-            server_team=st.server, serve_side=serve_side(st, fmt), tiebreak=True, deciding_point=None,
-            deuce_index=0, advantage_team=None, game_point=False, break_point=False, set_point=set_point,
-            match_point=match_point, done=False,
-        )
-    else:
-        si = 0 if st.server == "A" else 1
-        g = game_point_state(st.pts[si], st.pts[1 - si], fmt.deuce_rule)
-        deciding = None
-        if g["deciding"]:
-            deciding = "star_point" if fmt.deuce_rule == "star_point" else "golden_point"
-        adv = None
-        if g["call"] == "ad in":
-            adv = st.server
-        elif g["call"] == "ad out":
-            adv = "B" if st.server == "A" else "A"
-        body = dict(
-            sets=list(st.sets), games=list(st.games), points=list(st.pts), call=g["call"], server_team=st.server,
-            serve_side=serve_side(st, fmt), tiebreak=False, deciding_point=deciding, deuce_index=g["deuce_n"],
-            advantage_team=adv, game_point=g["game_point_for"] is not None, break_point=bool(g["break_point"]),
-            set_point=set_point, match_point=match_point, done=False,
-        )
-    body.update(state="measured", confidence=r4(confidence), source=source, locked=source == "user")
-    return body
-
-
 def as_user(snapshot):
     out = json.loads(json.dumps(snapshot))
     out["source"] = "user"
@@ -167,7 +109,7 @@ def padel_steps():
         st, mask, path = queue.popleft()
         if len(path) > 18 or st.done:
             continue
-        snap = describe(st, fmt)
+        snap = describe_score_snapshot(st, fmt)
         if snap["deciding_point"] == "star_point" and mask == 3:
             return [("play", w) for w in path + ["B"]] + [("unsure", None), ("abstain", None)]
         bit = 1 if snap["advantage_team"] == "A" else 2 if snap["advantage_team"] == "B" else 0
@@ -250,7 +192,7 @@ def build_eu(spec):
         t0 = r4(30 + i * 18) if state == "measured" else None
         t1 = r4(t0 + 8) if t0 is not None else None
         rally_id = f"rly-{i+1:02d}" if state == "measured" else None
-        snap = describe(row["before"], fmt)
+        snap = describe_score_snapshot(row["before"], fmt)
         points.append({
             "id": ids[i], "index": i + 1, "rally_id": rally_id, "t_start_s": t0, "t_end_s": t1,
             "state": state, "confidence": 0.9 if state == "measured" else (0.4 if state == "unsure" else 0.0),
@@ -440,23 +382,23 @@ def build_eu(spec):
             snap_src = "user" if source_for_user and i == user_at else "model"
             if row["kind"] == "play":
                 winner = score_cell(row["winner"], "measured", 0.8, snap_src)
-                before = describe(row["before"], fmt, snap_src)
-                after = describe(row["after"], fmt, snap_src)
+                before = describe_score_snapshot(row["before"], fmt, source=snap_src)
+                after = describe_score_snapshot(row["after"], fmt, source=snap_src)
                 server = before["server_team"]
                 side = before["serve_side"]
                 server_team = score_cell(server, "measured", 0.9, snap_src)
                 server_pid = score_cell(server_player(server, side, doubles), "measured", 0.88, snap_src)
             elif row["kind"] == "unsure":
                 winner = score_cell(None, "unsure", 0.4, "model")
-                before = describe(row["before"], fmt, "model")
-                after = blank_snapshot("abstain")
+                before = describe_score_snapshot(row["before"], fmt, source="model")
+                after = abstain_score_snapshot()
                 server = before["server_team"]
                 server_team = score_cell(server, "measured", 0.9, "model")
                 server_pid = score_cell(server_player(server, before["serve_side"], doubles), "measured", 0.88, "model")
             else:
                 winner = score_cell(None, "abstain", 0.0, "model")
-                before = blank_snapshot("abstain")
-                after = blank_snapshot("abstain")
+                before = abstain_score_snapshot()
+                after = abstain_score_snapshot()
                 server_team = score_cell(None, "abstain", 0.0, "model")
                 server_pid = score_cell(None, "abstain", 0.0, "model")
             out.append({
@@ -477,8 +419,8 @@ def build_eu(spec):
 
     last_pub = next(row for row in reversed(published_rows) if row["kind"] == "play")
     last_model = next(row for row in reversed(model_rows) if row["kind"] == "play")
-    pub_after = describe(last_pub["after"], fmt, "user")
-    model_after = describe(last_model["after"], fmt, "model")
+    pub_after = describe_score_snapshot(last_pub["after"], fmt, source="user")
+    model_after = describe_score_snapshot(last_model["after"], fmt, source="model")
     published_final_sets = score_cell(pub_after["sets"], "measured", 1.0, "user")
     published_final_games = score_cell(pub_after["games"], "measured", 1.0, "user")
     model_final_sets = score_cell(model_after["sets"], "measured", 0.7, "model")
@@ -640,11 +582,11 @@ def build_us():
     for winner in ["A", "B"] * 5 + ["A"]:
         st = advance(st, winner, fmt)
     after = advance(st, "A", fmt)
-    before = describe(st, fmt, "user")
-    after_snap = describe(after, fmt, "user")
-    model_before = describe(st, fmt)
-    model_after = describe(after, fmt)
-    abstain = blank_snapshot("abstain")
+    before = describe_score_snapshot(st, fmt, source="user")
+    after_snap = describe_score_snapshot(after, fmt, source="user")
+    model_before = describe_score_snapshot(st, fmt)
+    model_after = describe_score_snapshot(after, fmt)
+    abstain = abstain_score_snapshot()
     length_m, width_m = 23.77, 10.97
     base_h = homography(length_m, width_m)
     image, court = plane_from(base_h, 800, 760)
