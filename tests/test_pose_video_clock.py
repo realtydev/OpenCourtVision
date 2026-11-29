@@ -1,5 +1,6 @@
 """Audio windows address decoded frame timestamps when pose export opts in."""
 
+import ast
 import shutil
 import subprocess
 
@@ -36,7 +37,10 @@ def test_extract_keeps_empty_slots_before_and_between_video_frames(tmp_path, mon
                 return False, None
             return True, np.full((16, 16, 3), self.index + 1, np.uint8)
 
+    shapes = []
+
     def estimate(frame):
+        shapes.append(frame.shape)
         return [(np.full((len(JOINTS), 2), float(frame[0, 0, 0])), np.ones(len(JOINTS)))]
 
     monkeypatch.setattr(cv2, "VideoCapture", Capture)
@@ -58,6 +62,20 @@ def test_extract_keeps_empty_slots_before_and_between_video_frames(tmp_path, mon
     assert result["kp"].shape == (8, len(JOINTS), 2)
     assert np.isnan(result["kp"][[0, 1, 2, 3, 6]]).all()
     assert result["kp"][[4, 5, 7], 0, 0].tolist() == [1, 2, 3]
+
+    cropped = tmp_path / "cropped.npz"
+    assert shapes == [(16, 16, 3)] * 6
+    shapes.clear()
+    main([*args, "--use-pts", "--crop", "4,6,12,15", "--region", "5,7,7,9", "--out", str(cropped)])
+    result = load_keypoints(cropped)
+    assert shapes == [(9, 8, 3)] * 3
+    assert result["size"] == (16, 16)
+    assert result["fps"] == 10.0
+    assert np.isnan(result["kp"][[0, 1, 2, 3, 6]]).all()
+    assert result["kp"][[4, 5, 7], 0].tolist() == [[5, 7], [6, 8], [7, 9]]
+    with np.load(cropped, allow_pickle=False) as archive:
+        assert ast.literal_eval(archive["meta"].item())["crop"] == (4, 6, 12, 15)
+
 
 
 def test_delayed_video_track_uses_the_media_clock(tmp_path, monkeypatch):

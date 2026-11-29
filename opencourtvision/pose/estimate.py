@@ -128,13 +128,28 @@ class AppleVisionEstimator(PoseEstimator):
 BACKENDS = {"mediapipe": MediaPipeEstimator, "apple-vision": AppleVisionEstimator}
 
 
-def extract(frames, estimator, fps, stride=1, region=None):
+def extract(frames, estimator, fps, stride=1, region=None, *, crop=None):
     """Run an estimator over an iterable of BGR frames (every `stride`th), tracking one player.
+    A half-open pixel crop (x0, y0, x1, y1) limits the pixels sent to the backend.
+    Returned joints and the optional hip selection region use full-frame coordinates.
+    A None frame preserves its time slot without calling the backend.
     Returns (kp (T,17,2), conf (T,17), fps_out). Frames between strides are skipped, not interpolated."""
+    if crop is not None:
+        x0, y0, x1, y1 = crop
+        if not (0 <= x0 < x1 and 0 <= y0 < y1):
+            raise ValueError("pose crop needs nonnegative, increasing pixel bounds")
+        origin = np.array([x0, y0])
     K, C, prev = [], [], None
     for i, f in enumerate(frames):
         if i % stride: continue
-        people = estimator(f)
+        if f is None:
+            people = []
+        elif crop is None:
+            people = estimator(f)
+        else:
+            if x1 > f.shape[1] or y1 > f.shape[0]:
+                raise ValueError("pose crop exceeds the decoded frame size")
+            people = [(kp + origin, conf) for kp, conf in estimator(f[y0:y1, x0:x1])]
         p = pick_player([k for k, _ in people], prev, region)
         if p is None:
             K.append(np.full((len(JOINTS), 2), np.nan)); C.append(np.zeros(len(JOINTS)))

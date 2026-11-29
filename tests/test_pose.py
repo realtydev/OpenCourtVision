@@ -184,6 +184,18 @@ def test_extract_with_mock_backend_tracks_near_player(tmp_path):
     assert pick_player([], None) is None
 
 
+@pytest.mark.parametrize(
+    ("crop", "message"),
+    [((3, 0, 3, 4), "increasing pixel bounds"), ((0, 0, 5, 4), "exceeds the decoded frame size")],
+)
+def test_extract_rejects_invalid_crop_before_inference(crop, message):
+    def estimate(_):
+        pytest.fail("invalid crop reached the estimator")
+
+    with pytest.raises(ValueError, match=message):
+        extract([np.zeros((4, 4, 3), np.uint8)], estimate, 30, crop=crop)
+
+
 def test_analyze_events_verified_only_with_audio(tmp_path):
     r = _rally()
     res = analyze(r["kp"], r["fps"], r["hits"], Court(r["court"]), do_syllables=False)

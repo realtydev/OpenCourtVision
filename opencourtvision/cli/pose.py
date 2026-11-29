@@ -57,6 +57,14 @@ def _video_offset(path):
     return offset
 
 
+def _pose_crop(value):
+    try:
+        x0, y0, x1, y1 = (int(part) for part in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("pose crop needs four comma-separated integer pixel bounds") from exc
+    return x0, y0, x1, y1
+
+
 def cmd_extract(A):
     import cv2
 
@@ -102,11 +110,10 @@ def cmd_extract(A):
             inside = window >= 0 and index <= ends[window] and (A.use_pts or index < n)
             yield frame if wins is None or inside else None
 
-    def gate(frame):
-        return [] if frame is None else est(frame)
-
-    kp, conf, fps_out = extract(frames(), gate, fps, A.stride, region)
+    kp, conf, fps_out = extract(frames(), est, fps, A.stride, region, crop=A.crop)
     meta = dict(backend=A.backend, stride=A.stride)
+    if A.crop is not None:
+        meta["crop"] = A.crop
     if A.use_pts:
         meta["clock"] = "presentation_timestamps"
     save_keypoints(A.out, kp, conf, fps_out, size, meta)
@@ -202,6 +209,7 @@ def main(argv=None):
     e.add_argument("--use-pts", action="store_true", help="align to decoded video timestamps, leaving gaps empty")
     e.add_argument("--stride", type=int, default=1, help="run every Nth frame")
     e.add_argument("--region", help="x0,y0,x1,y1 px: only track a player whose hips are inside (e.g. the near half)")
+    e.add_argument("--crop", type=_pose_crop, help="x0,y0,x1,y1 px: crop the input before pose inference")
     e.set_defaults(fn=cmd_extract)
     a = sub.add_parser("analyze", help="keypoints -> strokes, mechanics, footwork, syllables, events")
     a.add_argument("keypoints"); a.add_argument("--out")
