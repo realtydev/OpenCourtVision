@@ -258,6 +258,25 @@ provide a height when there is enough support on both sides. It masks the projec
 ground-line templates so a far service line cannot substitute for a cord. The 0.55–1.30 m search interval is a bound on the image search. Missing tape,
 strong foreshortening and a competing band can all leave the height unresolved.
 
+### Estimate clearance near the centre of the net
+
+`net_clearance.centre_net_clearances(result)` consumes checked stereo positions
+and the timestamped centre tape estimates in both views. It uses a directly
+observed plane crossing or interpolates within a short bracket on the match
+clock. It withholds long gaps, off-centre passages and cases where the fresh
+tape measurements are missing or disagree. One fresh tape view can contribute
+on its own, with its source retained in the result.
+
+The signed estimate is ball-centre height minus the ball radius and the
+measured centre-tape height. The default radius comes from the existing
+standard-tennis ball model. The result includes the crossing bracket and the
+tape observations it used. Calibration uncertainty, interpolation and local
+tape sag can change the actual clearance. The estimate supplies geometric
+evidence for later trajectory analysis. Contact, a net-cord outcome or a
+scoring decision still requires separate observed evidence.
+
+[ITF Rules of Tennis, Rules 22 and 25 and Appendix I](https://www.world.tennis/media/7221/2026-rules-of-tennis-english.pdf)
+
 ### Read a source window from video
 
 `court_video.court_view_from_video` assembles a `CourtView` from an already-undistorted

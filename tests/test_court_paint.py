@@ -935,6 +935,62 @@ def test_stereo_analysis_records_only_measured_net_height_and_in_play_format():
     assert result.points == ()
 
 
+def _reconstruct_measured_net_crossing(heights, *, gap=False, stale=False, x_offset=.04):
+    from opencourtvision.research.unconstrained.clock_bound import VerifiedClockOffset
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    times = np.array([.96, .98, 1.02, 1.04])
+    if stale:
+        times = np.r_[.2, times]
+    truth = np.column_stack((TARGET[0] + x_offset + (times - 1) * .3, TARGET[1] + (times - 1) * 15, .94 - (times - 1) * .5))
+    cameras = (
+        physics3d.Camera.look_at([2, -12, 6], TARGET, 900, SIZE),
+        physics3d.Camera.look_at([14, 3, 4.8], TARGET, 950, SIZE),
+    )
+    views = []
+    for camera, delay, height in zip(cameras, (0., 3.), heights):
+        frame = render_cord_scene(camera, "doubles", height=height)
+        proxy = cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
+        labels = {name: camera.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+        samples = [
+            CourtSample(
+                t + delay, ball_px=tuple(camera.project(xyz)) if t > .9 and not (gap and t in (.98, 1.02)) else None,
+                net_frame=frame if i == 0 else None, landmarks=labels if i == 0 else None,
+            )
+            for i, (t, xyz) in enumerate(zip(times, truth))
+        ]
+        views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, 0.))
+    return reconstruct_court(*views, verified_clock=VerifiedClockOffset(-3., .001, (3., 5.)))
+
+
+@pytest.mark.parametrize("height", [.83, 1.03])
+def test_stereo_crossing_uses_rendered_tape_height_on_both_clocks(height):
+    from opencourtvision.research.unconstrained.net_clearance import centre_net_clearances
+
+    result = _reconstruct_measured_net_crossing((height, height))
+    clearance, = centre_net_clearances(result)
+    assert clearance.t_s == pytest.approx(1.)
+    assert clearance.sample_window_s == pytest.approx((.98, 1.02))
+    assert clearance.first_tape.t_s == pytest.approx(.96)
+    assert clearance.second_tape.t_s == pytest.approx(.96)
+    assert clearance.tape_height_m == pytest.approx(height, abs=.01)
+    assert clearance.clearance_m == pytest.approx(.94 - physics3d.TENNIS.radius - height, abs=.01)
+
+
+@pytest.mark.parametrize(("heights", "options"), [
+    ((.83, 1.03), {}),
+    ((.83, .83), {"stale": True}),
+    ((.83, .83), {"gap": True}),
+    ((.83, .83), {"x_offset": .6}),
+])
+def test_stereo_net_clearance_withholds_with_insufficient_crossing_evidence(heights, options):
+    from opencourtvision.research.unconstrained.net_clearance import centre_net_clearances
+
+    result = _reconstruct_measured_net_crossing(heights, **options)
+    assert len(result.points) >= 2
+    assert centre_net_clearances(result) == ()
+
+
 def test_stereo_recovers_local_court_seeds_after_motion_and_resolves_second_end():
     from opencourtvision.research.unconstrained.clock_bound import VisualSyncEvent, bound_visual_sync
     from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
