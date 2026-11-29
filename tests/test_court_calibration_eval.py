@@ -81,6 +81,15 @@ def test_rejects_same_sample_fit_and_heldout_overlap_before_reading_frames(tmp_p
         evaluate(manifest)
 
 
+def test_rejects_missing_motion_samples_before_reading_frames(tmp_path):
+    doc = _manifest()
+    doc["samples"][-1]["t_s"] = 10.0
+    manifest = tmp_path / "view.json"
+    manifest.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="regular frame cadence"):
+        evaluate(manifest)
+
+
 def test_cli_compares_the_production_timelines_and_outputs_only_aggregates(tmp_path, capsys):
     cv2 = pytest.importorskip("cv2")
     doc = _manifest()

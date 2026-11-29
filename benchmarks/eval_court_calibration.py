@@ -68,9 +68,14 @@ def _samples(rows, size, root):
             raise ValueError(f"sample {i} cannot carry fit or held_out landmarks when unobservable")
         samples.append(Sample(float(t_s), root / gray, fit or None, held, cohort, unobservable))
     times = np.array([sample.t_s for sample in samples])
-    if not (np.diff(times) > 0).all():
+    intervals = np.diff(times)
+    if not (intervals > 0).all():
         raise ValueError("sample times must be strictly increasing")
-    if len(times) * np.median(np.diff(times)) < 2:
+    step = np.median(intervals)
+    # The motion smoother converts its window from seconds to samples using this cadence.
+    if np.any(np.abs(intervals - step) > 0.25 * step):
+        raise ValueError("samples must use a regular frame cadence within 25% of the median interval")
+    if len(times) * step < 2:
         raise ValueError("motion analysis needs approximately two seconds of samples at the supplied cadence")
     if not any(sample.fit for sample in samples):
         raise ValueError("provide initial support-backed fit landmarks")

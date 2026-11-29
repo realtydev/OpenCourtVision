@@ -16,8 +16,10 @@ to a local file. The report omits paths, frames, timestamps and annotations.
 Use one chronologically sampled, undistorted sequence at a fixed image size and
 with known pinhole intrinsics. Supply frames at a regular cadence, including
 frames between the annotated samples, so the motion analyzer can follow camera
-movement. Supply at least two seconds of samples at the chosen cadence. A camera
-change that also changes intrinsics needs its own manifest.
+movement. The smoother sizes its window from the median sample interval, so
+keep each interval within 25% of that median. Supply at least two seconds of
+samples at the chosen cadence. A camera change that also changes intrinsics
+needs its own manifest.
 
 The example uses invented coordinates and filenames. Replace these with the
 view's own intrinsics, frames and annotations.
@@ -63,6 +65,8 @@ view's own intrinsics, frames and annotations.
   manual fit. A landmark used to calibrate one frame can be scored at a later
   independently annotated frame. Include samples between manual fits and
   support-height marks where visible to check projection above the court.
+  Paint landmarks may also be visible to the paint fitter, while elevated
+  landmarks can test geometry beyond the court plane.
 - Optional `cohort` is an independent `"steady"` or `"moved"` annotation.
   Mark moved samples at the changed camera pose, including after motion settles.
   Omitted cohorts contribute to the overall result. A frame may also set
