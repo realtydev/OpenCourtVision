@@ -1,4 +1,4 @@
-"""Score tracking from spoken callouts (English, Spanish, and mixed phrases).
+"""Score tracking from English, Spanish, French, Italian, and mixed callouts.
 
 Players call the score before serving. We transcribe the quiet window before each rally (mlx-whisper on
 Apple Silicon), parse the callout, and follow the score point by point, flagging callouts that are not
@@ -21,7 +21,8 @@ from .rules import ScoreState, advance, canonical_call
 DEFAULT_MODEL = os.environ.get("OCV_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 
 NUM = {"love": 0, "nada": 0, "zero": 0, "cero": 0, "fifteen": 15, "quince": 15, "thirty": 30, "treinta": 30,
-       "forty": 40, "cuarenta": 40}
+       "forty": 40, "cuarenta": 40, "zéro": 0, "quinze": 15, "trente": 30, "quarante": 40,
+       "quindici": 15, "trenta": 30, "quaranta": 40}
 PIDX = {0: 0, 15: 1, 30: 2, 40: 3}
 NUM.update({token: int(token) for token in ("0", "00", "15", "30", "40")})
 
@@ -35,8 +36,11 @@ _DECIDING = {"star point": "star", "punto estrella": "star", "punto de estrella"
              "golden point": "golden", "punto de oro": "golden", "punto oro": "golden"}
 _ANNOUNCEMENT = re.compile(r"^(?:(?:the )?score(?: is)?|(?:el )?marcador(?: es)?)[ :]+")
 _SEPARATOR = r" +| *[-‐‑‒–—−,] *|\. +"
-_PAIR = re.compile(rf"({_NUMW})(?:{_SEPARATOR}| +(?:a|to) +)({_NUMW})")
-_EQUAL = re.compile(rf"({_NUMW})(?:{_SEPARATOR})(?:all|iguales|todas|todos)")
+_PAIR = re.compile(rf"({_NUMW})(?:{_SEPARATOR}| +(?:a|à|to) +)({_NUMW})")
+_EQUAL = re.compile(rf"({_NUMW})(?:{_SEPARATOR})(?:all|iguales|todas|todos|pari)")
+# The abbreviated French equality marker is ambiguous after a bare digit or a
+# non-French number, such as the electrical unit in "15 A".
+_FRENCH_EQUAL = re.compile(rf"(quinze|trente|quarante)(?:{_SEPARATOR})(?:a|à)")
 _DEUCE_AFTER = re.compile(rf"(?:deuce|iguales|cuarenta iguales|40 iguales) +(?:(?:no\.?|nº|número|numero|number|n\.?) *)?({_ORDW})")
 _DEUCE_BEFORE = re.compile(rf"({_ORDW}) (?:deuce|iguales)")
 _ADVANTAGE = re.compile(rf"(?:ad|advantage|ventaja)(?: ({_ORDW}))?(?:(?: +| *, *)(?:al |del )?({_SIDE}))?")
@@ -49,7 +53,7 @@ def parse_callout(text):
 
     Return pts, deuce, ad, or a numbered/deciding padel call in the existing
     tuple format. Ignore score-like fragments embedded in ordinary speech.
-    Numeric scores and either language can be combined within one phrase.
+    Numeric scores and words across the supported languages can be combined in one phrase.
     """
     t = " ".join(unicodedata.normalize("NFC", text).casefold().split())
     t = _ANNOUNCEMENT.sub("", t.strip(" .!?…¡¿,;:\"'()[]“”‘’"))
@@ -62,12 +66,14 @@ def parse_callout(text):
     if m:
         side = _SIDE_ALIASES.get(m[2], m[2])
         return ("ad_n", (ORD[m[1]], side)) if m[1] else ("ad", side)
-    if t in ("deuce", "iguales"):
+    if t in ("avantage", "vantaggio"):
+        return ("ad", None)
+    if t in ("deuce", "iguales", "égalité", "egalite", "parità", "parita"):
         return ("deuce", None)
     m = _PAIR.fullmatch(t)
     if m:
         score = (NUM[m[1]], NUM[m[2]])
-    elif m := _EQUAL.fullmatch(t):
+    elif m := _EQUAL.fullmatch(t) or _FRENCH_EQUAL.fullmatch(t):
         score = (NUM[m[1]], NUM[m[1]])
     else:
         return None
