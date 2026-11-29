@@ -106,6 +106,19 @@ view or restore it after motion. A requested post fit with inadequate evidence o
 image clears the active pose. When neither kind of support observation is supplied, the
 existing paint-only refit can use the last support-backed reference.
 
+Use `net_posts.initialize_court_pose_from_oriented_paint` when the caller has a court-to-image
+homography in the shared orientation, but lacks labelled cord pixels. The current paint supplies
+a planar pose proposal. Two shaft edges and an inward tape segment locate the cord at a support.
+The shaft's visible foot must agree with the elevated fit. One complete support can be enough.
+The selected layout describes which posts or sticks to look for. Match format is determined
+separately. A side-on view where tape and shaft nearly overlap can abstain. The orientation
+still comes from the supplied seed because the two court ends look alike from the paint alone.
+
+For motion handling, pass the optional `oriented_seeds` sequence and `support_layout` to
+`fit_view_timeline`. Each seed needs the matching image in `paint_frames`. Samples with explicit
+landmarks or labelled net support pixels keep their existing priority. A requested fit that
+finds insufficient evidence clears the active pose.
+
 `fit_view_timeline` combines per-sample landmark observations with `robust.camera_motion.analyze`
 output for the same times. It can reuse the last pose across reliable samples within the allowed
 offset in motion proxy pixels. The last fit must also be at most five seconds old by default.

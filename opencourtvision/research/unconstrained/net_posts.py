@@ -1,5 +1,6 @@
 """Use a visible support shaft to propose a foot for net-anchor calibration."""
 
+from dataclasses import replace
 from itertools import combinations
 
 import numpy as np
@@ -7,6 +8,12 @@ import numpy as np
 from .court_calibration import (
     COURT_LANDMARKS,
     MAX_REPROJECTION_PX,
+    MIN_PLANAR_SOLUTION_GAP_PX,
+    _candidate_pose,
+    _fit_inputs,
+    _planar_candidates,
+    _well_spread,
+    fit_court_pose,
     initialize_court_pose_from_net_anchors,
 )
 
@@ -37,20 +44,26 @@ def _edges_near_support(gray, top, detector):
     return edges[nearby & (dy >= _MIN_SHAFT_PX) & (abs(dx) < 0.66 * dy)]
 
 
-def _trace_foot(gray, top, rows, edges):
-    import cv2
-
-    # Express the two edges as x = slope * y + intercept relative to the
-    # cord support. The local segment search only proposes a shaft direction.
+def _shaft_geometry(edges):
+    # Express the two edges as x = slope * y + intercept relative to the support.
     delta = edges[:, 1] - edges[:, 0]
     slopes = delta[:, 0] / delta[:, 1]
     intercepts = edges[:, 0, 0] - slopes * edges[:, 0, 1]
     separation = float(np.ptp(intercepts))
-    centre = float(intercepts.mean())
-    if (not 2 <= separation <= 22 or np.ptp(slopes) > 0.10
-            or abs(centre) > max(3, separation * 0.30)):
+    if not 2 <= separation <= 22 or np.ptp(slopes) > 0.10:
         return None
-    slope = float(slopes.mean())
+    return float(slopes.mean()), float(intercepts.mean()), separation
+
+
+def _trace_foot(gray, top, rows, edges):
+    import cv2
+
+    shaft = _shaft_geometry(edges)
+    if shaft is None:
+        return None
+    slope, centre, separation = shaft
+    if abs(centre) > max(3, separation * 0.30):
+        return None
     flank = max(2.5, 0.85 * separation)
     x = (rows[:, None] * slope + centre + top[0] + [-flank, 0, flank]).astype(np.float32)
     y = np.broadcast_to((rows + top[1])[:, None], x.shape).astype(np.float32)
@@ -141,3 +154,118 @@ def initialize_court_pose_from_visible_posts(
         if separation.max() > max_reprojection_px:
             return None
     return min(poses, key=lambda pose: pose.max_reprojection_px)
+
+
+def _tape_meets_shaft(gray, pixel, inward, normal, slope, shaft_width):
+    import cv2
+
+    # Look for the ridge just inside the shaft, starting past the shaft edge.
+    edge_distance = (shaft_width / 2) / abs(inward[0] - slope * inward[1])
+    offsets = edge_distance + np.arange(2, 11)
+    strip = pixel + offsets[None, :, None] * inward + np.array([-4, 0, 4])[:, None, None] * normal
+    x, y = strip.astype(np.float32).transpose(2, 0, 1)
+    h, w = gray.shape
+    visible = ((x >= 1) & (x < w - 1) & (y >= 1) & (y < h - 1)).all(axis=0)
+    lower, ridge, upper = cv2.remap(gray, x, y, cv2.INTER_LINEAR).astype(np.int16)
+    contrast = ridge - np.maximum(lower, upper)
+    return np.count_nonzero(visible & (contrast >= _MIN_CONTRAST)) >= 5
+
+
+def _cord_support(gray, top, tape, detector, search_px):
+    from .court_paint import _observe_line
+
+    tape_line = _observe_line(gray, tape, search_px)
+    edges = _edges_near_support(gray, top, detector)
+    if tape_line is None or not 2 <= len(edges) <= _MAX_EDGES:
+        return None
+    normal, distance = tape_line
+    inward = np.array([-normal[1], normal[0]])
+    if inward @ (tape[-1] - tape[0]) < 0:
+        inward *= -1
+    pixels = []
+    for pair in combinations(edges, 2):
+        geometry = _shaft_geometry(np.asarray(pair))
+        if geometry is None:
+            continue
+        slope, centre, width = geometry
+        direction = np.array([slope, 1.0])
+        shaft = top + [centre, 0.0]
+        crossing = normal @ direction
+        if abs(crossing) < 0.25:
+            continue
+        pixel = shaft + direction * ((distance - normal @ shaft) / crossing)
+        if (np.linalg.norm(pixel - top) <= search_px
+                and _tape_meets_shaft(gray, pixel, inward, normal, slope, width)):
+            pixels.append(pixel)
+    if not pixels or np.linalg.norm(np.asarray(pixels) - pixels[0], axis=1).max() > 2:
+        return None
+    return np.median(pixels, axis=0)
+
+
+def initialize_court_pose_from_oriented_paint(
+    gray, seed_h, *, intrinsics, t_s, support_layout, search_px=10, max_reprojection_px=MAX_REPROJECTION_PX,
+):
+    """Measure elevated cord supports after registering a shared-frame ground estimate.
+
+    The seed must already use the common court orientation. Paint alone has a
+    half-turn symmetry. Select the visible support layout, singles sticks or
+    doubles posts, independently of match format. A visible shaft/tape
+    crossing and the shaft's foot must corroborate the final camera pose.
+    """
+    import cv2
+
+    from .court_paint import observe_court_paint
+
+    if support_layout not in ("singles", "doubles"):
+        raise ValueError("support layout must be singles or doubles")
+    gray = np.asarray(gray)
+    ground = observe_court_paint(gray, seed_h, search_px=search_px)
+    K, size, xyz, uv = _fit_inputs(ground, intrinsics, gray.shape[::-1], t_s, max_reprojection_px)
+    if not _well_spread(xyz, uv, size):
+        return None
+    candidates = _planar_candidates(K, size, xyz, uv)
+    if not candidates:
+        return None
+    if len(candidates) > 1 and candidates[1][0] - candidates[0][0] < MIN_PLANAR_SOLUTION_GAP_PX:
+        return None
+    approximate = candidates[0][2]
+    try:
+        rvec, _ = cv2.Rodrigues(approximate.R)
+        rvec, tvec = cv2.solvePnPRefineLM(xyz, uv, K, None, rvec, approximate.t.copy().reshape(3, 1))
+        proposal = _candidate_pose(K, size, xyz, uv, rvec, tvec)
+    except cv2.error:
+        return None
+    if proposal is None or proposal[1].max() > max_reprojection_px:
+        return None
+    camera = proposal[0]
+    names = [f"net_{side}_{support_layout}_support" for side in ("left", "right")]
+    # Search just inside the shaft, where sag is approximately linear.
+    distance_m = np.linspace(0.24, 2.2, 36)[:, None]
+    detector = cv2.createLineSegmentDetector()
+    supports = {}
+    feet = {}
+    for name, direction in zip(names, (1, -1)):
+        support_world = np.asarray(COURT_LANDMARKS[name])
+        tape = support_world + distance_m * [direction, 0.0, -0.045]
+        if not (camera.depth(np.vstack((support_world, tape))) > 0).all():
+            continue
+        top = _cord_support(gray, camera.project(support_world), camera.project(tape), detector, search_px)
+        if top is None:
+            continue
+        foot = _post_foot(gray, top, detector)
+        if foot is not None:
+            supports[name] = tuple(top)
+            feet[name] = foot
+    if not supports:
+        return None
+
+    fit = fit_court_pose(ground | supports, intrinsics=K, image_size=size, t_s=t_s, max_reprojection_px=max_reprojection_px)
+    if fit is None:
+        return None
+    foot_world = np.array([(*COURT_LANDMARKS[name][:2], 0.0) for name in feet])
+    if not (fit.camera.depth(foot_world) > 0).all():
+        return None
+    foot_error = np.linalg.norm(fit.camera.project(foot_world) - list(feet.values()), axis=1).max()
+    if foot_error > max_reprojection_px:
+        return None
+    return replace(fit, max_reprojection_px=max(fit.max_reprojection_px, float(foot_error)))

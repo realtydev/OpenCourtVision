@@ -130,6 +130,98 @@ def render_support_posts(gray, tops, feet, tones, *, fraction=1.0):
         cv2.fillConvexPoly(gray, np.rint(np.array(corners) * 16).astype(np.int32), tone, cv2.LINE_AA, 4)
 
 
+def render_cord_scene(camera, layout, *, tape=True, shaft_fraction=1.0, posts=(0, 1), height=0.93):
+    """Draw court paint, a sagging cord, and shafts that extend above the cord."""
+    gray = render_markings(camera)
+    anchors = np.array([COURT_LANDMARKS[f"net_{side}_{layout}_support"] for side in ("left", "right")])
+    shaft_world = anchors[list(posts)]
+    render_support_posts(
+        gray, camera.project(shaft_world + [0, 0, .025]), camera.project(shaft_world * [1, 1, 0]),
+        [30, 225][:len(shaft_world)], fraction=shaft_fraction,
+    )
+    if tape:
+        x = np.linspace(*anchors[:, 0], 100)
+        z = height + (1.07 - height) * ((x - x.mean()) / (x.max() - x.mean()))**2
+        pixels = camera.project(np.c_[x, np.full_like(x, anchors[0, 1]), z])
+        cv2.polylines(gray, [np.rint(pixels).astype(np.int32)], False, 235, 2, cv2.LINE_AA)
+    return gray
+
+
+@pytest.mark.parametrize("eye", [(2, -12, 6), (22, 4, 7), (-12, 3, 7)])
+@pytest.mark.parametrize("layout", ["singles", "doubles"])
+def test_oriented_paint_finds_cord_supports_without_clicked_pixels(eye, layout):
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    seed = np.array([[1, 0, 3], [0, 1, -2], [0, 0, 1]]) @ camera.P[:, (0, 1, 3)]
+    scene = render_cord_scene(camera, layout)
+    fit = net_posts.initialize_court_pose_from_oriented_paint(scene, seed, intrinsics=camera.K, t_s=3, support_layout=layout)
+
+    assert fit is not None and fit.fitted_at_s == 3
+    held_out = [[2, 4, .5], [4, 12, 2], [8, 19, 2.5]]
+    np.testing.assert_allclose(fit.camera.project(held_out), camera.project(held_out), atol=0.8)
+
+
+@pytest.mark.parametrize("case", ["no tape", "no posts", "truncated shaft", "wrong layout", "side on"])
+def test_oriented_paint_withholds_calibration_without_corroborating_net_evidence(case):
+    eye = (19.5, 12, 6.5) if case == "side on" else (22, 4, 7)
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    frame = render_cord_scene(
+        camera, "doubles", tape=case != "no tape", posts=() if case == "no posts" else (0, 1),
+        shaft_fraction=0.58 if case == "truncated shaft" else 1.0,
+    )
+    layout = "singles" if case == "wrong layout" else "doubles"
+    pose = net_posts.initialize_court_pose_from_oriented_paint(
+        frame, camera.P[:, (0, 1, 3)], intrinsics=camera.K, t_s=3, support_layout=layout,
+    )
+    assert pose is None
+
+
+def test_paint_initializer_rejects_a_tape_like_stripe_detached_from_the_shaft():
+    camera = physics3d.Camera.look_at([22, 4, 7], TARGET, 900, SIZE)
+    frame = render_cord_scene(camera, "doubles", tape=False, posts=(1,))
+    right_support = np.array(COURT_LANDMARKS["net_right_doubles_support"])
+    stripe = right_support + np.array([0.75, 2.25])[:, None] * [-1, 0, -0.045]
+    pixels = np.rint(camera.project(stripe)).astype(np.int32)
+    cv2.line(frame, tuple(pixels[0]), tuple(pixels[1]), 235, 2, cv2.LINE_AA)
+
+    assert net_posts.initialize_court_pose_from_oriented_paint(
+        frame, camera.P[:, (0, 1, 3)], intrinsics=camera.K, t_s=3, support_layout="doubles",
+    ) is None
+
+
+def test_timeline_can_initialize_from_a_single_visible_shaft_and_an_oriented_seed():
+    camera = physics3d.Camera.look_at([22, 4, 7], TARGET, 900, SIZE)
+    image = render_cord_scene(camera, "doubles", posts=(0,))
+    motion = dict(offset=[[0, 0]] * 4, reliable=[True] * 4, unstable=[False] * 4, events=[])
+    poses = fit_view_timeline(
+        [0, 1, 2, 3], [None] * 4, motion, intrinsics=camera.K, image_size=SIZE,
+        paint_frames=[image, None, None, None], motion_image_size=SIZE,
+        oriented_seeds=[camera.P[:, (0, 1, 3)], None, camera.P[:, (0, 1, 3)], None], support_layout="doubles",
+    )
+
+    assert poses[0] is not None and poses[1] is poses[0]
+    assert poses[2:] == [None, None]
+
+
+def test_stereo_uses_cameras_initialized_without_labelled_cord_pixels():
+    from opencourtvision.research.unconstrained.court_observations import ViewObservation
+    from opencourtvision.research.unconstrained.court_tracks import triangulate_tracks
+
+    times = np.arange(24) / 60
+    truth = np.c_[4 + 5 * times, 7 + 12 * times, 2 + times]
+    track = []
+    for eye, delay in [((2, -12, 6), 1.0), ((22, 4, 7), 3.0)]:
+        camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        frame = render_cord_scene(camera, "doubles")
+        pose = net_posts.initialize_court_pose_from_oriented_paint(
+            frame, camera.P[:, (0, 1, 3)], intrinsics=camera.K, t_s=delay, support_layout="doubles",
+        )
+        assert pose is not None
+        track.append([ViewObservation(t + delay, tuple(uv), pose) for t, uv in zip(times, camera.project(truth))])
+
+    points = triangulate_tracks(*track, first_offset_s=-1.0, second_offset_s=-3.0, sync_error_bound_s=0.001)
+    np.testing.assert_allclose([point.t_s for point in points], times, atol=1e-12)
+    np.testing.assert_allclose([point.xyz_m for point in points], truth, atol=0.02)
+
 @pytest.mark.parametrize("eye", [(19.5, 12, 6.5), (-9, 13.4, 7), (22, 4, 7), (-12, 3, 7)])
 @pytest.mark.parametrize("tones", [(30, 220), (195, 225)])
 def test_visible_posts_propose_a_foot_for_oblique_calibration(eye, tones):
