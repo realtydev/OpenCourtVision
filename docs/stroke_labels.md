@@ -44,6 +44,24 @@ unsupported service motions such as underhand serves can remain unknown.
 The scores describe the pose cue and are uncalibrated. One track cannot
 resolve competing claims from two players.
 
+## Extract pose from a smaller image region
+
+For fixed-camera footage, pass a crop around the player's likely movement area
+so the pose backend sees a tighter view. Leave room for the full reach of the
+arms and racket. Choose the rectangle from the original image, with exclusive
+right and bottom bounds.
+
+```sh
+ocv-pose extract match.mkv --backend apple-vision --use-pts --rallies contacts-times.json \
+  --crop 370,290,1080,455 --region 370,300,1080,415 --out far.npz
+```
+
+The crop is applied before inference. The optional region filters candidates by
+their hip position in original-frame pixels after inference. The saved joints
+and frame size also use the original image coordinates. Use the same source
+clock for the audio contacts and pose extraction. A fixed crop can miss the
+player if they leave it or the camera moves.
+
 ## Evaluate serve versus non-serve
 
 Annotate a held-out set of audio contacts you have permission to review.
