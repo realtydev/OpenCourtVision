@@ -74,7 +74,7 @@ No single signal is trusted on its own: hits, bounces, point boundaries and labe
 - **Automatic warmup / match-start detection**: finds where the continuous warmup hitting ends and the first serve starts.
 - **Lossless 4K cuts**: keyframe-snapped point segments, stream-copied (no video re-encode). You get a "points only" cut and a highlights cut.
 - **Highlights**: long rallies and loud crowd/player reactions, or story beats (see below).
-- **Score tracking (multi-signal)**: spoken score callouts (English and Spanish) are one input alongside serve order, side and the point winner from video; disagreements are flagged, never silently fixed.
+- **Score tracking (multi-signal)**: spoken score callouts (English, Spanish, French, and Italian) are one input alongside serve order, side and the point winner from video; disagreements are flagged, never silently fixed.
 - **Ball-follow 9:16 reel**: tracks the ball and pans a vertical crop over the 4K frame, with slow-mo ramps at contact and captions. *(work in progress)*
 - **Pose and stroke analysis** *(new, WIP)*: serve/forehand/backhand at each hit (audio onset confirmed by a wrist-speed peak), stance angle, contact point, finish height, serve lean, footwork and court coverage, unsupervised movement "syllables", and era/group comparisons with proper statistics.
 - **Doubles label schema, verify gate and `ocv eval`** *(new)*: typed shot labels with handedness rules, captions only for verified events, and per-event/per-label precision/recall against JSON ground truth.
@@ -332,7 +332,7 @@ Reproduce with `ocv-bench-ball` (see `ocv-bench-ball --help`); fps were measured
 | Part | Status |
 |---|---|
 | Audio hit/rally detection, warmup cutoff, lossless cuts, highlights | Stable core, tuned on real fixed-camera doubles recordings |
-| Callout score tracking | Parses clear English, Spanish, and mixed-language score phrases. Recognition of short or noisy speech still varies with the transcription model. |
+| Callout score tracking | Parses clear English, Spanish, French, Italian, and mixed-language score phrases. Recognition of short or noisy speech still varies with the transcription model. |
 | Story/shot finder | WIP: multimodal ranking in progress (see feature branches) |
 | Ball-follow reel | WIP: HSV+motion tracker (+ optional TrackNet); coverage varies with lighting and ball colour |
 | Ball engine v2 | New: ROI tracker + TrackNetV3 re-acquire + live-ball filter. Proxy-benchmarked on one real match (SwingVision 960×540 export), no labelled ball frames yet |
