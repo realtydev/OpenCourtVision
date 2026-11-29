@@ -1,5 +1,6 @@
 """Structural drop-in alignment with generated audio and invented match points."""
 
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +9,7 @@ from scipy.io import wavfile
 
 from opencourtvision.api.engine import clips_for
 from opencourtvision.detection import audio
+from opencourtvision.ffmpeg import ffmpeg_bin
 from opencourtvision.multi_angle.align import align_drop_in
 from opencourtvision.multi_angle.choose import choose_angles
 from opencourtvision.multi_angle.import_dropin import import_drop_in
@@ -54,11 +56,11 @@ def test_unique_rally_snaps_from_local_audio_and_feeds_the_point_chooser(primary
     opened = []
     load = audio.load_audio
 
-    def load_drop_in(path, *, local_only):
-        assert local_only
+    def load_drop_in(path, *, local_only, preserve_media_clock):
+        assert local_only and preserve_media_clock
         opened.append(Path(path))
         assert Path(path) == tmp_path / "sideline.wav"
-        return load(path, local_only=local_only)
+        return load(path, local_only=local_only, preserve_media_clock=preserve_media_clock)
 
     monkeypatch.setattr(audio, "load_audio", load_drop_in)
     result = align_drop_in(imported, "drop-in-1", points, clips)
@@ -185,6 +187,22 @@ def test_missing_drop_in_audio_preserves_coarse_coverage(primary, tmp_path, monk
     assert result["state"] == "unsure" and result["reason"] == "audio_unavailable"
     assert result["whole_point_ids"] == ["p-7"]
     assert result["angle_choices"] == {"p-7": "fence-near"}
+
+
+def test_delayed_audio_in_mov_snaps_on_the_video_clock(primary, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _recording(tmp_path, onsets=(3.7, 4.8, 5.9), duration_s=10.1)
+    subprocess.run([
+        ffmpeg_bin(), "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=10:d=10.5",
+        "-itsoffset", "0.4", "-i", "sideline.wav", "-c:v", "mpeg4", "-c:a", "pcm_s16le",
+        "sideline.mov",
+    ], check=True)
+    imported = import_drop_in(primary, "sideline.mov", captured_at="2026-11-28T14:02:36.750Z", duration_s=10.5)
+    points = [_point("p-7", 31.1, 33.3, 3)]
+    result = align_drop_in(imported, "drop-in-1", points, clips_for(points))
+
+    assert result["state"] == "confident"
+    assert result["timeline"]["sources"][-1]["offset_s"] == pytest.approx(27.0, abs=0.05)
 
 
 def test_local_audio_decode_restricts_ffmpeg_input_protocols(monkeypatch):

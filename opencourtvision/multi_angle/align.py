@@ -17,7 +17,7 @@ def _read_rally(path, duration_s):
     if not path.is_file():
         return None, "audio_unavailable"
     try:
-        sample_rate, samples = audio.load_audio(str(path), local_only=True)
+        sample_rate, samples = audio.load_audio(str(path), local_only=True, preserve_media_clock=True)
         audio_end = min(duration_s, len(samples) / sample_rate)
         if audio_end <= 2 * _EDGE_MARGIN_S:
             return None, "no_usable_rally"
@@ -61,10 +61,8 @@ def align_drop_in(timeline, source_id, points, clips, *, search_s=15.0, duration
     The result contains a copied, validated timeline and geometric whole/partial
     coverage. State is confident for a unique match, confirmed for a hint,
     or unsure. Snapped indicates whether rally evidence determined the offset.
-    Use the returned angle_choices for
-    editing. Raw timeline coverage also records approximate placement, and the
-    unfiltered chooser cannot distinguish unresolved alignment. An unresolved
-    capture-time-only drop-in is excluded from angle_choices.
+    The returned angle_choices exclude capture-time-only drop-ins. The
+    returned timeline retains their approximate coverage for review.
     """
     validate_timeline(timeline)
     if not isfinite(search_s) or search_s < 0 or not isfinite(duration_tolerance_s) or duration_tolerance_s < 0:
