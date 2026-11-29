@@ -123,6 +123,16 @@ paint-junction, cord and post-foot checks verify each pose. Incompatible verifie
 poses cause the fit to be withheld. Equivalent solutions use a common local end
 up to a half turn, which stereo still has to resolve.
 
+When a small frame yields no verified native pose, the oblique initializer can try
+one 2× resize. It transforms the known intrinsics with the pixel-centre mapping,
+shares a bounded refinement budget across separate projected court locations, then
+restores the native camera intrinsics, image size and reprojection units. The
+retry applies to frames up to 640 × 360 pixels in area with a short side of at most
+360 pixels. Conflicting native fits are withheld immediately. The scaled search
+uses the same paint, cord, post-foot and pose-agreement checks.
+
+[OpenCV image resampling](https://docs.opencv.org/4.x/da/d54/group__imgproc__transform.html)
+
 Use the global search on selected initialization exposures. Side-on views where
 the cord and shaft overlap, heavy occlusion, or closely competing court markings
 can still leave insufficient evidence for a fit.

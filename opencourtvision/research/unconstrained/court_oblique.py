@@ -1,9 +1,11 @@
 """Initialize an oblique tennis view from calibrated line directions and net evidence."""
 
+from dataclasses import replace
 from itertools import combinations
 
 import numpy as np
 
+from ...ball.physics3d import Camera
 from ...framing.check import CORNERS, LINES
 from .court_calibration import MAX_REPROJECTION_PX, NET_SUPPORT_HEIGHT_M, _fit_inputs
 from .net_posts import initialize_court_pose_from_oriented_paint
@@ -28,7 +30,17 @@ _COARSE_DIST_PX = 3
 _SEED_SEPARATION_PX = 4
 _REFINE_SEARCH_PX = 8
 
+# A single 2× retry on a small initialization frame. Bound both its image
+# size and the work spent on competing court locations.
+_RETRY_MAX_SHORT_SIDE = 360
+_RETRY_MAX_PIXELS = 640 * 360
+_RETRY_MAX_REFINEMENTS = 24
+_RETRY_SEED_POOL = 1000
+_RETRY_MAX_LOCATIONS = 8
+_RETRY_SCALE = 2
+
 _COURT_CORNERS = np.array(list(CORNERS.values()))
+_COURT_FOOTPRINT = np.column_stack((np.vstack((_COURT_CORNERS, _COURT_CORNERS.mean(axis=0))), np.ones(5)))
 # Opposite corners are two indices apart. Include elevated corners when
 # comparing full poses so agreement on the ground alone is insufficient.
 _POSE_PROBES = np.concatenate([
@@ -199,19 +211,58 @@ def _seed_candidates(gray, intrinsics):
     return [seed for _, seed in ranked]
 
 
+def _duplicate_seed(corners, previous):
+    return any(
+        min(np.max(np.abs(corners - other)), np.max(np.abs(corners - np.roll(other, 2, axis=0))))
+        < _SEED_SEPARATION_PX for other in previous
+    )
+
+
 def _distinct_seeds(ranked):
     import cv2
 
     seen = []
     for seed in ranked:
         corners = cv2.perspectiveTransform(_COURT_CORNERS[None], seed)[0]
-        if any(min(np.max(np.abs(corners - other)), np.max(np.abs(corners - np.roll(other, 2, axis=0))))
-               < _SEED_SEPARATION_PX for other in seen):
+        if _duplicate_seed(corners, seen):
             continue
         seen.append(corners)
         yield seed
         if len(seen) == _MAX_REFINEMENTS:
             return
+
+
+def _seeds_by_location(ranked):
+    """Share the refinement budget across separate court footprints."""
+    if not ranked:
+        return
+    ranked = ranked[:_RETRY_SEED_POOL]
+    projections = _COURT_FOOTPRINT @ np.asarray(ranked).transpose(0, 2, 1)
+    footprints = projections[..., :2] / projections[..., 2:3]
+    radii = np.maximum(36., 0.18 * np.linalg.norm(np.ptp(footprints[:, :4], axis=1), axis=1))
+
+    groups = []
+    for seed, footprint, radius in zip(ranked, footprints, radii):
+        corners, centre = footprint[:4], footprint[4]
+        group = next((entry for entry in groups if np.linalg.norm(centre - entry[0]) < max(radius, entry[1])), None)
+        if group is None:
+            if len(groups) >= _RETRY_MAX_LOCATIONS:
+                continue
+            group = (centre, radius, [], [])
+            groups.append(group)
+        _, _, seen, seeds = group
+        if len(seeds) < _MAX_REFINEMENTS and not _duplicate_seed(corners, seen):
+            seen.append(corners)
+            seeds.append(seed)
+
+    remaining = _RETRY_MAX_REFINEMENTS
+    for i in range(_MAX_REFINEMENTS):
+        for _, _, _, seeds in groups:
+            if i < len(seeds):
+                yield seeds[i]
+                remaining -= 1
+                if remaining == 0:
+                    return
 
 
 def _refine_candidates(gray, intrinsics, t_s, support_layout, seeds):
@@ -229,11 +280,11 @@ def _refine_candidates(gray, intrinsics, t_s, support_layout, seeds):
             direct_error = np.linalg.norm(projected - reference, axis=2).max()
             opposite_error = np.linalg.norm(opposite - reference, axis=2).max()
             if min(direct_error, opposite_error) > MAX_REPROJECTION_PX:
-                return None
+                return None, True
         projections.append(projected)
         if accepted is None:
             accepted = pose
-    return accepted
+    return accepted, False
 
 
 def initialize_court_pose_from_oblique_frame(gray, *, intrinsics, t_s, support_layout):
@@ -244,6 +295,8 @@ def initialize_court_pose_from_oblique_frame(gray, *, intrinsics, t_s, support_l
     families, then require current paint, the cord and a visible support
     foot to confirm the pose. Withhold ambiguous or unsupported fits. The
     returned court end is local and may require a stereo half turn.
+    Small frames with no verified native pose get one bounded 2× search.
+    Incompatible verified poses withhold the fit at either scale.
     """
     gray = np.asarray(gray)
     if gray.ndim != 2 or min(gray.shape) < 2 or gray.dtype != np.uint8:
@@ -252,4 +305,23 @@ def initialize_court_pose_from_oblique_frame(gray, *, intrinsics, t_s, support_l
         raise ValueError("support layout must be singles or doubles")
     intrinsics, _, _, _ = _fit_inputs({}, intrinsics, gray.shape[::-1], t_s, MAX_REPROJECTION_PX)
     seeds = _distinct_seeds(_seed_candidates(gray, intrinsics))
-    return _refine_candidates(gray, intrinsics, t_s, support_layout, seeds)
+    pose, ambiguous = _refine_candidates(gray, intrinsics, t_s, support_layout, seeds)
+    if pose is not None or ambiguous or min(gray.shape) > _RETRY_MAX_SHORT_SIDE or gray.size > _RETRY_MAX_PIXELS:
+        return pose
+
+    import cv2
+
+    # OpenCV resize maps pixel centres by x' = s * (x + 0.5) - 0.5.
+    scale = _RETRY_SCALE
+    shift = (scale - 1) / 2
+    resize = np.array([[scale, 0, shift], [0, scale, shift], [0, 0, 1]])
+    enlarged = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
+    scaled_intrinsics = resize @ intrinsics
+    seeds = _seeds_by_location(_seed_candidates(enlarged, scaled_intrinsics))
+    pose, _ = _refine_candidates(enlarged, scaled_intrinsics, t_s, support_layout, seeds)
+    if pose is None:
+        return None
+    camera = pose.camera
+    f_std = None if camera.f_std is None else camera.f_std / scale
+    native = Camera(intrinsics, camera.R, camera.t, gray.shape[::-1], f_std=f_std, centre_std=camera.centre_std)
+    return replace(pose, camera=native, max_reprojection_px=pose.max_reprojection_px / scale)

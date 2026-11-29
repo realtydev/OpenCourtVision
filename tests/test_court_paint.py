@@ -129,6 +129,76 @@ def test_oblique_court_withholds_two_distinct_supported_courts(focal):
     assert initialize_court_pose_from_oblique_frame(frame, intrinsics=primary.K, t_s=0, support_layout="doubles") is None
 
 
+@pytest.mark.parametrize(("eye", "height"), [
+    ((2, -12, 6), 1.03),
+    ((22, 4, 7), .83),
+])
+def test_low_resolution_oblique_retry_returns_native_camera(eye, height, monkeypatch):
+    from opencourtvision.research.unconstrained import court_oblique
+
+    high = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    size = (640, 360)
+    native = physics3d.Camera.look_at(eye, TARGET, 450, size)
+    native_k = native.K
+    frame = cv2.resize(render_cord_scene(high, "doubles", height=height), size, interpolation=cv2.INTER_AREA)
+    # Include the ball from the first decoded frame of the failing video fixture.
+    px = tuple(np.rint(native.project((3.059, 4, 1.04))).astype(int))
+    cv2.circle(frame, px, 3, 226, -1)
+    searched = []
+    refine = court_oblique._refine_candidates
+
+    def record_search(gray, intrinsics, *args):
+        searched.append((gray.shape, intrinsics))
+        return refine(gray, intrinsics, *args)
+
+    monkeypatch.setattr(court_oblique, "_refine_candidates", record_search)
+    pose = _check_oblique_projection(frame, native, "doubles")
+    assert [shape for shape, _ in searched] == [(360, 640), (720, 1280)]
+    transform = np.array([[2, 0, .5], [0, 2, .5], [0, 0, 1.]])
+    np.testing.assert_array_equal(searched[1][1], transform @ native_k)
+    assert pose.camera.image_size == size
+    np.testing.assert_array_equal(pose.camera.K, native_k)
+    assert pose.max_reprojection_px <= 1.5
+
+
+@pytest.mark.parametrize("focal", [700, 775, 825, 850])
+def test_low_resolution_retry_withholds_two_competing_courts(focal):
+    from opencourtvision.research.unconstrained.court_oblique import initialize_court_pose_from_oblique_frame
+
+    primary = physics3d.Camera.look_at((11, -22, 9), (11, 10, 0), focal, SIZE)
+    alternate = physics3d.Camera(primary.K, primary.R, primary.t + primary.R @ [13.5, 0, 0], SIZE)
+    court = render_cord_scene(primary, "doubles")
+    other_court = render_cord_scene(alternate, "doubles")
+    composite = np.where(other_court != render_markings(alternate, []), other_court, court)
+    resize = np.array([[.5, 0, -.25], [0, .5, -.25], [0, 0, 1.]])
+    size = (640, 360)
+    for frame, camera in ((court, primary), (other_court, alternate)):
+        native = physics3d.Camera(resize @ camera.K, camera.R, camera.t, size)
+        _check_oblique_projection(cv2.resize(frame, size, interpolation=cv2.INTER_AREA), native, "doubles")
+
+    low_res = cv2.resize(composite, size, interpolation=cv2.INTER_AREA)
+    assert initialize_court_pose_from_oblique_frame(
+        low_res, intrinsics=resize @ primary.K, t_s=0, support_layout="doubles",
+    ) is None
+
+
+def test_low_resolution_does_not_retry_an_already_ambiguous_fit(monkeypatch):
+    from opencourtvision.research.unconstrained import court_oblique
+
+    calls = []
+
+    def ambiguous(gray, *args):
+        calls.append(gray.shape)
+        return None, True
+
+    monkeypatch.setattr(court_oblique, "_refine_candidates", ambiguous)
+    image = np.zeros((360, 640), dtype=np.uint8)
+    assert court_oblique.initialize_court_pose_from_oblique_frame(
+        image, intrinsics=np.eye(3), t_s=0, support_layout="doubles",
+    ) is None
+    assert calls == [image.shape]
+
+
 def test_oblique_initial_pose_supports_stereo_without_clicked_pixels():
     from opencourtvision.research.unconstrained.court_observations import ViewObservation
     from opencourtvision.research.unconstrained.court_orientation import resolve_court_orientation
