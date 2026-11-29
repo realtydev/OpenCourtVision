@@ -16,7 +16,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from opencourtvision.labels.points import LabeledSegment  # noqa: E402
+from opencourtvision.labels.points import LabeledSegment, completed_set_score  # noqa: E402
+from opencourtvision.scoring.rules import advance, initial_state  # noqa: E402
 
 
 def _predictions(rows, labels):
@@ -64,6 +65,43 @@ def _score_replay(labels, predictions, expected_score):
     return dict(report, legal=True, status="complete", final_score=final, final_score_agrees=final == expected_score)
 
 
+def _score_after_points(labels, predictions, eligible):
+    """Compare numeric score snapshots over the independently replayable prefix."""
+    fmt = labels.fmt
+    predicted = initial_state(fmt, labels.match.get("first_server") or "A")
+    reference = labels.states()
+    predicted_sets, reference_sets = [], []
+    compared = correct = 0
+    withheld_from = withheld_reason = None
+    for index, (segment, winner) in enumerate(zip(labels.segments, predictions, strict=True)):
+        if winner is None or (predicted.done and winner != "skip"):
+            withheld_from = segment.idx
+            withheld_reason = "unresolved_decision" if winner is None else "point_after_match_end"
+            break
+        before = predicted
+        if winner != "skip":
+            predicted = advance(before, winner, fmt)
+        if before.sets != predicted.sets:
+            predicted_sets.append(completed_set_score(before, predicted))
+        expected_before, expected = reference[index], reference[index + 1]
+        if expected_before.sets != expected.sets:
+            reference_sets.append(completed_set_score(expected_before, expected))
+        if segment.kind == "point":
+            compared += 1
+            correct += (
+                predicted_sets == reference_sets
+                and (predicted.sets, predicted.games, predicted.pts, predicted.tb, predicted.done)
+                == (expected.sets, expected.games, expected.pts, expected.tb, expected.done)
+            )
+
+    return dict(
+        eligible_points=eligible, compared_points=compared, correct_points=correct,
+        accuracy=correct / compared if compared else None,
+        coverage=compared / eligible if eligible else None,
+        withheld_from_segment=withheld_from, withheld_reason=withheld_reason,
+    )
+
+
 def evaluate_predictions(labels, rows):
     """Grade decisions at the label segment IDs and independently replay their score."""
     by_idx = _predictions(rows, labels)
@@ -84,6 +122,7 @@ def evaluate_predictions(labels, rows):
         non_points_correctly_skipped=sum(s.kind == "non_point" and w == "skip" for s, w in paired),
         abstentions=len(abstained),
         abstained_indices=abstained,
+        score_after_point=_score_after_points(labels, predictions, len(points)),
         replay=_score_replay(labels, predictions, labels.final_score()),
     )
 

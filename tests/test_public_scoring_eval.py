@@ -113,3 +113,51 @@ def test_cli_verifies_offline_and_accepts_predictions_for_one_selected_video(lab
     report = json.loads(capsys.readouterr().out)
     assert set(report["videos"]) == {"invented-two"}
     assert report["videos"]["invented-two"]["evaluation"]["replay"]["final_score_agrees"]
+
+
+def test_running_score_withholds_after_unresolved_non_point(labels):
+    segments = labels.segments
+    segments.insert(1, LabeledSegment(3, 6, 7, kind="non_point"))
+    result = evaluate_predictions(labels, [
+        {"idx": 2, "winner": "A"},
+        {"idx": 4, "winner": "A"},
+    ])
+    assert result["winner_accuracy"] == 1.0
+    assert result["score_after_point"] == {
+        "eligible_points": 48,
+        "compared_points": 1,
+        "correct_points": 1,
+        "accuracy": 1.0,
+        "coverage": pytest.approx(1 / 48),
+        "withheld_from_segment": 3,
+        "withheld_reason": "unresolved_decision",
+    }
+
+
+def test_running_score_detects_wrong_intermediate_score_with_same_final(labels):
+    # Both scenarios finish 6-1 6-0. The first two games happen in reverse order.
+    for segment in labels.segments[:4]:
+        segment.winner = "B"
+    for segment in labels.segments[48:]:
+        segment.kind, segment.winner = "point", "A"
+    choices = ["A"] * 4 + ["B"] * 4 + ["A"] * 44
+    result = evaluate_predictions(labels, _rows(labels, choices))
+    assert result["replay"]["final_score_agrees"] is True
+    score = result["score_after_point"]
+    assert score["eligible_points"] == score["compared_points"] == 52
+    assert score["correct_points"] == 45
+    assert score["accuracy"] == pytest.approx(45 / 52)
+    assert score["withheld_reason"] is None
+
+
+def test_running_score_compares_completed_set_tallies(labels):
+    for segment in labels.segments[:4]:
+        segment.winner = "B"
+    for segment in labels.segments[48:]:
+        segment.kind, segment.winner = "point", "A"
+    result = evaluate_predictions(labels, _rows(labels, ["skip"] * 4 + ["A"] * 48))
+    assert result["replay"]["final_score"] == "6-0 6-0"
+    assert result["score_after_point"]["coverage"] == 1.0
+    # Both enter the second set together, with the same sets-won count. The
+    # first completed set differs, so those second-set snapshots still disagree.
+    assert result["score_after_point"]["correct_points"] == 0
