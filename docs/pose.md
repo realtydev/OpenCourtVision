@@ -39,3 +39,17 @@
 - Forehand/backhand assumes the player has their back to the camera (near end). For the far end, mirror the image or extend `classify`.
 - Body-plane distances use the court scale at the feet. Accuracy depends on the camera; treat them as relative (then vs now), not absolute biomechanics.
 - Pose-only events have one evidence source, so with the default `min_sources=2` they are never verified or captioned.
+
+### Audio alignment in sparse video
+
+Use `ocv-pose extract --use-pts` when decoded video timestamps may have gaps
+or start after the audio clock. The mode uses decoded presentation timestamps
+from the OpenCV FFmpeg backend and the video-to-container start offset from
+ffprobe. The pose grid starts at the media clock's 0 s and uses the nominal
+video FPS. Supply audio timestamps on that same media clock.
+
+A decoded frame rounds to the nearest slot. If two frames round to one slot,
+the earliest is retained. Slots with no video or outside the requested audio
+windows contain missing keypoints. Stride applies to the aligned grid. This
+mode needs increasing decoded timestamps and a valid nominal FPS from the
+capture backend.
