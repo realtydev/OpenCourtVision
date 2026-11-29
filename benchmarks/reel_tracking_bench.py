@@ -18,7 +18,7 @@ import numpy as np
 from opencourtvision.reel import ball, camera, reel
 
 WIDTH, HEIGHT, FPS = 1280, 720, 60
-SCENES = ("reel_clean", "reel_occluded", "reel_low_saturation", "reel_motion_blur")
+SCENES = ("reel_clean", "reel_occluded", "reel_low_saturation", "reel_motion_blur", "reel_low_saturation_blur")
 MATCH_TOLERANCE_PX = 5.0
 
 
@@ -32,14 +32,14 @@ def frames_for_scene(name, truth):
         if degraded and name == "reel_occluded":
             yield frame
             continue
-        color = (185, 208, 208) if degraded and name == "reel_low_saturation" else (40, 230, 230)
-        if degraded and name.startswith("reel_motion_blur"):
+        color = (185, 208, 208) if degraded and name.startswith("reel_low_saturation") else (40, 230, 230)
+        if degraded and name.startswith(("reel_motion_blur", "reel_low_saturation_blur")):
             # Synthetic elongated image support and negative controls inside the corridor.
-            if name == "reel_motion_blur_perpendicular":
+            if name.endswith("_perpendicular"):
                 frame[y - 4:y + 5, x - 1:x + 2] = color
             else:
                 frame[y - 1:y + 2, x - 4:x + 5] = color
-                if name == "reel_motion_blur_ambiguous":
+                if name.endswith("_ambiguous"):
                     frame[y + 5:y + 8, x - 4:x + 5] = color
         else:
             frame[y - 3:y + 4, x - 3:x + 4] = color
