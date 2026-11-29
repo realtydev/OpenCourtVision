@@ -15,6 +15,10 @@ OCV should feel like a modern coaching partner, not a research tool with a form 
 
 AI features are optional. The core app works offline with those settings off. No paid service is required, and no API keys belong in the repository.
 
+## Priority
+
+The priority now is **accurate scoring and video segmentation**. They are the foundation everything else stands on — highlights, the labeling feed, social, platforms. The bar for "done" on them is to **exceed what professional broadcasts do today**, not just match it. Once scoring and segmentation reach that quality in production, focus shifts to the other aspects.
+
 ## Screenshots
 
 Design direction mockups rendered from synthetic example data (MatchReport v2); not live app output. Players appear as Player A/B.
@@ -147,6 +151,7 @@ Later-phase roadmap item, tied to the sharing/social layer — this is the piece
 - **Playback:** the feed never streams the raw file. Shared videos get lightweight transcoded proxies for playback in the feed, generated on the uploader's device; the raw file stays in the owner's storage and is only fetched on demand.
 - **Cost and retention:** because the bytes live in the owner's storage, OCV pays no storage or bandwidth for shared videos. Retention and deletion follow the owner's storage — deleting the video from their storage removes it from the feed. The plan still needs a stated retention/deletion policy for the feed's own metadata (links, labels, comments).
 - **Privacy and consent:** only videos the owner has explicitly shared appear in the feed. Sharing is opt-in, consent wording is required, no faces or biometrics, and nothing is collected until Antony explicitly approves it.
+- **Premium OCV hosting (paid option):** alongside bring-your-own hosting, OCV can offer its own hosting as a paid tier for people who don't want to manage their own storage. Bring-your-own is the free default; premium hosting is the paid alternative. Pricing and provider choice are open questions to think through later — no prices and no provider picked now — including per-GB storage and bandwidth costs, which provider, and what tier structure.
 
 Trade-offs to acknowledge honestly: playback has to work across varied hosts (public links, signed or expiring URLs, different providers); a video disappears from the feed if the owner's storage goes away or the link expires; and the experience is only as reliable as each owner's hosting. That is the price of not running a central video service — and it is the point: sustainability comes from not hosting everything centrally.
 
