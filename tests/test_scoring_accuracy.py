@@ -290,3 +290,32 @@ def test_entries_from_segments_skips_faults_and_awards_serve_points():
     fin = final_score(entries)
     assert fin["measured"] is True
     assert fin["pts"] == [2, 1]
+
+
+@pytest.mark.parametrize(("outcome", "expected"), [("ace", "B"), ("unreturned", "B"), ("double_fault", "A")])
+def test_serve_winner_waits_for_unresolved_game_point(outcome, expected):
+    game_point = _w(None, 0.0)
+    serve = dict(serve_outcome=outcome, serve_outcome_confidence=0.95)
+    confirmed = dict(_w("A", 1.0), winner_src="user", serve_outcome="ace")
+    segs = [_w("A") for _ in range(3)] + [game_point, serve, confirmed]
+
+    assert entries_from_segments(segs)[-2:] == [_w(None, 0.0), _w("A", 1.0)]
+    assert "winner" not in serve
+
+    game_point.update(_w("A"))
+    assert entries_from_segments(segs)[-2] == _w(expected, 0.95)
+    assert serve["winner"] == expected
+
+    # Replaying a saved segment must recompute its derived winner after an earlier edit.
+    game_point.update(_w("B"))
+    other = "A" if expected == "B" else "B"
+    assert entries_from_segments(segs, stamp=False)[-2] == _w(other, 0.95)
+    assert serve["winner"] == expected
+    assert entries_from_segments(segs)[-2] == _w(other, 0.95)
+    assert serve["winner"] == other
+
+    game_point.update(_w(None, 0.0))
+    assert entries_from_segments(segs)[-2] == _w(None, 0.0)
+    assert serve["winner"] is None
+    assert serve["winner_confidence"] == 0.0
+    assert confirmed["winner"] == "A"
