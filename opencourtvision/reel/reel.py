@@ -122,6 +122,18 @@ def load_player_boxes(dirpath, name, a, n, motion_boxes, fps=60):
     return out, dict(source=d.get("source", "external"), coverage=round(hit / max(1, n), 3), file=os.path.basename(p))
 
 
+def _load_weak_cache(path, detector_mtime, frame_count):
+    """Read optional evidence for the same generation of the detection cache."""
+    try:
+        with open(path, "rb") as f:
+            cached_mtime, candidates = pickle.load(f)
+    except (FileNotFoundError, EOFError, pickle.UnpicklingError, ValueError, TypeError):
+        return None
+    if cached_mtime == detector_mtime and isinstance(candidates, list) and len(candidates) == frame_count:
+        return candidates
+    return None
+
+
 def build(cfg, work, out=None, tracknet_dir=None):
     src = os.path.abspath(cfg["source"])
     out = os.path.abspath(out or cfg["output"])
@@ -149,12 +161,22 @@ def build(cfg, work, out=None, tracknet_dir=None):
     clip_checks = {}
     for k, m in enumerate(resolve_moments(cfg, rallies, events)):
         name, a, b, ramps, punch = m["name"], m["a"], m["b"], m["ramps"], m["punch"]
+        ct = verified_contacts(events, a, b)
+        use_weak = not ct and not m.get("end_card") and m.get("mode") != "wide"
         dc = os.path.join(cfg["det_cache"], f"det_{name}_{a:.2f}_{b:.2f}.pkl") if cfg.get("det_cache") else None
+        weak_cache = f"{dc}.weak-v1" if dc else None
+        weak_candidates = None
         if dc and os.path.exists(dc):                                 # detection cache: camera re-checks without a decode
-            with open(dc, "rb") as f: hsv_pos, tn_pos, act, fd, boxes = pickle.load(f)
+            with open(dc, "rb") as f:
+                hsv_pos, tn_pos, act, fd, boxes = pickle.load(f)
+                detector_mtime = os.fstat(f.fileno()).st_mtime_ns
+            if use_weak:
+                weak_candidates = _load_weak_cache(weak_cache, detector_mtime, len(hsv_pos))
         else:
+            # Capture evidence for later camera re-checks when saving a reusable cache.
+            weak_candidates = [] if use_weak or weak_cache else None
             cands, act, fd, small, boxes = ball.detect(ball.decode(src, a, b, AW, AH, FPS, hw), a, FPS, [a + (b - a) * 0.5],
-                                                       keep_small=tn is not None, with_boxes=True)
+                                                       keep_small=tn is not None, with_boxes=True, weak_candidates=weak_candidates)
             hsv_pos = ball.track(cands, AW, AH)
             if len(hsv_pos) == 0:
                 raise RuntimeError(f"moment {name}: no frames decoded")
@@ -162,7 +184,12 @@ def build(cfg, work, out=None, tracknet_dir=None):
             small = None
             if dc:
                 os.makedirs(cfg["det_cache"], exist_ok=True)
-                with open(dc, "wb") as f: pickle.dump((hsv_pos, tn_pos, act, fd, boxes), f)
+                with open(dc, "wb") as f:
+                    pickle.dump((hsv_pos, tn_pos, act, fd, boxes), f)
+                    f.flush()
+                    detector_mtime = os.fstat(f.fileno()).st_mtime_ns
+                with open(weak_cache, "wb") as f:
+                    pickle.dump((detector_mtime, weak_candidates), f)
         n = len(hsv_pos)
         boxes, box_src = load_player_boxes(cfg.get("player_boxes"), name, a, n, boxes, FPS)
         pos = np.where(np.isnan(tn_pos), hsv_pos, tn_pos)  # fuse: TrackNet first, HSV fills gaps
@@ -173,8 +200,18 @@ def build(cfg, work, out=None, tracknet_dir=None):
         for key, arr in (("hsv", hd), ("tracknet", td), ("fused", fdz)):
             stats["n_" + key] = stats.get("n_" + key, 0) + int(arr.sum())
         conf = ball.frame_confidence(hsv_pos, tn_pos)
+        camera_pos, camera_conf = pos, conf
+        weak_count = 0
+        if use_weak and weak_candidates:
+            weak_pos = ball.recover_weak_observations(pos, conf, weak_candidates, FPS, (AW, AH))
+            observed = np.isfinite(weak_pos).all(axis=1)
+            weak_count = int(observed.sum())
+            if weak_count:
+                camera_pos = np.where(observed[:, None], weak_pos, pos)
+                camera_conf = np.where(observed, ball.MIN_BALL_CONF, conf)
         info = {}
-        _, bx = ball.path(pos, act, SW / 2, S, boxes=boxes, conf=conf, info=info)   # we use info["target"] + bx
+        ball.path(camera_pos, act, SW / 2, S, boxes=boxes, conf=camera_conf, info=info)
+        bx = pos[:, 0] * S  # Raw detections for the contact planner and detection statistics.
         fbm = info["fallback"]
         if m.get("end_card"): fbm = np.zeros_like(fbm)               # v4.5: an end card is a steady default crop, no player-framing widen
         # zoom: target (default 75 % height, wide on player framing / spread, tight on verified big shots) -> rate cap
@@ -184,7 +221,6 @@ def build(cfg, work, out=None, tracknet_dir=None):
         top, bot = camera.vertical_box(boxes, S, n)
         need = camera.need_height(top, bot, FPS, SH, cam) if not np.isnan(top).all() else None
         # offline pan plan: verified contacts -> eased contact-to-contact target, read ahead; widen before panning fast
-        ct = verified_contacts(events, a, b)
         tgt = info["target"]; okb = ~np.isnan(bx); fr = np.arange(n)
         bxi = np.interp(fr, fr[okb], bx[okb]) if okb.any() else tgt
         ctx = [float(bxi[min(n - 1, max(0, int(round((t - a) * FPS))))]) for t in ct]
@@ -254,6 +290,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
         h_all.append(h_shown); wide_flags.append(bool(wide))
         hq = camera.crop_height_qa(h_shown, cam, cfg.get("format"), cfg.get("sport", "tennis"))
         stats[name] = dict(frames=n, ball_det=round(float(det.mean()), 2), in_crop=round(inn.sum() / max(1, det.sum()), 3),
+                           camera_weak_observations=weak_count,
                            player_fallback=round(float(fbm.mean()), 3), fallback_runs=int(np.sum(np.diff(np.r_[0, fbm.astype(int)]) == 1)),
                            jerk_p95=jk, jerk_p95_rounded=jk_r, jerk_qa=camera.jerk_qa(jk["px_per_frame3"] if jk else None, cam),
                            crop_h_frac=[round(float(hfrac.min()), 3), round(float(hfrac.max()), 3)], wide=bool(wide), wide_why=wide_why,
