@@ -41,7 +41,9 @@ class CourtView:
     Supply motion proxies of the same full image as the samples. Use one
     consistent end assignment within the view. For local court seeds, specify
     which support layout is visible, independently of match format. Player
-    boxes should cover one caller-selected active-play window.
+    boxes should cover one caller-selected active-play window. Set
+    auto_initialize to acquire a local orientation from paint frames and
+    the visible support layout. This mode uses paint-only updates.
     """
 
     samples: Sequence[CourtSample]
@@ -50,6 +52,7 @@ class CourtView:
     image_size: tuple[int, int]
     offset_s: float
     support_layout: Literal["singles", "doubles"] | None = None
+    auto_initialize: bool = False
 
 
 @dataclass(frozen=True)
@@ -89,6 +92,7 @@ def _calibrate_view(view):
         paint_frames=[sample.paint_frame for sample in samples], motion_image_size=(proxies.shape[2], proxies.shape[1]),
         net_supports=[sample.net_supports for sample in samples],
         oriented_seeds=seeds if any(seed is not None for seed in seeds) else None, support_layout=view.support_layout,
+        auto_initialize=view.auto_initialize,
     )
     ball_track, players, net_heights = [], [], []
     for sample, pose in zip(samples, poses):
@@ -120,6 +124,8 @@ def reconstruct_court(
     stereo points and returns the poses in their local court frames.
     """
     fallback = tennis_format(None, configured=configured_format)
+    if (first.auto_initialize or second.auto_initialize) and not resolve_orientation:
+        raise ValueError("automatic court initialization requires stereo orientation resolution")
     a, first_track = _calibrate_view(first)
     b, second_track = _calibrate_view(second)
     observed = {format_ for format_ in (a.observed_format, b.observed_format) if format_ is not None}

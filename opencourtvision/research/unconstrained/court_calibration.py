@@ -246,6 +246,7 @@ def refit_planar_court_pose(
 def fit_view_timeline(
     times_s, observations, motion, *, intrinsics, image_size, max_offset_px=CAM["DRIFT_PX"], max_fit_age_s=MAX_FIT_AGE_S,
     paint_frames=None, motion_image_size=None, net_supports=None, oriented_seeds=None, support_layout=None,
+    auto_initialize=False,
 ):
     """Return a fresh CourtPose or None for each sample on one view's timeline.
 
@@ -274,6 +275,11 @@ def fit_view_timeline(
     ground-to-image homographies or None, and the support_layout to look
     for. At samples without explicit landmarks or support pixels, the
     initializer measures the cord and post from the supplied paint frame.
+
+    With auto_initialize, reliable paint frames before the first accepted
+    pose can initialize the local court from the image. Supply the visible
+    support_layout. Keep this view in its automatically chosen local frame
+    by using paint-only updates for the rest of the timeline.
     """
     times = np.asarray(times_s, dtype=float)
     offsets = np.asarray(motion["offset"], dtype=float)
@@ -301,6 +307,14 @@ def fit_view_timeline(
         if support_layout not in ("singles", "doubles"):
             raise ValueError("oriented seeds require a singles or doubles support layout")
         from .net_posts import initialize_court_pose_from_oriented_paint
+
+    if auto_initialize:
+        if paint_frames is None or support_layout not in ("singles", "doubles"):
+            raise ValueError("automatic court initialization requires paint frames and a support layout")
+        if any(row is not None for series in (observations, net_supports, oriented_seeds)
+               if series is not None for row in series):
+            raise ValueError("automatic court initialization cannot mix independently oriented observations")
+        from .court_bootstrap import initialize_court_pose_from_frame
 
     if paint_frames is not None:
         from .court_paint import observe_court_paint
@@ -352,6 +366,16 @@ def fit_view_timeline(
                     active = initialize_court_pose_from_oriented_paint(
                         frame, ground_seed, intrinsics=intrinsics, t_s=sample_time, support_layout=support_layout,
                     )
+                if active is not None:
+                    reference = seed_pose = active
+                    anchor_offset = offset
+            elif auto_initialize and reference is None and (frame := paint_frames[i]) is not None:
+                frame = np.asarray(frame)
+                if frame.shape != tuple(image_size)[::-1]:
+                    raise ValueError("paint frame size must match the calibrated image size")
+                active = initialize_court_pose_from_frame(
+                    frame, intrinsics=intrinsics, t_s=sample_time, support_layout=support_layout,
+                )
                 if active is not None:
                     reference = seed_pose = active
                     anchor_offset = offset
