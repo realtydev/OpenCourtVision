@@ -193,23 +193,55 @@ class CourtGate:
         return (m >= lo * dmin - slack_px) & (m <= hi * dmax + slack_px)
 
 
-def transfer_homography(ref_bgr, frame_bgr, H_ref, mask=None, min_inliers=40):
-    """Carry a court->image homography from a reference frame to another frame of the same camera that was digitally
-    cropped / zoomed / slightly moved (e.g. a SwingVision export re-framing per point, or a bumped phone): ORB matches,
-    RANSAC similarity (scale + rotation + shift; valid for the whole scene under a digital crop). mask: uint8, 0 where
-    features are ignored (overlays). -> (H_court2img for frame, info dict) or (None, info) when it is not reliable."""
+def _match_similarity(
+    reference_gray, frame_gray, reference_mask, frame_mask, min_inliers, *, mutual=False, pyramid_levels=8,
+):
+    """Return a robust similarity and its supporting pixel coordinates."""
     import cv2
-    g1 = cv2.cvtColor(ref_bgr, cv2.COLOR_BGR2GRAY); g2 = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
-    orb = cv2.ORB_create(3000)
-    k1, d1 = orb.detectAndCompute(g1, mask); k2, d2 = orb.detectAndCompute(g2, mask)
-    if d1 is None or d2 is None or len(k1) < 10 or len(k2) < 10: return None, dict(inliers=0)
-    m = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(d1, d2, k=2)
-    good = [a for a, *b in m if b and a.distance < 0.75 * b[0].distance]
-    if len(good) < min_inliers: return None, dict(inliers=0, matches=len(good))
-    p1 = np.float32([k1[a.queryIdx].pt for a in good]); p2 = np.float32([k2[a.trainIdx].pt for a in good])
-    A, inl = cv2.estimateAffinePartial2D(p1, p2, method=cv2.RANSAC, ransacReprojThreshold=3.0)
-    n = int(inl.sum()) if inl is not None else 0
-    if A is None or n < min_inliers: return None, dict(inliers=n, matches=len(good))
-    S = np.vstack([A, [0, 0, 1]])
-    scale = float(np.sqrt(abs(np.linalg.det(A[:, :2]))))
-    return S @ np.asarray(H_ref, float), dict(inliers=n, matches=len(good), scale=round(scale, 3), shift=[round(float(A[0, 2]), 1), round(float(A[1, 2]), 1)])
+
+    orb = cv2.ORB_create(3000, nlevels=pyramid_levels)
+    ref_keys, ref_desc = orb.detectAndCompute(reference_gray, reference_mask)
+    frame_keys, frame_desc = orb.detectAndCompute(frame_gray, frame_mask)
+    if ref_desc is None or frame_desc is None or min(len(ref_keys), len(frame_keys)) < 10:
+        return None, None, None, {"inliers": 0}
+
+    matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+
+    def ratio_matches(first, second):
+        return [best for best, *alternates in matcher.knnMatch(first, second, k=2)
+                if alternates and best.distance < 0.75 * alternates[0].distance]
+
+    good = ratio_matches(ref_desc, frame_desc)
+    if mutual:
+        reverse = {match.queryIdx: match.trainIdx for match in ratio_matches(frame_desc, ref_desc)}
+        good = [match for match in good if reverse.get(match.trainIdx) == match.queryIdx]
+    if len(good) < min_inliers:
+        return None, None, None, {"inliers": 0, "matches": len(good)}
+
+    source = np.float32([ref_keys[match.queryIdx].pt for match in good])
+    target = np.float32([frame_keys[match.trainIdx].pt for match in good])
+    affine, inliers = cv2.estimateAffinePartial2D(source, target, method=cv2.RANSAC, ransacReprojThreshold=3.0)
+    count = int(inliers.sum()) if inliers is not None else 0
+    info = {"inliers": count, "matches": len(good)}
+    if affine is None or count < min_inliers:
+        return None, None, None, info
+    kept = inliers.ravel().astype(bool)
+    return affine, source[kept], target[kept], info
+
+
+def transfer_homography(ref_bgr, frame_bgr, H_ref, mask=None, min_inliers=40):
+    """Transfer a court-to-image homography between two views from the same camera.
+
+    ORB and a RANSAC similarity handle a digital crop, zoom or small motion.
+    A uint8 mask can exclude overlays in both images.
+    """
+    import cv2
+
+    reference = cv2.cvtColor(ref_bgr, cv2.COLOR_BGR2GRAY)
+    frame = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+    affine, _, _, info = _match_similarity(reference, frame, mask, mask, min_inliers)
+    if affine is None:
+        return None, info
+    scale = float(np.sqrt(abs(np.linalg.det(affine[:, :2]))))
+    info.update(scale=round(scale, 3), shift=[round(float(x), 1) for x in affine[:, 2]])
+    return np.vstack((affine, [0, 0, 1])) @ np.asarray(H_ref, float), info

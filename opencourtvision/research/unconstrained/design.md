@@ -163,13 +163,29 @@ Set `auto_initialize=True` on a `CourtView` and supply `paint_frame` at selected
 exposures where the court and net are visible. Use `resolve_orientation=True` for
 reconstruction. Each camera assigns its own local end, and the stereo check resolves
 their relative assignment. Once a view has an accepted pose, its paint-only motion
-updates keep that end assignment. The coarse search runs only before the first fit,
-on reliable exposures selected by the caller. Use the existing manual input path
+updates and background-assisted recovery keep that end assignment. The coarse
+search runs only before the first fit, on reliable exposures selected by the caller. Use the existing manual input path
 when supplying independently labelled landmarks, net supports or oriented seeds.
 Choose the support layout independently of match format.
 
 [Fast camera calibration for sports video](https://dirk-farin.net/publications/data/Farin2005d.pdf) ·
 [ArtLabss court tracking](https://github.com/ArtLabss/tennis-tracking/blob/3a633be55f13667649c385ff76055176bf074c6b/court_detector.py#L342-L408)
+
+### Reacquire an automatically initialized view after motion
+
+After a failed local paint update at a reliable exposure, an automatically initialized
+view can transfer its last verified court homography using background features. The
+matcher masks the court, net and supports in both images and requires reciprocal ORB
+matches with spatially distributed inliers. The transferred seed still needs a fresh
+paint and net fit in the same local court frame. The recovered projection must leave
+enough matching background points outside the court in the new image.
+
+Select a full-resolution paint frame where the post-move court and some of the previous
+background are visible. A cut, an unreliable exposure or insufficient background leaves
+the pose withheld. The similarity transfer can handle modest moves, with larger
+perspective changes potentially requiring a new calibration.
+
+[OpenCV similarity estimation](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html#gab3c8822e3f6af0ebf862c382826e0304)
 
 ### Shared court observations from calibrated views
 

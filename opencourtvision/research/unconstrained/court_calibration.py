@@ -235,12 +235,16 @@ def refit_planar_court_pose(
     rms, error, camera = candidates[0]
     if error > max_reprojection_px or (len(candidates) > 1 and candidates[1][0] - rms < min_solution_gap_px):
         return None
-    # The trace of the relative rotation is 1 + 2 cos(angle). This also
-    # rejects a 180-degree relabeling of a symmetric court.
-    rotation_cosine = (np.trace(camera.R @ reference.camera.R.T) - 1.0) / 2.0
-    if rotation_cosine < np.cos(np.deg2rad(MAX_PLANAR_ROTATION_DEG)):
+    if not _keeps_court_orientation(camera, reference.camera):
         return None
     return CourtPose(camera, float(t_s), error)
+
+
+def _keeps_court_orientation(camera, reference):
+    # The trace of the relative rotation is 1 + 2 cos(angle). This also
+    # rejects a 180-degree relabeling of a symmetric court.
+    rotation_cosine = (np.trace(camera.R @ reference.R.T) - 1.0) / 2.0
+    return rotation_cosine >= np.cos(np.deg2rad(MAX_PLANAR_ROTATION_DEG))
 
 
 def fit_view_timeline(
@@ -278,8 +282,9 @@ def fit_view_timeline(
 
     With auto_initialize, reliable paint frames before the first accepted
     pose can initialize the local court from the image. Supply the visible
-    support_layout. Keep this view in its automatically chosen local frame
-    by using paint-only updates for the rest of the timeline.
+    support_layout. A failed local paint update may recover from a previous
+    verified image's background matches and current net and paint evidence.
+    Both updates preserve the original local court end.
     """
     times = np.asarray(times_s, dtype=float)
     offsets = np.asarray(motion["offset"], dtype=float)
@@ -315,6 +320,7 @@ def fit_view_timeline(
                if series is not None for row in series):
             raise ValueError("automatic court initialization cannot mix independently oriented observations")
         from .court_bootstrap import initialize_court_pose_from_frame
+        from .court_recovery import recover_court_pose
 
     if paint_frames is not None:
         from .court_paint import observe_court_paint
@@ -328,7 +334,7 @@ def fit_view_timeline(
     moves = {int(np.searchsorted(times, t)) for t, _, _ in motion["events"]}
 
     results = []
-    active = reference = seed_pose = anchor_offset = None
+    active = reference = seed_pose = anchor_offset = seed_frame = None
     for i, (sample_time, landmarks, offset) in enumerate(zip(times, observations, offsets)):
         if unstable[i] or not reliable[i] or not np.isfinite(offset).all():
             active = None
@@ -378,7 +384,7 @@ def fit_view_timeline(
                 )
                 if active is not None:
                     reference = seed_pose = active
-                    anchor_offset = offset
+                    anchor_offset, seed_frame = offset, frame
             elif paint_frames is not None and reference is not None and (frame := paint_frames[i]) is not None:
                 frame = np.asarray(frame)
                 if frame.shape != reference.camera.image_size[::-1]:
@@ -388,7 +394,13 @@ def fit_view_timeline(
                 seed_h[:2] += shift[:, None] * seed_h[2]
                 observed = observe_court_paint(frame, seed_h)
                 active = refit_planar_court_pose(observed, reference=reference, t_s=sample_time)
+                if active is None and auto_initialize:
+                    active = recover_court_pose(
+                        seed_frame, frame, seed_pose, shift_px=shift, t_s=sample_time, support_layout=support_layout,
+                    )
+                    if active is not None:
+                        reference = active
                 if active is not None:
-                    seed_pose, anchor_offset = active, offset
+                    seed_pose, anchor_offset, seed_frame = active, offset, frame
         results.append(active)
     return results
