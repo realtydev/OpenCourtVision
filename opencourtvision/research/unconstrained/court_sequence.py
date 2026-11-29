@@ -44,7 +44,8 @@ class CourtView:
     which support layout is visible, independently of match format. Player
     boxes should cover one caller-selected active-play window. Set
     auto_initialize to acquire a local orientation from paint frames and
-    the visible support layout. This mode uses paint-only updates.
+    the visible support layout. Local paint updates and background-assisted
+    recovery preserve that orientation.
     """
 
     samples: Sequence[CourtSample]
