@@ -70,3 +70,24 @@ offset in motion proxy pixels. The last fit must also be at most five seconds ol
 Movement, unreliable samples, and failed fits clear the pose. Once the landmarks support a new
 fit at a reliable sample, the timeline resumes returning poses. The tests use supplied synthetic
 landmarks and a synthetic camera bump.
+
+### Shared court observations from calibrated views
+
+Sample-level poses from `fit_view_timeline` carry the landmark fit time. Use the pose for the
+same sample as each matched observation. `court_observations.triangulate` checks the two pose
+ages, image positions and match clock times, then rejects near-parallel rays, points behind
+either camera, and high reprojection error. Defaults are a 5 ms time mismatch, a 3° acute ray
+angle, and a 3 px maximum reprojection error. A time tolerance does not correct ball motion
+between exposures. When a fit has been invalidated, pass no pose for that sample.
+Use `CourtPoint.flight_anchor` to hand a reconstructed point to `physics3d.ballistic_dlt` or
+`ballistic_dlt_drag` with the fit's clock reference and caller-chosen weight.
+
+Provide an observed centre cord point to `measure_centre_net`, including when the strap is
+absent but the cord is visible. It measures height on the known centre vertical and outputs a
+timestamped height and reprojection residual. A missing or unobservable cord yields no measurement.
+Keep this observation separate from the 1.07 m support reference used by the pose solver.
+
+Use an established in-play player count of two or four for tennis singles/doubles. Use the
+configured format when a reliable count is unavailable or ambiguous. Three players alone do
+not distinguish an informal rally from another format. Posts and sticks supply geometry and
+can coexist. Padel uses a separate court model.

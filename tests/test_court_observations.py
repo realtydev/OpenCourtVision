@@ -1,0 +1,100 @@
+"""Synthetic checks for #112's shared coordinates and video net measurement."""
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from opencourtvision.research.unconstrained import physics3d
+from opencourtvision.research.unconstrained.court_calibration import CourtPose
+from opencourtvision.research.unconstrained.court_observations import (
+    ViewObservation,
+    measure_centre_net,
+    tennis_format,
+    triangulate,
+)
+
+CENTRE = (5.485, 11.885, 0.0)
+SIZE = (1280, 720)
+
+
+@pytest.fixture
+def cameras():
+    return (
+        physics3d.Camera.look_at([2, -12, 6], CENTRE, 950, SIZE),
+        physics3d.Camera.look_at([19.5, 13, 5.6], [6.485, 13.885, 0.2], 900, SIZE),
+    )
+
+
+def observation(camera, point, *, t_s=1.0, fitted_at_s=0.0):
+    return ViewObservation(t_s, tuple(camera.project(point)), CourtPose(camera, fitted_at_s, 0.2))
+
+
+@pytest.mark.parametrize(("count", "setting", "expected"), [
+    (2, "doubles", "singles"), (4, "singles", "doubles"), (3, None, None),
+    (3, "singles", "singles"), (None, "doubles", "doubles"), (1, None, None),
+])
+def test_tennis_format_uses_reliable_players_and_an_explicit_fallback(count, setting, expected):
+    assert tennis_format(count, configured=setting) == expected
+
+
+@pytest.mark.parametrize("height_m", [0.83, 0.99, 1.03])
+def test_measure_the_actual_centre_cord_height(cameras, height_m):
+    for camera in cameras:
+        view = observation(camera, (*CENTRE[:2], height_m))
+        net = measure_centre_net(view)
+
+        assert net.height_m == pytest.approx(height_m)
+        assert net.reprojection_px < 1e-9
+        assert net.t_s == view.t_s
+        assert measure_centre_net(replace(view, xy_px=None)) is None
+
+    off_centre = observation(cameras[0], (CENTRE[0] + 0.6, CENTRE[1], height_m))
+    assert measure_centre_net(off_centre) is None
+
+
+def test_stereo_with_moved_camera_recovers_a_flight_anchor(cameras):
+    lead, moved = cameras
+    t_rel = np.array([0.0, 0.05, 0.1, 0.15, 0.2])
+    position = np.array([5.0, 9.0, 2.0])
+    velocity = np.array([4.0, 12.0, 1.0])
+    truth = position + np.outer(t_rel, velocity) + 0.5 * np.outer(t_rel**2, physics3d.G)
+    first = observation(lead, truth[2], t_s=16.1, fitted_at_s=16.0)
+    second = observation(moved, truth[2], t_s=16.1, fitted_at_s=16.1)
+
+    assert triangulate(first, replace(second, pose=None)) is None
+    sample = triangulate(first, second)
+    assert sample.t_s == pytest.approx(16.1)
+    assert sample.ray_angle_deg > 30
+    assert sample.xyz_m == pytest.approx(truth[2], abs=1e-8)
+    theta = physics3d.ballistic_dlt(
+        lead, t_rel, lead.project(truth), anchor=sample.flight_anchor(reference_t_s=16.0, weight=50),
+    )
+    np.testing.assert_allclose(theta, np.r_[position, velocity], atol=1e-8)
+
+
+def test_unaligned_stale_and_bad_fit_views_abstain(cameras):
+    point = (5, 9, 2)
+    first, second = [observation(camera, point) for camera in cameras]
+
+    assert triangulate(first, replace(second, t_s=1.02)) is None
+    assert triangulate(first, replace(second, pose=replace(second.pose, fitted_at_s=1.1))) is None
+    assert triangulate(first, replace(second, pose=replace(second.pose, fitted_at_s=-5.0))) is None
+    assert triangulate(first, replace(second, pose=replace(second.pose, max_reprojection_px=4.0))) is None
+    assert triangulate(first, replace(second, xy_px=(second.xy_px[0], second.xy_px[1] + 30))) is None
+    assert measure_centre_net(replace(first, pose=None)) is None
+
+
+def test_narrow_baseline_is_rejected_with_perfect_pixels(cameras):
+    first = cameras[0]
+    close = physics3d.Camera.look_at(first.centre + [0.07, 0.0, 0.0], CENTRE, first.f, SIZE)
+    point = (5, 9, 2)
+    a, b = [observation(camera, point) for camera in (first, close)]
+
+    assert triangulate(a, b) is None
+    assert triangulate(a, b, min_ray_angle_deg=0.01).xyz_m == pytest.approx(point, abs=1e-6)
+
+
+def test_no_net_measurement_when_view_is_looking_down_the_vertical():
+    above = physics3d.Camera.look_at([CENTRE[0], CENTRE[1], 10], [CENTRE[0] + 0.05, CENTRE[1], 0], 950, SIZE)
+    assert measure_centre_net(observation(above, (*CENTRE[:2], 0.99))) is None
