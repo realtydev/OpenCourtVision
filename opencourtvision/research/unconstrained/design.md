@@ -64,6 +64,17 @@ within 3 pixels by default. An accepted fit returns a `physics3d.Camera`, the la
 and the maximum reprojection error. Install the repository's `dev` extra to run the solver.
 [OpenCV pose estimation](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html)
 
+For a view that already has a support-backed pose, pass optional `paint_frames` and
+`motion_image_size` to `fit_view_timeline`. Paint frames are undistorted grayscale images
+at calibration resolution. The motion proxy must cover that same full image, resized to
+`motion_image_size`. The last accepted pose and proxy shift seed a local search in the new
+image. The search fits visible white line centres and intersects them for ground landmarks.
+Jointly ambiguous, clipped, or weak lines can leave too little evidence for an update.
+`refit_planar_court_pose` then checks the error and separation of the physical planar
+solutions, using the support-backed pose for intrinsics and orientation. Unsupported
+frames clear the active pose. A large move that takes the markings outside the local
+search may require a new support-backed calibration. [OpenCV planar pose estimation](https://docs.opencv.org/4.x/d5/d1f/calib3d_solvePnP.html)
+
 `fit_view_timeline` combines per-sample landmark observations with `robust.camera_motion.analyze`
 output for the same times. It can reuse the last pose across reliable samples within the allowed
 offset in motion proxy pixels. The last fit must also be at most five seconds old by default.

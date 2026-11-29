@@ -184,6 +184,7 @@ def refit_planar_court_pose(
 
 def fit_view_timeline(
     times_s, observations, motion, *, intrinsics, image_size, max_offset_px=CAM["DRIFT_PX"], max_fit_age_s=MAX_FIT_AGE_S,
+    paint_frames=None, motion_image_size=None,
 ):
     """Return a fresh CourtPose or None for each sample on one view's timeline.
 
@@ -193,6 +194,14 @@ def fit_view_timeline(
     pixels. It also expires once its age exceeds max_fit_age_s.
     Movement events, unreliable samples, and failed fits clear the active
     pose until new landmarks support a fit.
+
+    Optionally supply undistorted grayscale paint_frames at sample indices
+    with no labelled observation, along with the (width, height) used for
+    the camera-motion proxy. The last accepted pose and the measured proxy
+    offset seed a local paint search. Fresh ground pixels may refit the view
+    after a successful initial calibration with elevated support. A supplied
+    frame that fails to support a pose clears the active fit. Use None at
+    indices where no paint search is requested.
     """
     times = np.asarray(times_s, dtype=float)
     offsets = np.asarray(motion["offset"], dtype=float)
@@ -207,10 +216,21 @@ def fit_view_timeline(
         raise ValueError("max_offset_px must be finite and positive")
     if not 0 < max_fit_age_s < np.inf:
         raise ValueError("max_fit_age_s must be finite and positive")
+    if (paint_frames is None) != (motion_image_size is None):
+        raise ValueError("paint frames require the motion image size")
+    if paint_frames is not None:
+        from .court_paint import observe_court_paint
+
+        proxy_size = np.asarray(motion_image_size, dtype=float)
+        if proxy_size.shape != (2,) or not np.isfinite(proxy_size).all() or (proxy_size <= 0).any():
+            raise ValueError("motion image size must contain positive width and height")
+        if len(paint_frames) != len(times):
+            raise ValueError("paint frames must match the sample times")
+        pixel_scale = np.asarray(image_size, dtype=float) / proxy_size
     moves = {int(np.searchsorted(times, t)) for t, _, _ in motion["events"]}
 
     results = []
-    active = anchor_offset = None
+    active = reference = seed_pose = anchor_offset = None
     for i, (sample_time, landmarks, offset) in enumerate(zip(times, observations, offsets)):
         if unstable[i] or not reliable[i] or not np.isfinite(offset).all():
             active = None
@@ -222,6 +242,19 @@ def fit_view_timeline(
                 active = None
             if landmarks is not None:
                 active = fit_court_pose(landmarks, intrinsics=intrinsics, image_size=image_size, t_s=sample_time)
-                anchor_offset = offset
+                if active is not None:
+                    reference = seed_pose = active
+                    anchor_offset = offset
+            elif paint_frames is not None and paint_frames[i] is not None and reference is not None:
+                frame = np.asarray(paint_frames[i])
+                if frame.shape != reference.camera.image_size[::-1]:
+                    raise ValueError("paint frame size must match the calibrated image size")
+                seed_h = seed_pose.camera.P[:, (0, 1, 3)].copy()
+                shift = (offset - anchor_offset) * pixel_scale
+                seed_h[:2] += shift[:, None] * seed_h[2]
+                observed = observe_court_paint(frame, seed_h)
+                active = refit_planar_court_pose(observed, reference=reference, t_s=sample_time)
+                if active is not None:
+                    seed_pose, anchor_offset = active, offset
         results.append(active)
     return results

@@ -5,8 +5,9 @@ import pytest
 
 from opencourtvision.framing.check import LINES
 from opencourtvision.research.unconstrained import physics3d
-from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS
+from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, fit_view_timeline
 from opencourtvision.research.unconstrained.court_paint import observe_court_paint
+from opencourtvision.robust import camera_motion
 
 cv2 = pytest.importorskip("cv2")
 SIZE = (1280, 720)
@@ -82,3 +83,45 @@ def test_seed_homography_is_scale_invariant_and_must_be_invertible():
     assert observe_court_paint(gray, -seed * 1e-220) == reference
     with pytest.raises(ValueError, match="invertible"):
         observe_court_paint(gray, np.zeros((3, 3)))
+
+
+def test_timeline_recovers_pose_from_visible_paint_after_real_motion_event():
+    eye = (2, -15, 6)
+    fixed = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    moved = physics3d.Camera.look_at(eye, np.array(TARGET) + [2, 0, 0], 900, SIZE)
+    fixed_frame, moved_frame = map(render_markings, (fixed, moved))
+    motion_size = (160, 90)
+    a, b = (cv2.resize(frame, motion_size, interpolation=cv2.INTER_AREA) for frame in (fixed_frame, moved_frame))
+    times = np.arange(120) / 6
+    motion = camera_motion.analyze([a] * 60 + [b] * 60, times)
+    assert motion["events"][0][1] == "bump"
+
+    observations = [None] * len(times)
+    initial_labels = {name: fixed.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+    observations[0] = observations[30] = initial_labels
+    frames = [None] * len(times)
+    frames[84] = np.full_like(moved_frame, 85)
+    frames[90] = moved_frame
+    frames[100] = np.full_like(moved_frame, 85)
+
+    poses = fit_view_timeline(times, observations, motion, intrinsics=fixed.K, image_size=SIZE,
+                              paint_frames=frames, motion_image_size=motion_size)
+    assert poses[59] is not None
+    assert all(pose is None for pose in poses[60:90])
+    recovered = poses[90]
+    assert recovered is not None and recovered.fitted_at_s == times[90]
+    assert poses[99] is recovered
+    assert all(pose is None for pose in poses[100:])
+    held_out = [[5, 4, 1], [6, 5, 2], [3, 20, 2.5]]
+    np.testing.assert_allclose(recovered.camera.project(held_out), moved.project(held_out), atol=0.4)
+
+
+def test_timeline_does_not_make_first_pose_from_paint_alone():
+    camera = physics3d.Camera.look_at([2, -15, 6], TARGET, 900, SIZE)
+    motion = {"offset": [[0, 0]], "unstable": [False], "reliable": [True], "events": []}
+    frames = [render_markings(camera)]
+
+    assert fit_view_timeline([0], [None], motion, intrinsics=camera.K, image_size=SIZE,
+                             paint_frames=frames, motion_image_size=SIZE) == [None]
+    with pytest.raises(ValueError, match="motion image size"):
+        fit_view_timeline([0], [None], motion, intrinsics=camera.K, image_size=SIZE, paint_frames=frames)
