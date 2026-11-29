@@ -40,3 +40,37 @@ code and trained from scratch on our own pseudo-labels only. No third-party code
   re-filter). A/B arm: same minutes on all labelled frames.
 * Held-out: 17 Oct points 51-101 (never used for training labels). Metrics are proxies (no hand ball labels); see
   `tools/ball_tracker/eval_heldout.py`.
+
+### Native far-court experiment
+
+Use `opencourtvision.ball.own.fastpath.track_native` for the fixed-camera
+HeatNet comparison. Supply consecutive native BGR frames with their video
+presentation times, a pinhole camera in source pixels, and a physics config
+with the native FPS. Enable `far_pass=True` to run the same tracker on a
+calibrated far-court crop of those frames before model resizing. The full
+frame still contributes candidates. The physics fitter selects compatible
+observations using their source-pixel coordinates. The default HeatNet
+and reel entry points retain their existing behavior.
+
+Use `python -m benchmarks.eval_far_court_ball VIDEO LABELS --weights WEIGHTS`
+to measure both arms with one local HeatNet checkpoint. Keep the held-out
+video, checkpoint, and annotation JSON outside the checkout. The undistorted
+source video must have a stable court view and native fixed cadence. The JSON
+contains the following.
+
+| Field | Format |
+| --- | --- |
+| `camera` | Pinhole camera `K`, `R`, `t`, and `image_size` matching source pixels |
+| `fps`, `window_s` | Source rate and half-open source-time window |
+| `frames` | One object per exposure with `t_s`, `xy_px` (visible source pixel pair or explicit null), and `side` (`near`, `far`, or `unknown`) |
+| `far_bounces_s` | Independently labelled bounce times on the far side of the source view, including an empty array when there are none |
+
+Use reviewed frames throughout the window. Use null only when the ball
+is known to be absent or unobservable. Label near and far relative to the
+camera. The frame counts use checked inliers, and misses are consecutive
+visible labelled frames on the same side. A wrong localization counts as
+a false positive and a miss. The report includes one-to-one far-side bounce
+matches and median ms per frame for source decode through the physics fit.
+The native pass is experimental. The synthetic trajectory tests establish
+coordinate and arbitration behavior. Real-match accuracy requires paired
+validation on independently licensed inputs.
