@@ -11,7 +11,7 @@ from opencourtvision.pose import synthetic as syn
 from opencourtvision.pose.analyze import analyze
 from opencourtvision.pose.court import Court, homography
 from opencourtvision.pose.estimate import PoseEstimator, extract, load_keypoints, pick_player, save_keypoints
-from opencourtvision.pose.skeleton import COCO17, JOINTS, from_layout, interpolate_gaps
+from opencourtvision.pose.skeleton import COCO17, JOINTS, J, from_layout, interpolate_gaps
 
 
 def _rally(**kw):
@@ -47,9 +47,83 @@ def test_stroke_classification_with_audio_hits():
     assert all(s["confidence"] >= 0.6 for s in st)
 
 
-def test_left_handed_mirror():
-    r = syn.rally([dict(t=2.0, kind="forehand"), dict(t=4.5, kind="backhand")], hand="left")
-    assert [s["kind"] for s in S.strokes(r["kp"], r["fps"], r["hits"], hand="left")] == ["forehand", "backhand"]
+@pytest.mark.parametrize("hand", ["right", "left"])
+def test_stroke_side_is_invariant_to_translation_scale_and_reflection(hand):
+    r = syn.rally([dict(t=2.0, kind="forehand"), dict(t=4.5, kind="backhand")], hand=hand)
+    kp = r["kp"]
+    reflected = kp * [-1, 1] + [1000, 0]  # a far-end proxy with anatomical joint IDs unchanged
+    base = S.strokes(kp, r["fps"], r["hits"], hand)
+    assert [s["kind"] for s in base] == ["forehand", "backhand"]
+    for transformed in (kp + [2000, -600], kp * 0.38 + [2000, -600], reflected):
+        assert S.strokes(transformed, r["fps"], r["hits"], hand) == base
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("geometry", ["missing", "zero", "nonfinite"])
+def test_degenerate_torso_does_not_supply_contact_evidence(geometry):
+    r = _rally()
+    kp = r["kp"]
+    shoulders = [J["l_shoulder"], J["r_shoulder"]]
+    if geometry == "missing":
+        kp[:, shoulders] = np.nan
+    elif geometry == "zero":
+        kp[:, shoulders] = kp[:, [J["l_hip"], J["r_hip"]]]
+    else:
+        kp[:, J["l_shoulder"]] = -np.inf
+        kp[:, J["r_shoulder"]] = np.inf
+    assert np.isnan(S.body_scale(kp))
+    assert np.isnan(S.wrist_speed(kp, r["fps"])).all()
+    assert S.strokes(kp, r["fps"], r["hits"]) == []
+    assert S.classify(kp, r["fps"], r["hits"][1])[:2] == ("unknown", 0.0)
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_wrist_speed_recovers_after_a_missing_run_and_excludes_invalid_frames():
+    r = _rally()
+    kp, fps = r["kp"], r["fps"]
+    wrist = J["r_wrist"]
+    kp[65:80, wrist] = np.nan
+    contact = round(r["hits"][1] * fps)
+    kp[contact, wrist] = np.inf
+
+    speed = S.wrist_speed(kp, fps)
+    assert np.isnan(speed[65:80]).all()
+    assert np.isnan(speed[contact])
+    assert [s["kind"] for s in S.strokes(kp, fps, r["hits"])] == ["serve", "unknown", "backhand"]
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("span_px", [0.0, 1.0, np.nan])
+def test_missing_or_foreshortened_shoulders_only_preclude_the_lateral_cue(span_px):
+    r = _rally()
+    kp, fps = r["kp"], r["fps"]
+    for t in r["hits"][:2]:
+        q = kp[round(t * fps)]
+        q[J["r_shoulder"]] = q[J["l_shoulder"]] + [span_px, 0.0]
+
+    assert S.classify(kp, fps, r["hits"][0])[0] == "serve"
+    assert S.classify(kp, fps, r["hits"][1])[:2] == ("unknown", 0.0)
+    assert S.classify(kp, fps, r["hits"][2])[0] == "backhand"
+
+
+def test_missing_head_preserves_lateral_evidence_below_shoulders():
+    r = _rally()
+    kp, fps = r["kp"], r["fps"]
+    for t in r["hits"][:2]:
+        kp[round(t * fps), J["head"]] = np.nan
+    assert S.classify(kp, fps, r["hits"][0])[:2] == ("unknown", 0.0)
+    assert S.classify(kp, fps, r["hits"][1])[0] == "forehand"
+
+
+@pytest.mark.parametrize("joint", ["l_shoulder", "l_hip"])
+def test_missing_contact_geometry_leaves_the_analyzed_label_unverified(joint):
+    r = _rally()
+    kp, fps = r["kp"], r["fps"]
+    kp[round(r["hits"][1] * fps), J[joint]] = np.nan
+    result = analyze(kp, fps, r["hits"], Court(r["court"]), do_syllables=False)
+    assert [s["kind"] for s in result["strokes"]] == ["serve", "unknown", "backhand"]
+    assert [event["verified"] for event in result["events"]] == [True, False, True]
+    assert "side" not in result["events"][1]["label"]
 
 
 def test_metrics_recover_synthetic_parameters():
