@@ -52,6 +52,8 @@ import time
 
 import numpy as np
 
+from ..ffmpeg import filter_path
+
 CAMERA = dict(
     h_default=0.75, h_wide=1.0, h_tight=0.65,        # crop height / source height
     pan_max=0.5, pan_acc=1.35,                        # crop-widths per s, per s^2 (v4.2: 0.6 -> 1.35, jerk-limited below)
@@ -365,7 +367,7 @@ def crop_render_cmds(plan, fps):
 
 def crop_render_head(plan, cmd_file, SH, fps, nsplit, out_w=1080, out_h=1920):
     p = {k: (v[0] if hasattr(v, "__len__") else v) for k, v in plan.items()}
-    return (f"[0:v]sendcmd=f={cmd_file},crop@win=w={p['cw0']}:h={SH}:x={p['win_x']}:y=0:exact=1,"
+    return (f"[0:v]sendcmd=f={filter_path(cmd_file)},crop@win=w={p['cw0']}:h={SH}:x={p['win_x']}:y=0:exact=1,"
             f"scale@zoom=w={p['sw']}:h={p['sh']}:flags=lanczos:eval=frame,"
             f"crop@out=w={out_w}:h={out_h}:x={p['ox']}:y={p['oy']}:exact=1,setsar=1,fps={fps},split={nsplit}")
 
