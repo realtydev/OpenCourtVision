@@ -197,6 +197,30 @@ provide a height when there is enough support on both sides. It masks the projec
 ground-line templates so a far service line cannot substitute for a cord. The 0.55–1.30 m search interval is a bound on the image search. Missing tape,
 strong foreshortening and a competing band can all leave the height unresolved.
 
+### Read a source window from video
+
+`court_video.court_view_from_video` assembles a `CourtView` from an already-undistorted
+video on its source media clock. Supply the calibrated image dimensions and intrinsics in
+the coded orientation, the source-to-match offset, and a half-open source window. The
+window preserves a video stream's delay relative to the media start. FFmpeg selects decoded
+frames in that window and supplies their native presentation timestamps and pixels in one
+pass. No frame-rate grid is required. The adapter checks that every frame has a corresponding
+timestamp and matches the calibrated dimensions.
+
+The optional `observe(t_s, gray)` callback returns a `CourtSample` using that frame's timestamp
+and full-size pixels. Supply a paint frame when requesting a paint fit and a net frame when
+requesting a net-height measurement. They can share the same grayscale array. Include ball
+pixels, player boxes or court seed observations when available. Without the callback only
+motion proxies are retained. The proxy dimensions affect the camera-motion thresholds in
+pixels. Keep enough samples to observe short movements before using a larger stride.
+
+The adapter accepts up to `max_samples` full-size grayscale frames per input window. It
+reads at most one extra frame to detect when the window exceeds that limit. Decode timestamps describe presentation. They
+do not establish exposure timing or an error bound between cameras.
+
+[FFmpeg frame metadata](https://ffmpeg.org/ffmpeg-filters.html#showinfo) ·
+[FFmpeg timestamp handling](https://ffmpeg.org/ffmpeg.html)
+
 ### Run a sampled stereo court reconstruction
 
 Use `court_sequence.reconstruct_court` to run both camera timelines on a sampled interval.
@@ -239,27 +263,3 @@ points. An ambiguous or weak orientation leaves the points empty. With a resolve
 and the 3D points and both pose timelines use the first view's coordinate frame. Each view
 keeps its source-clock pose timestamps. If the assignment is unresolved, per-view poses
 are still available in their local coordinate frames.
-
-#### Read a source window from video
-
-`court_video.court_view_from_video` assembles a `CourtView` from an already-undistorted
-video on its source media clock. Supply the calibrated image dimensions and intrinsics in
-the coded orientation, the source-to-match offset, and a half-open source window. The
-window preserves a video stream's delay relative to the media start. FFmpeg selects decoded
-frames in that window and supplies their native presentation timestamps and pixels in one
-pass. No frame-rate grid is required. The adapter checks that every frame has a corresponding
-timestamp and matches the calibrated dimensions.
-
-The optional `observe(t_s, gray)` callback returns a `CourtSample` using that frame's timestamp
-and full-size pixels. Supply a paint frame when requesting a paint fit and a net frame when
-requesting a net-height measurement. They can share the same grayscale array. Include ball
-pixels, player boxes or court seed observations when available. Without the callback only
-motion proxies are retained. The proxy dimensions affect the camera-motion thresholds in
-pixels. Keep enough samples to observe short movements before using a larger stride.
-
-The adapter buffers up to `max_samples` full-size grayscale frames per input window and
-raises when the window exceeds that limit. Decode timestamps describe presentation. They
-do not establish exposure timing or an error bound between cameras.
-
-[FFmpeg frame metadata](https://ffmpeg.org/ffmpeg-filters.html#showinfo) ·
-[FFmpeg timestamp handling](https://ffmpeg.org/ffmpeg.html)
