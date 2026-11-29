@@ -183,6 +183,12 @@ def test_classify_serves_attaches_confidence_to_every_segment():
     # double bounce on a known side: the other team wins
     ({"last_hitter": "A", "ball_end": "double_bounce", "bounce_side": "B",
       "ball_end_confidence": 0.9}, "A", "double_bounce"),
+    # ball ended in off a known last hitter: the last hitter wins (a winner)
+    ({"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 0.9}, "A", "winner_ball_in"),
+    ({"last_hitter": "B", "ball_end": "in", "ball_end_confidence": 0.8}, "B", "winner_ball_in"),
+    # last shot's own outcome: a win wins the point for the last hitter, an error loses it
+    ({"last_hitter": "A", "last_shot_outcome": "win"}, "A", "last_shot_outcome"),
+    ({"last_hitter": "B", "last_shot_outcome": "error"}, "A", "last_shot_outcome"),
     # ace / unreturned serve: serve in, no return made
     ({"server": "A", "hits": 1, "serve_in": True, "return_made": False}, "A", "ace_unreturned"),
     # calibrated model probability above / below the emit floor
@@ -206,6 +212,10 @@ def test_decide_winner_emits(evidence, winner, method):
     {"ball_end": "out", "ball_end_confidence": 0.9},
     # double bounce with no known side
     {"ball_end": "double_bounce", "ball_end_confidence": 0.9},
+    # ball in / last-shot outcome with no known hitter
+    {"ball_end": "in", "ball_end_confidence": 0.9},
+    {"last_shot_outcome": "win"},
+    {"last_shot_outcome": "error", "hits": 6},
     # serve-only point with no landing evidence: fault, ace and unreturned are all possible
     {"server": "A", "hits": 1},
     {"server": "A", "hits": 1, "serve_in": True},
@@ -230,6 +240,62 @@ def test_decide_winner_ball_end_confidence_scales():
     strong = decide_winner({"last_hitter": "A", "ball_end": "out", "ball_end_confidence": 1.0})
     assert weak["winner"] == strong["winner"] == "B"
     assert weak["confidence"] < strong["confidence"]
+
+
+def test_decide_winner_ball_in_confidence_scales():
+    weak = decide_winner({"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 0.1})
+    strong = decide_winner({"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 1.0})
+    assert weak["winner"] == strong["winner"] == "A"
+    assert weak["confidence"] < strong["confidence"]
+
+
+def test_annotate_points_uses_last_shot_outcome_and_ball_in():
+    out = annotate_points([{"id": 1, "last_hitter": "B", "last_shot_outcome": "win"},
+                           {"id": 2, "last_hitter": "B", "ball_end": "in", "ball_end_confidence": 0.8}])
+    assert out[0]["winner"] == "B" and out[0]["winner_method"] == "last_shot_outcome"
+    assert out[1]["winner"] == "B" and out[1]["winner_method"] == "winner_ball_in"
+
+
+def test_winner_vs_error_replay_after_decided_points():
+    # Each point's ending is known from ball-end / last-shot evidence; the winners replay
+    # through the rules (deuce/ad here) and the final is measured, not overridden.
+    evidence = [
+        {"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 0.9},    # winner A
+        {"last_hitter": "A", "ball_end": "out", "ball_end_confidence": 0.9},   # error A -> B
+        {"last_hitter": "B", "last_shot_outcome": "win"},                       # winner B
+        {"last_hitter": "B", "last_shot_outcome": "error"},                     # error B -> A
+        {"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 0.9},    # winner A
+        {"last_hitter": "A", "ball_end": "out", "ball_end_confidence": 0.9},   # error A -> B
+        {"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 0.9},    # winner A: deuce
+        {"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 0.9},    # winner A: ad in, game
+    ]
+    winners = [decide_winner(ev) for ev in evidence]
+    assert [w["winner"] for w in winners] == ["A", "B", "B", "A", "A", "B", "A", "A"]
+    assert all(w["winner"] is not None and 0.0 < w["confidence"] <= 1.0 for w in winners)
+    rows = replay_points(winners)
+    assert rows[5]["score_after"]["call"] == "deuce"
+    assert rows[6]["score_after"]["call"] == "ad in"
+    assert rows[7]["score_after"]["games"] == [1, 0]
+    fin = final_score(winners)
+    assert fin["measured"] is True and fin["games"] == [1, 0]
+
+
+def test_replay_withholds_final_when_an_ending_is_unknown():
+    # The 3rd point's ending is unknown: last hitter known, ball end unknown -> abstain.
+    # The replayed score is withheld even though every other point is decided.
+    evidence = [
+        {"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 0.9},
+        {"last_hitter": "A", "ball_end": "out", "ball_end_confidence": 0.9},
+        {"last_hitter": "B", "hits": 6},  # unknown ending: abstain, never "last hitter lost"
+        {"last_hitter": "A", "ball_end": "in", "ball_end_confidence": 0.9},
+    ]
+    winners = [decide_winner(ev) for ev in evidence]
+    assert [w["winner"] for w in winners] == ["A", "B", None, "A"]
+    assert winners[2]["confidence"] == 0.0
+    rows = replay_points(winners)
+    assert rows[2]["verified"] is False and rows[3]["verified"] is False
+    fin = final_score(winners)
+    assert fin["measured"] is False and fin["sets"] is None
 
 
 def test_annotate_points_sets_confidence_on_every_point():

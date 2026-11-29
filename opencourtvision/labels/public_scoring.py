@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..scoring.formats import TIEBREAK_OPTIONS
 from .points import SCHEMA as POINT_SCHEMA
-from .points import parse_point_labels
+from .points import SERVE_VALUES, parse_point_labels
 
 SCHEMA = "ocv.public_scoring.v1"
 _LABEL_LICENSE = "CC-BY-NC-4.0"
@@ -80,8 +80,10 @@ def _validate_labels(document, row):
         raise ValueError(f"{video_id}: published labels need match segments")
     seen = set()
     for point in points:
-        _record(point, _POINT_FIELDS, "published segment", {"server_override"})
+        _record(point, _POINT_FIELDS, "published segment", {"server_override", "serve"})
         idx, start, end = (point[key] for key in ("idx", "start", "end"))
+        if point.get("serve") is not None and point["serve"] not in SERVE_VALUES:
+            raise ValueError(f"{video_id}: segment {idx} has a bad serve value {point['serve']!r}")
         if type(idx) is not int or idx < 1 or idx in seen:
             raise ValueError(f"{video_id}: segment IDs must be unique positive integers")
         seen.add(idx)
@@ -137,7 +139,7 @@ def prepare_public_labels(manifest_path, video_id, export):
         match["format"] = fields(export["match"]["format"], {"deuce_rule", "tiebreak"})
     points = []
     for point in export["points"]:
-        clean = fields(point, _POINT_FIELDS | {"server_override"})
+        clean = fields(point, _POINT_FIELDS | {"server_override", "serve"})
         clean["score_before"] = fields(point.get("score_before") or {}, _SCORE_FIELDS)
         points.append(clean)
     document = {"schema": POINT_SCHEMA, "video": {"id": video_id}, "match": match, "points": points}

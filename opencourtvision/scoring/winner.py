@@ -7,14 +7,18 @@ says "I don't know" instead of guessing. The UI applies the coach bars to these 
 
 Rules, in order (first matching rule decides):
   1. A user-confirmed winner wins at confidence 1.0.
-  2. The ball ended out or in the net and the last hitter is known: the other team wins. The confidence
-     grows with the confidence in the ball-end call.
-  3. The ball bounced twice on a known side: the other team wins.
-  4. A serve-only point (one hit): an ace / unreturned serve -- the serve landed in and no return was
+  2. The ball ended out or in the net and the last hitter is known: the other team wins (an error).
+     The confidence grows with the confidence in the ball-end call.
+  3. The ball ended in and the last hitter is known: the last hitter wins (a winner). Same confidence
+     scale as rule 2.
+  4. The ball bounced twice on a known side: the other team wins.
+  5. The last shot's own outcome is known ('win' / 'error', e.g. from a shot label): the last hitter
+     wins on a win and loses on an error.
+  6. A serve-only point (one hit): an ace / unreturned serve -- the serve landed in and no return was
      made -- wins the point for the server. A fault on its own decides nothing (the point continues
      unless it was a double fault, which the serve classifier decides, not this module).
-  5. A calibrated model probability p_a: A wins when p_a >= 0.6, B when p_a <= 0.4, abstain between.
-  6. Anything else: abstain.
+  7. A calibrated model probability p_a: A wins when p_a >= 0.6, B when p_a <= 0.4, abstain between.
+  8. Anything else: abstain.
 
 "Whoever hit last lost" is NOT a rule here and is never used: the last hitter wins the point whenever
 the ball ends in (a winner, a forced error the other side could not reach, an ace). Evidence with only
@@ -39,8 +43,8 @@ def decide_winner(evidence):
     """-> dict(winner, confidence, method, reasons). `evidence` is a dict; every key is optional.
 
     Keys: server ('A'/'B'), last_hitter ('A'/'B'), ball_end ('out'/'net'/'double_bounce'/'in'/None),
-    ball_end_confidence (0-1), bounce_side ('A'/'B'), serve_in (bool/None), return_made (bool/None),
-    hits (int), p_a (float 0-1), user_winner ('A'/'B'/None).
+    ball_end_confidence (0-1), bounce_side ('A'/'B'), last_shot_outcome ('win'/'error'/None),
+    serve_in (bool/None), return_made (bool/None), hits (int), p_a (float 0-1), user_winner ('A'/'B'/None).
     """
     ev = dict(evidence or {})
     reasons = []
@@ -55,10 +59,23 @@ def decide_winner(evidence):
         conf = round(0.5 + 0.4 * _ball_conf(ev), 3)
         return {"winner": OTHER[last], "confidence": conf, "method": "ball_out_or_net",
                 "reasons": [f"ball ended {ball_end} off {last}'s shot"]}
+    if ball_end == "in" and last in ("A", "B"):
+        conf = round(0.5 + 0.4 * _ball_conf(ev), 3)
+        return {"winner": last, "confidence": conf, "method": "winner_ball_in",
+                "reasons": [f"ball ended in off {last}'s shot (winner)"]}
     if ball_end == "double_bounce" and ev.get("bounce_side") in ("A", "B"):
         conf = round(0.5 + 0.4 * _ball_conf(ev), 3)
         return {"winner": OTHER[ev["bounce_side"]], "confidence": conf, "method": "double_bounce",
                 "reasons": [f"ball bounced twice on {ev['bounce_side']}'s side"]}
+
+    outcome = ev.get("last_shot_outcome")
+    if outcome in ("win", "error") and last in ("A", "B"):
+        conf = round(0.5 + 0.4 * _ball_conf(ev), 3)
+        if outcome == "win":
+            return {"winner": last, "confidence": conf, "method": "last_shot_outcome",
+                    "reasons": [f"last shot by {last} was a winner"]}
+        return {"winner": OTHER[last], "confidence": conf, "method": "last_shot_outcome",
+                "reasons": [f"last shot by {last} was an error"]}
 
     hits = ev.get("hits")
     if hits == 1:
@@ -95,7 +112,7 @@ def annotate_points(points):
     for p in points:
         ev = dict(p.get("evidence") or {})
         for key in ("server", "last_hitter", "ball_end", "ball_end_confidence", "bounce_side",
-                    "serve_in", "return_made", "hits", "p_a", "user_winner"):
+                    "last_shot_outcome", "serve_in", "return_made", "hits", "p_a", "user_winner"):
             ev.setdefault(key, p.get(key))
         if p.get("winner_src") in ("user", "confirm") and p.get("winner") in ("A", "B"):
             ev["user_winner"] = p["winner"]

@@ -19,6 +19,7 @@ video{max-width:100%;max-height:100%}
 #side{width:390px;border-left:1px solid #222;display:flex;flex-direction:column;min-height:0}
 #cfg{padding:8px 10px;border-bottom:1px solid #222;display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center}
 #cfg input,#cfg select{background:#222;color:var(--fg);border:1px solid #333;border-radius:4px;padding:2px 4px;width:100%}
+#bar select{background:#222;color:var(--fg);border:1px solid #333;border-radius:4px;padding:2px 4px}
 #list{flex:1;overflow:auto;font-variant-numeric:tabular-nums}
 .row{display:grid;grid-template-columns:34px 92px 24px 1fr;gap:6px;padding:3px 8px;border-bottom:1px solid #1a1a1a;cursor:pointer;align-items:center}
 .row.cur{background:#263044}.row .w{font-weight:700;text-align:center;border-radius:3px}
@@ -43,6 +44,7 @@ button{background:#2a2a2a;color:var(--fg);border:1px solid #444;border-radius:4p
   <label class="mut"><input type="checkbox" id="stopend" checked> stop at point end</label>
   <label class="mut" title="also play × segments (high fives etc.) in the favourites pass"><input type="checkbox" id="passx"> pass incl. ×</label>
   <button id="bpass" title="V: play only the labelled points; press F for favourites, N to skip">★ Favourites pass</button>
+  <label class="mut" title="how the serve went on this point (optional; grades the serve bar later)">Serve <select id="serve"><option value="">—</option><option value="first_in">1st in</option><option value="second_in">2nd in</option><option value="double_fault">double fault</option><option value="ace">ace</option><option value="unreturned">unreturned</option></select></label>
   <button id="bexp">Export JSON</button><button id="bimp">Import JSON</button>
   <span id="status"></span>
  </div>
@@ -69,6 +71,7 @@ button{background:#2a2a2a;color:var(--fg);border:1px solid #444;border-radius:4p
   <div><kbd>Z</kbd> undo, <kbd>⇧Z</kbd> redo</div><div><kbd>-</kbd>/<kbd>=</kbd> speed</div>
   <div><kbd>E</kbd> note</div><div><kbd>G</kbd> go to point #</div>
   <div><kbd>F</kbd> ★ favourite (any segment)</div><div><kbd>V</kbd> favourites pass on/off</div>
+  <div>Serve: dropdown in the bar (1st/2nd in, double fault, ace, unreturned)</div>
  </div>
 </div>
 <input type="file" id="fimp" accept=".json,application/json" style="display:none">
@@ -87,6 +90,7 @@ function fmtOf(m){const f=m.format||{}; const legacy=m.preset==="no_ad"||m.prese
   return {deuce:f.deuce_rule||legacy, tiebreak:f.tiebreak||"standard"};}
 const DEC={golden_point:1,star_point:3,advantage:null};
 const OTHER={A:"B",B:"A"};
+const SERVE_LBL={first_in:"1st in",second_in:"2nd in",double_fault:"DF",ace:"ace",unreturned:"unret"};
 function init(first){return {sets:[0,0],games:[0,0],pts:[0,0],server:first,tb:0,tb_first:null,done:false}}
 function cp(s){return JSON.parse(JSON.stringify(s))}
 function advance(st,w,f){
@@ -178,7 +182,7 @@ function fromSeed(seed){
     match:{date:seed.date||null,sport:seed.sport||"tennis",preset:seed.preset||"advantage",format:seed.format||null,teams:seed.teams||{A:"Team A",B:"Team B"},
       mine:"A",first_server:seed.first_server||"A",final_hint:seed.final_hint||null},
     labeler:{version:1,started:new Date().toISOString(),updated:null,seconds_spent:0},
-    points:seed.points.map(p=>({id:uid++,start:p.start,end:p.end,kind:null,winner:null,winner_src:null,server_override:null,notes:"",
+    points:seed.points.map(p=>({id:uid++,start:p.start,end:p.end,kind:null,winner:null,winner_src:null,server_override:null,serve:null,notes:"",
       sugg_winner:p.sugg_winner||null,sugg_server:p.sugg_server||null,sugg_kind:p.sugg_kind||null,sv_point:p.sv_point??null,sv_detail:p.sv_detail||null,
       seed_flags:[p.sv_only?"sv_only":null,p.split_by_seed?"split_by_seed":null].filter(Boolean)})),
     cur:0};
@@ -200,7 +204,7 @@ function exportObj(){
   o.points=S.points.map((p,i)=>{const st=R.states[i].st; const rec={
       idx:i+1, start:+p.start.toFixed(3), end:+p.end.toFixed(3),
       kind:p.kind||(p.winner?"point":null), winner:p.winner, winner_src:p.winner_src,
-      server:st.server, server_src:p.server_override?"user":"rules", side:side(st,pr),
+      server:st.server, server_src:p.server_override?"user":"rules", side:side(st,pr), serve:p.serve||null,
       score_before:{sets:st.sets,games:st.games,pts:st.pts,tiebreak:!!st.tb,call:call(st,pr)},
       notes:p.notes||"", sugg_winner:p.sugg_winner, sugg_server:p.sugg_server, sugg_kind:p.sugg_kind, sv_point:p.sv_point, sv_detail:p.sv_detail,
       seed_flags:p.seed_flags||[], server_override:p.server_override, favorite:!!p.favorite, fav_seen:!!p.fav_seen};
@@ -239,6 +243,8 @@ $("sport").addEventListener("change",e=>{snapshot();S.match.sport=e.target.value
 ["deuce","tiebreak"].forEach(id=>$(id).addEventListener("change",()=>{snapshot();const f=fmtOf(S.match);
   S.match.format={deuce_rule:$("deuce").value,tiebreak:$("tiebreak").value};
   S.match.preset=S.match.format.deuce_rule==="advantage"?"advantage":S.match.format.deuce_rule; changed();}));
+$("serve").addEventListener("change",e=>{const p=S.points[S.cur]; if(!p) return; snapshot();
+  p.serve=e.target.value||null; flash(p.serve?("serve: "+(SERVE_LBL[p.serve]||p.serve)):"serve cleared"); changed();});
 const fmt=t=>{t=Math.max(0,t||0);const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=(t%60).toFixed(1).padStart(4,"0");return (h?h+":":"")+String(m).padStart(2,"0")+":"+s;};
 const tn=t=>t==="A"||t==="B"?S.match.teams[t]+(S.match.mine===t?" (me)":""):"";
 
@@ -251,12 +257,12 @@ function render(){
     const lab=p.kind==="non_point"?'<span class="w wX">×</span>':p.winner?`<span class="w w${p.winner}">${p.winner}</span>`:
       p.sugg_winner?`<span class="w w${p.sugg_winner} sugg">${p.sugg_winner}</span>`:p.sugg_kind?'<span class="w wX sugg">×?</span>':'<span class="mut">·</span>';
     const sc=isPt?`${scoreStr(st,R.setScores.slice(0,st.sets[0]+st.sets[1]))} · ${callUI(st,pr)} · srv ${st.server}${p.server_override?"*":""}`:'<span class="mut">—</span>';
-    html+=`<div class="row${i===S.cur?" cur":""}" data-i="${i}"><span class="mut">${i+1}</span><span>${fmt(p.start)}</span>${lab}<span>${p.favorite?'<span class="fav">★</span> ':''}${sc}${p.notes?' <span class="note">✎ '+esc(p.notes)+'</span>':''}${p.seed_flags&&p.seed_flags.length?' <span class="mut">['+p.seed_flags.join(",")+']</span>':''}${R.adv.segs.has(i)?' <span class="note" title="this game only fits advantage scoring">⚠ advantage?</span>':''}</span></div>`;
+    html+=`<div class="row${i===S.cur?" cur":""}" data-i="${i}"><span class="mut">${i+1}</span><span>${fmt(p.start)}</span>${lab}<span>${p.favorite?'<span class="fav">★</span> ':''}${sc}${p.serve?' <span class="mut">['+(SERVE_LBL[p.serve]||p.serve)+']</span>':''}${p.notes?' <span class="note">✎ '+esc(p.notes)+'</span>':''}${p.seed_flags&&p.seed_flags.length?' <span class="mut">['+p.seed_flags.join(",")+']</span>':''}${R.adv.segs.has(i)?' <span class="note" title="this game only fits advantage scoring">⚠ advantage?</span>':''}</span></div>`;
   });
   list.innerHTML=html;
   const cr=list.querySelector(".row.cur"); if(cr) cr.scrollIntoView({block:"nearest"});
   // HUD
-  const p=S.points[S.cur]; if(p){const st=R.states[S.cur].st;
+  const p=S.points[S.cur]; if(p){const st=R.states[S.cur].st; $("serve").value=p.serve||"";
     $("hud").innerHTML=`Seg ${S.cur+1}/${S.points.length} · games <b>${scoreStr(st,R.setScores.slice(0,st.sets[0]+st.sets[1]))}</b> · ${callUI(st,pr)} · serving: ${tn(st.server)}${side(st,pr)?" ("+side(st,pr)+")":""}${R.states[S.cur].prov?' <span class="mut">~</span>':''}${p.favorite?' <span class="fav">★</span>':''}${passMode?' <span class="fav" style="font-size:13px">[favourites pass]</span>':''}${p.sv_detail?'<br><span class="mut" style="font-size:13px">SV: '+esc(p.sv_detail)+'</span>':''}`;}
   const lab=S.points.filter(p=>p.kind).length;
   const aw=R.adv.games.length?`⚠ ${R.adv.games.length} game(s) only fit advantage scoring (segments ${R.adv.games.map(g=>g.seg).join(", ")}): switch "At deuce" to Advantage if the match was played with ads.`:"";
@@ -288,18 +294,18 @@ V.addEventListener("loadedmetadata",()=>{$("drop").style.display="none"; if(S){S
 
 function go(i,play){if(!S.points.length)return;S.cur=Math.max(0,Math.min(S.points.length-1,i));render();seekCur(play);}
 function label(w,src){const p=S.points[S.cur];snapshot();
-  if(w==="X"){p.kind=p.kind==="non_point"?null:"non_point";p.winner=null;p.winner_src=p.kind?src:null;flash(p.kind?"not a point":"cleared","#aaa");}
+  if(w==="X"){p.kind=p.kind==="non_point"?null:"non_point";p.winner=null;p.winner_src=p.kind?src:null;p.serve=null;flash(p.kind?"not a point":"cleared","#aaa");}
   else{p.kind="point";p.winner=w;p.winner_src=src;flash(tn(w)||w,w==="A"?"#3b82f6":"#f59e0b");}
   p.labeled_at=new Date().toISOString(); changed();
   if(S.cur<S.points.length-1) go(S.cur+1,$("autoplay").checked);
 }
 function insertAt(){const t=V.currentTime;snapshot();
   const i=S.points.findIndex(p=>p.start<t&&t<p.end);
-  if(i>=0){const p=S.points[i];const np={...cp(p),id:uid++,start:t,kind:null,winner:null,winner_src:null,notes:"",server_override:null,sugg_winner:null,sugg_server:null,sugg_kind:null,sv_point:null,sv_detail:null,seed_flags:["user_split"]};
+  if(i>=0){const p=S.points[i];const np={...cp(p),id:uid++,start:t,kind:null,winner:null,winner_src:null,notes:"",server_override:null,serve:null,sugg_winner:null,sugg_server:null,sugg_kind:null,sv_point:null,sv_detail:null,seed_flags:["user_split"]};
     p.end=t;S.points.splice(i+1,0,np);S.cur=i+1;}
   else{let j=S.points.findIndex(p=>p.start>t); if(j<0) j=S.points.length;
     const end=Math.min(t+10,j<S.points.length?S.points[j].start:t+10);
-    S.points.splice(j,0,{id:uid++,start:t,end,kind:null,winner:null,winner_src:null,server_override:null,notes:"",sugg_winner:null,sugg_server:null,sugg_kind:null,sv_point:null,sv_detail:null,seed_flags:["user_added"]});S.cur=j;}
+    S.points.splice(j,0,{id:uid++,start:t,end,kind:null,winner:null,winner_src:null,server_override:null,serve:null,notes:"",sugg_winner:null,sugg_server:null,sugg_kind:null,sv_point:null,sv_detail:null,seed_flags:["user_added"]});S.cur=j;}
   flash("+ segment");changed();}
 function mergeNext(){const i=S.cur;if(i>=S.points.length-1)return;snapshot();const a=S.points[i],b=S.points[i+1];
   a.end=Math.max(a.end,b.end);a.notes=[a.notes,b.notes].filter(Boolean).join(" | ");
