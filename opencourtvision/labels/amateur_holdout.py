@@ -5,6 +5,7 @@ import json
 import re
 from bisect import bisect_left
 from datetime import date
+from math import isfinite
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -14,8 +15,9 @@ SPLITS = ("development", "validation", "test")
 EVENT_TYPES = ("bounce", "contact")
 
 
-def _record(value, path, fields):
-    if not isinstance(value, dict) or value.keys() != set(fields.split()):
+def _record(value, path, fields, optional=()):
+    required = set(fields.split())
+    if not isinstance(value, dict) or required - value.keys() or value.keys() - required - set(optional):
         raise ValueError(f"{path}: expected fields {fields}")
 
 
@@ -101,6 +103,24 @@ def _decoded_views(document):
     return by_id
 
 
+def _event_details(event, path):
+    if "evidence" in event and event["evidence"] not in ("video", "audio", "both"):
+        raise ValueError(f"{path}: invalid evidence")
+    if event["kind"] == "contact":
+        if "phase" in event and event["phase"] not in ("service", "rally", "unknown"):
+            raise ValueError(f"{path}: invalid contact phase")
+        if "point_id" in event:
+            _id(event["point_id"], f"{path}.point_id")
+        if "player_slot" in event and event["player_slot"] not in ("A", "B", "A1", "A2", "B1", "B2"):
+            raise ValueError(f"{path}: invalid anonymous player slot")
+    elif "court_xy_m" in event or "calibration_id" in event:
+        xy = event.get("court_xy_m")
+        if (not isinstance(xy, list) or len(xy) != 2
+                or any(type(value) not in (float, int) or not isfinite(value) for value in xy)):
+            raise ValueError(f"{path}: expected finite court XY metres")
+        _id(event.get("calibration_id"), f"{path}.calibration_id")
+
+
 def _events(window, path, core, event_ids):
     reviewed = window["reviewed"]
     _record(reviewed, f"{path}.reviewed", "bounce contact")
@@ -112,12 +132,19 @@ def _events(window, path, core, event_ids):
                 raise ValueError(f"{path}.reviewed.{kind}: intervals must be ordered, disjoint, and inside scoring")
             end = following
     for event in _rows(window["events"], f"{path}.events", allow_empty=True):
-        _record(event, f"{path}.event", "event_id kind pts possible_pts side status")
+        details = ("evidence",)
+        if isinstance(event, dict):
+            if event.get("kind") == "contact":
+                details += ("phase", "point_id", "player_slot")
+            elif event.get("kind") == "bounce":
+                details += ("court_xy_m", "calibration_id")
+        _record(event, f"{path}.event", "event_id kind pts possible_pts side status", details)
         event_id = _id(event["event_id"], f"{path}.event_id")
         _unique(event_id, event_ids, f"{path}.events")
         label = f"{path} event {event_id}"
         if event["kind"] not in EVENT_TYPES or event["side"] not in ("near", "far", "unknown") or event["status"] not in ("ok", "skip"):
             raise ValueError(f"{label}: invalid kind, side, or status")
+        _event_details(event, label)
         start, end = _span(event["possible_pts"], f"{label}.possible_pts", inclusive=True)
         if not core[0] <= start <= end < core[1]:
             raise ValueError(f"{label}: possible time must be inside scoring")

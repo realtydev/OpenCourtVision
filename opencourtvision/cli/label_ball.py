@@ -53,7 +53,8 @@ def write(path, rows):
         for r in rows: w.writerow({k: r.get(k, "") for k in COLS})
 
 
-def _checked_label(row):
+def checked_label(row):
+    """Parse a human-checked row using the ball label visibility rules."""
     visible = row.get("visibility")
     reason = row.get("visibility_reason") or ""
     if visible not in ("0", "1"):
@@ -75,7 +76,7 @@ def _checked_label(row):
 def reviewed_labels(rows):
     """Map checked (clip, t) pairs to position and visibility reason."""
     return {
-        (row.get("clip", ""), round(float(row["t"]), 4)): _checked_label(row)
+        (row.get("clip", ""), round(float(row["t"]), 4)): checked_label(row)
         for row in rows if row.get("status") == "ok"
     }
 
@@ -180,7 +181,7 @@ def check(A):
             if any(r.get(col) is None for col in REQUIRED_COLS):
                 raise ValueError("missing required CSV columns")
             if r.get("status") == "ok":
-                _checked_label(r)
+                checked_label(r)
         except ValueError as exc:
             print(f"row {i}: {exc}")
             bad += 1

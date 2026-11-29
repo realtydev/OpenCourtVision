@@ -54,7 +54,11 @@
                   "pts": 1038,
                   "possible_pts": [1037, 1042],
                   "side": "near",
-                  "status": "ok"
+                  "status": "ok",
+                  "phase": "service",
+                  "player_slot": "A",
+                  "point_id": "synthetic-point-1",
+                  "evidence": "both"
                 }
               ]
             },
@@ -77,6 +81,17 @@
                 ]
               },
               "events": [
+                {
+                  "event_id": "development-main-reviewed-bounce",
+                  "kind": "bounce",
+                  "pts": 1094,
+                  "possible_pts": [1092, 1096],
+                  "side": "far",
+                  "status": "ok",
+                  "court_xy_m": [3.5, 19.2],
+                  "calibration_id": "synthetic-calibration",
+                  "evidence": "video"
+                },
                 {
                   "event_id": "development-main-bounce",
                   "kind": "bounce",
