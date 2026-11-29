@@ -5,7 +5,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from opencourtvision.robust.camera_motion import CAM
+from opencourtvision.robust import camera_motion
 
 from . import physics3d
 
@@ -247,8 +247,19 @@ def _keeps_court_orientation(camera, reference):
     return rotation_cosine >= np.cos(np.deg2rad(MAX_PLANAR_ROTATION_DEG))
 
 
+def analyze_court_motion(proxies, times_s):
+    """Screen spatially uniform proxies between scheduled motion checks."""
+    proxies = np.asarray(proxies, dtype=np.float32)
+    motion = camera_motion.analyze(proxies, times_s)
+    # A flat proxy has no spatial signal for phase correlation. Its zero
+    # shift can otherwise look like a still camera until the next NCC check.
+    motion["reliable"] &= np.ptp(proxies, axis=(1, 2)) > 0
+    return motion
+
+
 def fit_view_timeline(
-    times_s, observations, motion, *, intrinsics, image_size, max_offset_px=CAM["DRIFT_PX"], max_fit_age_s=MAX_FIT_AGE_S,
+    times_s, observations, motion, *, intrinsics, image_size, max_offset_px=camera_motion.CAM["DRIFT_PX"],
+    max_fit_age_s=MAX_FIT_AGE_S,
     paint_frames=None, motion_image_size=None, net_supports=None, oriented_seeds=None, support_layout=None,
     auto_initialize=False,
 ):

@@ -10,9 +10,12 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, fit_view_timeline  # noqa: E402
+from opencourtvision.research.unconstrained.court_calibration import (  # noqa: E402
+    COURT_LANDMARKS,
+    analyze_court_motion,
+    fit_view_timeline,
+)
 from opencourtvision.research.unconstrained.court_orientation import _opposite_camera  # noqa: E402
-from opencourtvision.robust import camera_motion  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -190,7 +193,7 @@ def evaluate(manifest, *, support_layout=None):
     observed = [sample.fit for sample in samples]
     frames = GrayFrames(samples, image_size)
     proxy_frames = [cv2.resize(frames[i], proxy_size, interpolation=cv2.INTER_AREA) for i in range(len(frames))]
-    motion = camera_motion.analyze(proxy_frames, times)
+    motion = analyze_court_motion(proxy_frames, times)
     kwargs = dict(intrinsics=intrinsics, image_size=image_size)
     baseline = fit_view_timeline(times, observed, motion, **kwargs)
     if not any(pose is not None for pose in baseline):

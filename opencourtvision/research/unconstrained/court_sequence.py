@@ -7,9 +7,8 @@ from typing import Literal
 import numpy as np
 
 from ...multi_angle.timeline import to_match_time
-from ...robust import camera_motion
 from .clock_bound import VerifiedClockOffset
-from .court_calibration import CourtPose, fit_view_timeline
+from .court_calibration import CourtPose, analyze_court_motion, fit_view_timeline
 from .court_observations import CourtPoint, PlayerBoxFrame, ViewObservation, infer_tennis_format, tennis_format
 from .court_orientation import CourtOrientation, _opposite_camera, resolve_court_orientation
 from .court_tracks import triangulate_tracks
@@ -87,7 +86,7 @@ def _calibrate_view(view):
     proxies = np.asarray(view.motion_frames, dtype=np.float32)
     if proxies.ndim != 3 or len(proxies) != len(times) or min(proxies.shape[1:]) < 2 or not np.isfinite(proxies).all():
         raise ValueError("motion frames must be same-size finite grayscale proxies, one per exposure")
-    motion = camera_motion.analyze(proxies, times)
+    motion = analyze_court_motion(proxies, times)
     seeds = [sample.local_court_seed for sample in samples]
     poses = fit_view_timeline(
         times, [sample.landmarks for sample in samples], motion,
