@@ -149,6 +149,103 @@ def render_cord_scene(camera, layout, *, tape=True, shaft_fraction=1.0, posts=(0
     return gray
 
 
+@pytest.mark.parametrize(("eye", "layout"), [
+    ((2, -15, 6), "singles"),
+    ((2, -12, 6), "doubles"),
+    ((5.485, 40, 6), "doubles"),
+])
+def test_court_initializes_from_paint_and_visible_support_in_local_orientation(eye, layout):
+    from opencourtvision.research.unconstrained.court_bootstrap import initialize_court_pose_from_frame
+
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    gray = render_cord_scene(camera, layout)
+    pose = initialize_court_pose_from_frame(gray, intrinsics=camera.K, t_s=7.5, support_layout=layout)
+    assert pose is not None and pose.fitted_at_s == 7.5
+    points = np.array([[2, 4, .5], [4, 12, 2], [8, 19, 2.5]])
+    local_points = points if eye[1] < 0 else np.array([physics3d.COURT_W, physics3d.COURT_L, 0]) + points * [-1, -1, 1]
+    np.testing.assert_allclose(pose.camera.project(local_points), camera.project(points), atol=0.6)
+
+
+@pytest.mark.parametrize("scene", ["paint only", "no shafts", "short shafts", "wrong layout", "side-on"])
+def test_court_initialization_withholds_pose_without_compelling_geometry(scene):
+    from opencourtvision.research.unconstrained.court_bootstrap import initialize_court_pose_from_frame
+
+    eye = (22, 4, 7) if scene == "side-on" else (2, -12, 6)
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    gray = render_cord_scene(
+        camera, "doubles",
+        tape=scene != "paint only", posts=() if scene in ("paint only", "no shafts") else (0, 1),
+        shaft_fraction=0.32 if scene == "short shafts" else 1.0,
+    )
+    layout = "singles" if scene == "wrong layout" else "doubles"
+    assert initialize_court_pose_from_frame(gray, intrinsics=camera.K, t_s=0, support_layout=layout) is None
+
+
+def test_grayscale_coarse_fit_matches_neutral_bgr_without_rendering_overlay():
+    from opencourtvision.framing.court_fit import fit_court
+
+    camera = physics3d.Camera.look_at([2, -12, 6], TARGET, 900, SIZE)
+    gray = render_cord_scene(camera, "doubles")
+    old_report, old_overlay = fit_court([cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)], "tennis")
+    report, overlay = fit_court([gray], "tennis", render_overlay=False)
+    assert old_report["detected"]
+    assert old_overlay.shape == (*gray.shape, 3)
+    assert (report, overlay) == (old_report, None)
+
+
+def test_stereo_cold_starts_once_per_reliable_view_and_preserves_local_end(monkeypatch):
+    from opencourtvision.research.unconstrained import court_bootstrap
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    observations = []
+    initializer = court_bootstrap.initialize_court_pose_from_frame
+
+    def count_initializations(frame, **kwargs):
+        observations.append(kwargs["t_s"])
+        return initializer(frame, **kwargs)
+
+    monkeypatch.setattr(court_bootstrap, "initialize_court_pose_from_frame", count_initializations)
+
+    # Reject the first exposure for motion, then hold the view steady.
+    def motion(frames, times):
+        reliability = np.arange(len(times)) > 0
+        return dict(offset=np.zeros((len(times), 2)), reliable=reliability, unstable=~reliability, events=[])
+
+    monkeypatch.setattr(camera_motion, "analyze", motion)
+    times = np.arange(24) / 24
+    truth = np.column_stack((3 + 3 * times, 6 + 8 * times, 2 + 0.4 * np.sin(times)))
+    views = []
+    for eye, delay in (((2, -12, 6), 0.), ((5.485, 40, 6), 3.0)):
+        camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        frame = render_cord_scene(camera, "doubles")
+        proxy = cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
+        paint = {0: frame, 1: frame}
+        if delay == 0:
+            paint.update({1: render_markings(camera), 2: frame, 12: frame})
+        samples = [CourtSample(t + delay, tuple(camera.project(point)), paint_frame=paint.get(i))
+                   for i, (t, point) in enumerate(zip(times, truth))]
+        views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, -delay,
+                               support_layout="doubles", auto_initialize=True))
+
+    with pytest.raises(ValueError, match="orientation resolution"):
+        reconstruct_court(*views, sync_error_bound_s=.001)
+    with pytest.raises(ValueError, match="support layout"):
+        reconstruct_court(replace(views[0], support_layout=None), views[1], sync_error_bound_s=.001, resolve_orientation=True)
+    seeded = replace(views[0].samples[1], local_court_seed=np.eye(3))
+    mixed = replace(views[0], samples=[views[0].samples[0], seeded, *views[0].samples[2:]])
+    with pytest.raises(ValueError, match="independently oriented"):
+        reconstruct_court(mixed, views[1], sync_error_bound_s=.001, resolve_orientation=True)
+    assert observations == []
+
+    result = reconstruct_court(*views, sync_error_bound_s=.001, resolve_orientation=True)
+    assert observations == [times[1], times[2], times[1] + 3]
+    assert result.orientation is not None and result.orientation.second_rotated
+    assert result.first.poses[0] is result.second.poses[0] is result.first.poses[1] is None
+    assert result.first.poses[12].fitted_at_s == times[12]
+    assert result.second.poses[12] is result.second.poses[1]
+    assert len(result.points) == len(times) - 2
+    np.testing.assert_allclose([point.xyz_m for point in result.points], truth[2:], atol=.045)
+
 @pytest.mark.parametrize("eye", [(2, -12, 6), (22, 4, 7), (-12, 3, 7)])
 @pytest.mark.parametrize("layout", ["singles", "doubles"])
 def test_oriented_paint_finds_cord_supports_without_clicked_pixels(eye, layout):

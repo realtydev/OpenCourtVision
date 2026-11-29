@@ -126,6 +126,26 @@ Movement, unreliable samples, and failed fits clear the pose. Once the landmarks
 fit at a reliable sample, the timeline resumes returning poses. The tests use supplied synthetic
 landmarks and a synthetic camera bump.
 
+### Initialize a local court from visible paint and net supports
+
+`court_bootstrap.initialize_court_pose_from_frame` accepts an undistorted grayscale
+frame, known intrinsics, and the visible support layout. The existing court finder
+proposes an end-on registration. A short search around that proposal measures paint
+junctions. The cord, a visible support and its foot must then corroborate the pose.
+An oblique or cropped view with weak paint or support evidence can be withheld.
+
+Set `auto_initialize=True` on a `CourtView` and supply `paint_frame` at selected
+exposures where the court and net are visible. Use `resolve_orientation=True` for
+reconstruction. Each camera assigns its own local end, and the stereo check resolves
+their relative assignment. Once a view has an accepted pose, its paint-only motion
+updates keep that end assignment. The coarse search runs only before the first fit,
+on reliable exposures selected by the caller. Use the existing manual input path
+when supplying independently labelled landmarks, net supports or oriented seeds.
+Choose the support layout independently of match format.
+
+[Fast camera calibration for sports video](https://dirk-farin.net/publications/data/Farin2005d.pdf) ·
+[ArtLabss court tracking](https://github.com/ArtLabss/tennis-tracking/blob/3a633be55f13667649c385ff76055176bf074c6b/court_detector.py#L342-L408)
+
 ### Shared court observations from calibrated views
 
 Sample-level poses from `fit_view_timeline` carry the landmark fit time. Use the pose for the

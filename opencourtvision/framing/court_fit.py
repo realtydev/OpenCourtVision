@@ -26,15 +26,20 @@ COURTS = {  # width, length (m), x lines, y lines (court plane, y=0 near baselin
 }
 
 
-def _fit_court(img, sport, *, require_pickleball=False):
+def _fit_court(img, sport, *, require_pickleball=False, render_overlay=True):
     import cv2
 
     model = COURTS[sport]
     h, w = img.shape[:2]
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    if img.ndim == 2:
+        gray = img
+        bright = gray > 110
+    else:
+        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        bright = (hsv[..., 1] < 130) & (hsv[..., 2] > 110)  # Clay lines are tinted (S~90).
     th = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15)))
-    mask = ((th > 20) & (hsv[..., 1] < 130) & (hsv[..., 2] > 110)).astype(np.uint8) * 255  # clay lines are tinted (S~90)
+    mask = ((th > 20) & bright).astype(np.uint8) * 255
     mask[: int(h * 0.05)] = 0
     segs = cv2.HoughLinesP(mask, 1, np.pi / 360, 60, minLineLength=max(30, w // 25), maxLineGap=12)
     if segs is None or len(segs) < 4:
@@ -165,11 +170,13 @@ def _fit_court(img, sport, *, require_pickleball=False):
     corners = cv2.perspectiveTransform(np.array([[(0, 0), (W_, 0), (W_, Lm), (0, Lm)]], np.float32), Hc2i)[0]
     Hi2c = np.linalg.inv(Hc2i)
     Hi2c /= Hi2c[2, 2]
-    vis = img.copy()
-    pr = cv2.perspectiveTransform(samp[None], Hc2i)[0]
-    for px, py in pr:
-        if 0 <= px < w and 0 <= py < h:
-            cv2.circle(vis, (int(px), int(py)), 2, (0, 0, 255), -1)
+    vis = None
+    if render_overlay:
+        vis = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
+        pr = cv2.perspectiveTransform(samp[None], Hc2i)[0]
+        for px, py in pr:
+            if 0 <= px < w and 0 <= py < h:
+                cv2.circle(vis, (int(px), int(py)), 2, (0, 0, 255), -1)
     return dict(
         detected=bool(sup >= 0.65),
         weak=bool(0.5 <= sup < 0.65),
@@ -182,10 +189,10 @@ def _fit_court(img, sport, *, require_pickleball=False):
     ), vis
 
 
-def fit_court(frames, sport):
-    """Return the footage-prep fit report and optional BGR diagnostic overlay."""
+def fit_court(frames, sport, *, render_overlay=True):
+    """Fit grayscale or BGR frames and optionally return a BGR diagnostic overlay."""
     image = frames[0] if len(frames) == 1 else np.median(np.stack(frames), axis=0).astype(np.uint8)
-    return _fit_court(image, sport)
+    return _fit_court(image, sport, render_overlay=render_overlay)
 
 
 def detect_pickleball(frame):
