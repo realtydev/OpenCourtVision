@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path, PurePath
 
 FONT_CANDIDATES = (
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",  # macOS
@@ -44,8 +45,16 @@ def default_font():
     return next((f for f in FONT_CANDIDATES if os.path.exists(f)), None)
 
 
+def filter_path(path):
+    """Escape a file path used as a filter option inside an FFmpeg graph."""
+    path = (path if isinstance(path, PurePath) else Path(path)).as_posix()
+    # The option-value parser sees the result of the outer filtergraph parser.
+    value = "".join("\\" + char if char in "\\': \t\r\n" else char for char in path)
+    return "".join("\\" + char if char in "\\'[],; \t\r\n" else char for char in value)
+
+
 def fontfile_opt(font):
-    return f"fontfile='{font}':" if font else ""
+    return f"fontfile={filter_path(font)}:" if font else ""
 
 
 def duration(path):

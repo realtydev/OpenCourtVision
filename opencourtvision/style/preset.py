@@ -5,6 +5,8 @@ preset asking for more (3 slow-mos, 0.3x, letterboxed 9:16, a flash transition, 
 import json
 import os
 
+from ..ffmpeg import filter_path
+
 PRESET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "presets")
 SCHEMA = "vamos.style_preset.v1"
 HARD = dict(slow_mo_max_per_reel=2, slow_mo_min_factor=0.45, default_transition="hard_cut",
@@ -90,6 +92,6 @@ def grade_filter(p):
     if not g.get("enabled", True): return None
     lut = g.get("lut_file")
     if lut and os.path.exists(asset(p, lut)):
-        path = asset(p, lut).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-        return f"lut3d=file='{path}':interp={g.get('lut_interp', 'tetrahedral')}"
+        path = filter_path(asset(p, lut))
+        return f"lut3d=file={path}:interp={g.get('lut_interp', 'tetrahedral')}"
     return g.get("ffmpeg_approx")
