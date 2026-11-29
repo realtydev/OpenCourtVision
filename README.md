@@ -106,6 +106,15 @@ See `requirements.txt` (pip) or `pyproject.toml` extras: `reel`, `stt`, `trackne
 
 ## Usage
 
+### `ocv ui`: local web UI
+
+```bash
+ocv ui                    # local-only server on http://127.0.0.1:8766/, opens the browser
+```
+
+Import a match video, auto-run the pipeline, review points on a score
+timeline, correct them, and save labels. See [docs/ocv-ui.md](docs/ocv-ui.md).
+
 ### `ocv-swingcut`: full match pipeline
 
 ```bash
