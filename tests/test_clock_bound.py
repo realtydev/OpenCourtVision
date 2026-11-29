@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from opencourtvision.research.unconstrained.clock_bound import VisualSyncEvent, bound_visual_sync
+from opencourtvision.research.unconstrained.clock_bound import VerifiedClockOffset, VisualSyncEvent, bound_visual_sync
 
 
 def test_visual_markers_tighten_the_bound_on_a_fixed_offset():
@@ -133,3 +133,20 @@ def test_only_sufficiently_precise_visual_markers_unlock_stereo_pairing():
     assert triangulate_tracks(
         [first], [second], first_offset_s=0, second_offset_s=coarse.offset_s, sync_error_bound_s=coarse.sync_error_bound_s,
     ) == []
+
+
+@pytest.mark.parametrize(
+    ("offset", "error", "interval"),
+    [(np.inf, 0, (1, 2)), (0, -1e-8, (1, 2)), (0, np.nan, (1, 2)), (0, 0, (2, 1)), (0, 0, (1, np.inf))],
+)
+def test_explicit_clock_calibrations_reject_invalid_evidence(offset, error, interval):
+    with pytest.raises(ValueError, match="verified clock"):
+        VerifiedClockOffset(offset, error, interval)
+
+
+def test_explicit_clock_calibration_normalizes_its_interval_and_numbers():
+    interval = [2, 3]
+    clock = VerifiedClockOffset(np.float64(3.5), np.float64(0.002), interval)
+    interval[1] = 4
+    assert clock.source_interval_s == (2, 3)
+    assert type(clock.offset_s) is type(clock.sync_error_bound_s) is float

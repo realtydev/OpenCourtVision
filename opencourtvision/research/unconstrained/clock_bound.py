@@ -23,6 +23,17 @@ class VerifiedClockOffset:
     sync_error_bound_s: float
     source_interval_s: tuple[float, float]
 
+    def __post_init__(self):
+        offset, error = float(self.offset_s), float(self.sync_error_bound_s)
+        start, end = map(float, self.source_interval_s)
+        if not isfinite(offset) or not isfinite(error) or error < 0:
+            raise ValueError("verified clock offset and error bound must be finite, with nonnegative error")
+        if not isfinite(start) or not isfinite(end) or end < start:
+            raise ValueError("verified clock interval must be finite and ordered")
+        object.__setattr__(self, "offset_s", offset)
+        object.__setattr__(self, "sync_error_bound_s", error)
+        object.__setattr__(self, "source_interval_s", (start, end))
+
 
 def _envelope_sides(times, values, queries, drift):
     """Lower limits propagated from measurements on either side of a query."""
