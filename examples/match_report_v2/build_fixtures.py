@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from opencourtvision.api.match_report import make_ball_speed_sample  # noqa: E402
+from opencourtvision.api import match_report  # noqa: E402
 from opencourtvision.scoring.formats import game_point_state, get_format  # noqa: E402
 from opencourtvision.scoring.rules import ScoreState, advance, initial_state, score_call, serve_side  # noqa: E402
 
@@ -308,7 +308,7 @@ def build_eu(spec):
         return hid
 
     def add_speed(hit_id, player, stroke, klass, kmh, *, unsure=False):
-        speeds.append(make_ball_speed_sample(
+        speeds.append(match_report.make_ball_speed_sample(
             sample_id=f"spd-{len(speeds)+1:02d}", hit_id=hit_id, player_id=player, stroke=stroke,
             speed_class=klass, kmh=kmh, confidence=0.4 if unsure else 0.83, unsure=unsure,
         ))
@@ -717,11 +717,11 @@ def build_us():
             {"id": "sh-abstain", "point_id": "pt-02", "hit_id": None, "player_id": None, "stroke": obs(None, "abstain"), "side": obs(None, "abstain"), "direction": obs(None, "abstain"), "image": None, "court": None},
         ]},
         "ball_speed": {"status": "enabled", "caps": {"serve_kmh": 260, "rally_kmh": 200}, "samples": [
-            make_ball_speed_sample(sample_id="spd-01", hit_id="hit-01", player_id="A", stroke="serve",
+            match_report.make_ball_speed_sample(sample_id="spd-01", hit_id="hit-01", player_id="A", stroke="serve",
                                    speed_class="serve", kmh=168.0, confidence=0.83),
-            make_ball_speed_sample(sample_id="spd-02", hit_id=None, player_id=None, stroke=None,
+            match_report.make_ball_speed_sample(sample_id="spd-02", hit_id=None, player_id=None, stroke=None,
                                    speed_class="rally", kmh=None, confidence=0.4, unsure=True),
-            make_ball_speed_sample(sample_id="spd-03", hit_id=None, player_id=None, stroke=None,
+            match_report.make_ball_speed_sample(sample_id="spd-03", hit_id=None, player_id=None, stroke=None,
                                    speed_class="serve", kmh=270, confidence=0.83),
         ]},
         "scoring": {
