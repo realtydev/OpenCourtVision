@@ -59,10 +59,12 @@ class Decoded:
     p_skip: list             # posterior P(segment t is not a point)
     confidence: list         # posterior probability of the MAP choice at t
     log_z: float
+    confirmed_indices: tuple[int, ...] = ()
 
     def ask_order(self, k=None, exclude=()):
         """Segments to confirm, least confident first."""
-        idx = sorted((i for i in range(len(self.confidence)) if i not in set(exclude)), key=lambda i: self.confidence[i])
+        excluded = set(exclude)
+        idx = sorted((i for i in range(len(self.confidence)) if i not in excluded), key=lambda i: self.confidence[i])
         return idx[:k] if k else idx
 
 
@@ -186,7 +188,9 @@ def _decode(evidence, fmt, first_server, ends0, final, final_acc, anchors, set_s
         winners.append(c); states.append(prev); s = prev
     winners.reverse(); states.reverse()
     conf = [pc[t][winners[t]] for t in range(T)]
-    return Decoded(winners=winners, states=states, p_a=pa, p_skip=pskip, confidence=conf, log_z=log_z)
+    confirmed = tuple(i for i, item in enumerate(evidence) if item.confirmed is not None)
+    return Decoded(winners=winners, states=states, p_a=pa, p_skip=pskip, confidence=conf, log_z=log_z,
+                   confirmed_indices=confirmed)
 
 
 # ---------------------------------------------------------------- score anchors (MD moment_search_spec v0.6)

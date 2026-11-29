@@ -33,6 +33,14 @@ A point winner confirmed or changed by a person is stored with `winner_src: "use
 
 No new dependencies. Imports only modules that ship in both the US and full builds (`scoring.rules`, not the whole-match decoder).
 
+A caller with a current `Decoded` result can pass it to
+`reinfer(..., decoded=result, decoded_point_ids=ids)`. Provide stable match
+point IDs in decoder segment order. The fix screen uses `ask_order` among
+those point-winner entries, excludes confirmed segments and user-locked
+winners, and keeps the existing slots for other review items. The caller
+owns the decoder result and supplies a fresh one when the underlying
+evidence changes. The result is used in memory to rank review items.
+
 ## Per-fix features (`vamos.feat.v1`) and posting to `/v1/fixes`
 
 Every `uncertain_queue[]` item carries `features` (16 floats) and `features_version: "vamos.feat.v1"`; every point carries

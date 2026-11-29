@@ -51,9 +51,10 @@ def score_timeline(points, meta):
     return out, states
 
 
-def uncertain_queue(points, quality, n=12, fixed=()):
+def uncertain_queue(points, quality, n=12, fixed=(), *, decoded=None, decoded_point_ids=None):
     from ..app import review
-    q = review.build_queue(dict(points=points, quality=quality or {}), n=n + len(fixed))
+    q = review.build_queue(dict(points=points, quality=quality or {}), n=n + len(fixed),
+                           decoded=decoded, decoded_point_ids=decoded_point_ids)
     return [it for it in q if it["id"] not in set(fixed)][:n]
 
 
@@ -90,14 +91,14 @@ def _players(meta):
             dict(id="B", team=teams[1], side="far", identity="court_side_role")]
 
 
-def _derive(points, meta, quality, fixed=(), scored=None):
+def _derive(points, meta, quality, fixed=(), scored=None, *, decoded=None, decoded_point_ids=None):
     tl, states = score_timeline(points, meta) if scored is None else scored
     try:
         plan = reel_plan_for(points, states, meta)
     except Exception as e:                       # too few points etc.: no reel yet, say why
         plan = None
         meta.setdefault("notes", []).append(f"reel_plan unavailable: {type(e).__name__}: {e}")
-    q = uncertain_queue(points, quality, fixed=fixed)
+    q = uncertain_queue(points, quality, fixed=fixed, decoded=decoded, decoded_point_ids=decoded_point_ids)
     _attach_features(points, tl, q, quality, meta)
     return MatchResult(points=points, score_timeline=tl, uncertain_queue=q, clips=clips_for(points), reel_plan=plan,
                        players=_players(meta), meta=meta, features_version=feat.FEATURES_VERSION)
@@ -230,13 +231,16 @@ def rescore_corrections(match, corrections):
     return pts, meta, score_timeline(pts, meta)
 
 
-def reinfer(match, corrections):
+def reinfer(match, corrections, *, decoded=None, decoded_point_ids=None):
     """Apply one-tap fixes and recompute the score timeline, queue, clips and reel plan.
 
     A bad correction rejects the whole batch. The caller owns persistence.
+    An optional current decoder result and its ordered point IDs affect
+    review priority only.
     """
     points, meta, scored = rescore_corrections(match, corrections)
-    return _derive(points, meta, meta.get("quality") or {}, fixed=meta["fixed"], scored=scored)
+    return _derive(points, meta, meta.get("quality") or {}, fixed=meta["fixed"], scored=scored,
+                   decoded=decoded, decoded_point_ids=decoded_point_ids)
 
 
 def render(match, preset="vamos_clean_v1", opts=None):
