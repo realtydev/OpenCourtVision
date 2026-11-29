@@ -8,7 +8,7 @@ import uuid
 SCHEMA = "vamos.session.v1"
 
 
-def new_session(work, video, mode="match", final=None, teams=None, sport="tennis", *, format_preset=None):
+def new_session(work, video, mode="match", final=None, teams=None, sport="tennis", *, format_preset=None, first_server="A"):
     os.makedirs(work, exist_ok=True)
     for sub in ("fixes", "taps", "models", "exports", "review"):
         os.makedirs(os.path.join(work, sub), exist_ok=True)
@@ -23,6 +23,8 @@ def new_session(work, video, mode="match", final=None, teams=None, sport="tennis
                           exports=os.path.join(work, "exports"), review=os.path.join(work, "review")))
     if format_preset:
         doc["format_preset"] = format_preset
+    if first_server != "A":
+        doc["first_server"] = first_server
     save(doc); return doc
 
 

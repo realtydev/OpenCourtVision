@@ -26,6 +26,7 @@ r  = api.render(m2, "vamos_clean_v1", {"score_overlay": False, "long_shot_mode":
 ## Calls
 
 - `analyze(video, opts)`: `opts.engine` = `real` (default) | `stub` | `auto` (real if the file exists and ffmpeg is present, else stub with `meta.fallback_reason`). Other opts: `work, final, mode (match|rallies), sport, teams, format_preset, first_server`; stub: `n_points, seed`.
+  The opening server is team slot `A` (default) or `B`. Real analysis uses the same setting for serve-derived winners, score replay, and later session review.
 - `reinfer(match, corrections)`: pure (never mutates the input), all-or-nothing. A correction is `{value, item_id}` or `{value, kind, point}`, plus optional `source` (`user|confirm|watch`). Kinds: `point_winner` (A/B/skip), `bounce` ({x,y} court-normalised, or "none"), `player_id` ({near/far: A/B}), `cut_off` (bool), `score_check` (ok/wrong). Fields that look like faces, biometrics, names or media are rejected. Recomputes score timeline, queue, clips and reel plan. Persisting fixes and the opt-in collector upload are the caller's job.
 - `render(match, preset, opts)`: `score_overlay` (default true; false drops the score bug and the score captions), `long_shot_mode` (`hitter|receiver|auto`; recorded in the plan, camera not wired yet), `aspect, max_points, out, dry_run`. Stub matches and `dry_run` return the plan only (`rendered: false`).
 

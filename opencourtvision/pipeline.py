@@ -161,7 +161,8 @@ def run(A):
     annotate_points(segs)          # winner / winner_confidence on every segment (abstain = None / 0.0)
     score_format = getattr(A, "callout_format", callout_validation_format(getattr(A, "sport", None) or "tennis"))
     # Known first-serve faults are not scored points; serve outcomes fill in ace / double-fault winners.
-    winner_entries = entries_from_segments(segs, fmt=score_format)
+    first_server = getattr(A, "first_server", "A")
+    winner_entries = entries_from_segments(segs, fmt=score_format, first_server=first_server)
 
     # reaction loudness after the last hit, relative to the 3 s before the first hit
     for s in segs:
@@ -204,8 +205,8 @@ def run(A):
     # running score replayed from those winners through the rules. A supplied --final is an override only:
     # it is never used to drive the measured score, and gap fill above never depended on it.
     from .scoring.replay import cross_check_callouts, final_score, replay_points
-    replayed = replay_points(winner_entries, fmt=score_format)
-    measured_final = final_score(winner_entries, fmt=score_format)
+    replayed = replay_points(winner_entries, fmt=score_format, first_server=first_server)
+    measured_final = final_score(winner_entries, fmt=score_format, first_server=first_server)
     # Callouts are a cross-check on the replayed score, never its source.
     tl = score_timeline(segs, C, start, fmt=score_format)
     write_score_csv(tl, P("score_timeline.csv"))
