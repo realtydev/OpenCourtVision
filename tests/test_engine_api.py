@@ -5,6 +5,9 @@ import pytest
 
 from opencourtvision import api
 from opencourtvision.api.engine import score_timeline
+from opencourtvision.scoring.decoder import decode
+from opencourtvision.scoring.formats import get_format
+from opencourtvision.scoring.rules import PointEvidence
 
 
 @pytest.fixture()
@@ -66,6 +69,50 @@ def test_reinfer_point_winner_updates_score_and_queue(stub):
     assert m2.score_timeline[i]["after"] != stub.score_timeline[i]["after"] or m2.score_timeline[i]["winner"] == flip
 
 
+def test_confirm_then_flip_replays_later_scores_and_watch_cannot_replace_lock():
+    match = api.MatchResult(points=[
+        {"id": 1, "first_hit": 10.0, "last_hit": 12.0, "hits": 2, "winner": "A", "winner_src": "engine", "winner_confidence": 0.5},
+        {"id": 2, "first_hit": 30.0, "last_hit": 32.0, "hits": 2, "winner": "B", "winner_src": "engine", "winner_confidence": 0.4},
+    ])
+    before = match.to_dict()
+    confirmed = api.reinfer(match, [api.Correction(kind="point_winner", point=1, value="A", source="confirm")])
+    flipped = api.reinfer(confirmed, [{"item_id": "pw-1", "value": "B"}])
+    watched = api.reinfer(flipped, [{"item_id": "pw-1", "value": "A", "source": "watch"}, {"item_id": "bc-2", "value": "none"}])
+
+    assert match.to_dict() == before
+    assert confirmed.points[0]["winner"] == "A"
+    assert confirmed.points[0]["winner_src"] == "user"
+    assert confirmed.score_timeline[1]["before"]["pts"] == [1, 0]
+    assert flipped.points[0]["model_value_at_lock"] == "A"
+    assert flipped.score_timeline[1]["before"]["pts"] == [0, 1]
+    assert flipped.score_timeline[1]["after"]["pts"] == [0, 2]
+    assert flipped.points[1]["winner_confidence"] == 0.4
+    assert watched.points[0] == flipped.points[0]
+    assert watched.points[1]["bounce"] == "none"
+    assert watched.score_timeline == flipped.score_timeline
+    assert [item["id"] for item in watched.uncertain_queue if item["kind"] == "point_winner"] == ["pw-2"]
+
+
+def test_decoder_respects_live_confirmation_and_skip_keeps_score_unknown(stub):
+    evidence = PointEvidence(p_a=0.01)
+    fmt = get_format("tennis", "advantage")
+    assert decode([evidence], fmt).winners == ["B"]
+    locked = api.reinfer(stub, [{"item_id": "pw-1", "value": "A"}])
+    confirmed = evidence.with_winner_lock(locked.points[0])
+
+    assert confirmed.confirmed == "A" and confirmed.p_a == evidence.p_a
+    assert decode([confirmed], fmt).winners == ["A"]
+    assert evidence.confirmed is None
+
+    skipped = api.reinfer(locked, [{"item_id": "pw-1", "value": "skip"}])
+    assert skipped.points[0]["winner"] is None
+    assert skipped.score_timeline[0]["before"] == skipped.score_timeline[0]["after"]
+    assert skipped.score_timeline[0]["note"] == "winner_unknown"
+    assert "pw-1" not in {item["id"] for item in skipped.uncertain_queue}
+    assert evidence.with_winner_lock(skipped.points[0]).confirmed is None
+    assert confirmed.with_winner_lock(skipped.points[0]).confirmed is None
+
+
 def test_reinfer_by_kind_and_point_and_dict_input(stub):
     m2 = api.reinfer(stub.to_dict(), [{"kind": "bounce", "point": 2, "value": {"x": 0.4, "y": 0.9}},
                                       {"kind": "cut_off", "point": 3, "value": True}])
@@ -81,10 +128,13 @@ def test_reinfer_by_kind_and_point_and_dict_input(stub):
     {"kind": "point_winner", "point": 1, "value": "A", "player_name": "x"},
     {"kind": "point_winner", "point": 1},
     {"kind": "point_winner", "point": 1, "value": "A", "source": "server"},
+    api.Correction(kind="point_winner", point=1, value="A", source="model"),
 ])
 def test_reinfer_rejects_bad_corrections_atomically(stub, bad):
+    before = stub.to_dict()
     with pytest.raises(api.InvalidCorrection):
         api.reinfer(stub, [{"kind": "point_winner", "point": 1, "value": "B"}, bad])
+    assert stub.to_dict() == before
 
 
 def test_render_stub_returns_plan_only_and_overlay_toggle(stub):

@@ -93,7 +93,10 @@ def main(argv=None):
         try: value = json.loads(A.value)
         except Exception: value = A.value
         ex = review.apply_fix(doc, A.item, value); sess.save(doc)
-        return _out(dict(fixed=ex["id"], kind=ex["kind"], remaining=len(doc["review"])))
+        result = dict(fixed=ex["id"], kind=ex["kind"], remaining=len(doc["review"]))
+        if "score_timeline" in ex:
+            result["score_timeline"] = ex["score_timeline"]
+        return _out(result)
     if A.cmd == "taps":
         r = taps_mod.ingest(doc, A.taps); sess.save(doc); return _out(r)
     if A.cmd == "retrain":

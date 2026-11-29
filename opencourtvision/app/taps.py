@@ -10,6 +10,8 @@ import os
 import time
 import uuid
 
+from ..scoring.rules import USER_WINNER_SOURCES
+
 
 def ingest(session, taps):
     """Append taps (list or path to JSON) and refresh weak labels on session points. Returns summary."""
@@ -40,6 +42,7 @@ def apply_weak_labels(session):
                 "A": "A", "B": "B"}
     stack = []          # point taps for undo
     n = 0
+    score_changed = False
     for ev in events:
         kind = ev.get("kind") or ev.get("type")
         if kind == "undo":
@@ -48,6 +51,7 @@ def apply_weak_labels(session):
                 p = prev["point"]
                 if p.get("winner_src") == "watch":
                     p["winner"] = None; p["winner_src"] = None; p["winner_confidence"] = 0.5
+                    score_changed = True
             continue
         if kind == "highlight":
             # mark nearest point as favorite (slow-mo eligibility)
@@ -65,8 +69,13 @@ def apply_weak_labels(session):
         # nearest point whose window covers t, else nearest by start
         cand = [p for p in points if p.get("A", p.get("first_hit", 0)) - 1 <= t <= p.get("B", p.get("last_hit", 0)) + 2]
         p = min(cand or points, key=lambda q: abs(q.get("first_hit", 0) - t))
-        if p.get("winner_src") == "user":
+        if p.get("winner_src") in USER_WINNER_SOURCES:
             continue          # never overwrite a confirmed user fix
+        score_changed |= p.get("winner") != team
         p["winner"] = team; p["winner_src"] = "watch"; p["winner_confidence"] = 0.6
         stack.append(dict(point=p, ev=ev)); n += 1
+    if score_changed and "score_timeline" in session:
+        from ..api.engine import score_timeline
+
+        session["score_timeline"], _ = score_timeline(points, session)
     return n

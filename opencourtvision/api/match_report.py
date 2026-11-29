@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..scoring.rules import USER_WINNER_SOURCES
+
 SCHEMA_ID = "vamos.match_report.v2"
 SCHEMA_VERSION = "2.0.0"
 MATCH_RESULT_SCHEMA = "vamos.match_result.v1.1"
@@ -83,6 +85,54 @@ def make_court_fit(*, fit_id, point_id, t_s, reason, homography, reprojection_er
         confidence=float(confidence),
     )
     return fit
+
+
+def apply_point_winner_locks(scoring, points, *, point_ids=None):
+    """Project live A/B user locks into a copy of MatchReport scoring.
+
+    Supply point_ids from live IDs to report IDs when the two documents use
+    different IDs. Skipped points have no A/B lock to publish.
+    """
+    report_ids = {row["point_id"] for row in scoring["published"]["points"]}
+    locks = {}
+    for point in points:
+        winner = point.get("winner")
+        if point.get("winner_src") not in USER_WINNER_SOURCES or winner not in ("A", "B"):
+            continue
+        live_id = point["id"]
+        report_id = live_id if point_ids is None else point_ids[live_id]
+        if not isinstance(report_id, str) or not report_id:
+            raise ValueError("point_ids must map live points to MatchReport string IDs")
+        if report_id in locks:
+            raise ValueError(f"more than one live lock maps to report point {report_id!r}")
+        if report_id not in report_ids:
+            raise KeyError(report_id)
+        locks[report_id] = point
+
+    out = copy.deepcopy(scoring)
+    published = {p["point_id"]: p for p in out["published"]["points"]}
+    overrides = out["user_overrides"]
+    existing = {row["point_id"]: row for row in overrides if row["scope"] == "point_winner"}
+    override_ids = {row["id"] for row in overrides}
+    for report_id, point in locks.items():
+        row = published[report_id]
+        winner = point["winner"]
+        if report_id in existing:
+            existing[report_id]["value"] = winner
+        else:
+            model = row["winner"]
+            prior = point.get("model_value_at_lock", model.get("value") if model.get("source") == "model" else None)
+            override_id = f"point-winner-{report_id}"
+            while override_id in override_ids:
+                override_id += "-lock"
+            override_ids.add(override_id)
+            overrides.append({
+                "id": override_id, "scope": "point_winner", "point_id": report_id,
+                "value": winner, "source": "user", "locked": True,
+                "model_value_at_lock": prior if prior in ("A", "B") else None,
+            })
+        row["winner"] = {"state": "measured", "confidence": 1.0, "source": "user", "value": winner, "locked": True}
+    return out
 
 
 def project_locked(current, model_value):
