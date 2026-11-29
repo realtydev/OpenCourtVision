@@ -353,3 +353,54 @@ def test_initialize_pose_searches_paint_once_and_abstains_if_both_fits_pass(monk
     assert searches == [10]
     assert len(fits) == 2 and all(fit is not None for fit in fits)
     assert pose is None
+
+
+def test_visible_posts_initialize_and_restore_stereo_after_a_camera_bump():
+    from opencourtvision.research.unconstrained.court_calibration import CourtPose
+    from opencourtvision.research.unconstrained.court_observations import ViewObservation
+    from opencourtvision.research.unconstrained.court_tracks import triangulate_tracks
+
+    eye = (19.5, 12, 6.5)
+    fixed = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    moved = physics3d.Camera.look_at(eye, np.array(TARGET) + [0, 1.5, 0], 900, SIZE)
+    names = ("net_left_doubles_support", "net_right_doubles_support")
+    world = np.array([COURT_LANDMARKS[name] for name in names])
+    fixed_frame, moved_frame = map(render_markings, (fixed, moved))
+    for image, camera in ((fixed_frame, fixed), (moved_frame, moved)):
+        render_support_posts(image, camera.project(world), camera.project(world * [1, 1, 0]), (30, 220))
+
+    motion_size = (160, 90)
+    a, b = (cv2.resize(frame, motion_size, interpolation=cv2.INTER_AREA) for frame in (fixed_frame, moved_frame))
+    times = np.arange(120) / 6
+    source_times = times + 3
+    motion = camera_motion.analyze([a] * 60 + [b] * 60, source_times)
+    assert motion["events"][0][1] == "bump"
+
+    frames = PaintFrames([None] * len(times))
+    supports = [None] * len(times)
+    for i, camera, image in (
+        (0, fixed, fixed_frame), (30, fixed, fixed_frame), (60, moved, moved_frame),
+        (84, moved, render_markings(moved)), (90, moved, moved_frame), (100, moved, None),
+    ):
+        frames[i] = image
+        supports[i] = dict(zip(names, camera.project(world)))
+    poses = fit_view_timeline(source_times, [None] * len(times), motion, intrinsics=fixed.K, image_size=SIZE,
+                              paint_frames=frames, motion_image_size=motion_size, net_supports=supports)
+    assert 60 not in frames.reads  # Unreliable exposures never seed a pose.
+    assert frames.reads.count(90) == 1
+    assert poses[0] is not None and poses[0].fitted_at_s == source_times[0]
+    assert all(pose is None for pose in poses[60:90])
+    assert poses[90] is not None and poses[90].fitted_at_s == source_times[90]
+    assert poses[100] is None
+
+    lead = physics3d.Camera.look_at([2, -15, 6], TARGET, 900, SIZE)
+    ball = [5, 8, 2]
+    selected = (59, 60, 84, 89, 90, 99, 100)
+    first = [ViewObservation(times[i], lead.project(ball), CourtPose(lead, times[i], 0.0)) for i in selected]
+    second = [
+        ViewObservation(source_times[i], (fixed if i < 60 else moved).project(ball), poses[i])
+        for i in selected
+    ]
+    points = triangulate_tracks(first, second, first_offset_s=0, second_offset_s=-3, sync_error_bound_s=0.001)
+    np.testing.assert_allclose([point.t_s for point in points], times[[59, 90, 99]], atol=1e-12)
+    np.testing.assert_allclose([point.xyz_m for point in points], [ball] * 3, atol=0.02)

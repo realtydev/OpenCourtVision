@@ -241,7 +241,7 @@ def refit_planar_court_pose(
 
 def fit_view_timeline(
     times_s, observations, motion, *, intrinsics, image_size, max_offset_px=CAM["DRIFT_PX"], max_fit_age_s=MAX_FIT_AGE_S,
-    paint_frames=None, motion_image_size=None,
+    paint_frames=None, motion_image_size=None, net_supports=None,
 ):
     """Return a fresh CourtPose or None for each sample on one view's timeline.
 
@@ -259,6 +259,12 @@ def fit_view_timeline(
     after a successful initial calibration with elevated support. A supplied
     frame that fails to support a pose clears the active fit. Use None at
     indices where no paint search is requested.
+
+    Optionally supply a same-length net_supports sequence of labelled cord
+    support pixel mappings or None alongside paint_frames. At a reliable
+    sample without explicit landmarks, the matching image can supply a post
+    foot and paint for a new support-backed fit. A requested post fit without
+    an image or sufficient evidence clears the active pose.
     """
     times = np.asarray(times_s, dtype=float)
     offsets = np.asarray(motion["offset"], dtype=float)
@@ -275,6 +281,11 @@ def fit_view_timeline(
         raise ValueError("max_fit_age_s must be finite and positive")
     if (paint_frames is None) != (motion_image_size is None):
         raise ValueError("paint frames require the motion image size")
+    if net_supports is not None:
+        if paint_frames is None or len(net_supports) != len(times):
+            raise ValueError("net supports require paint frames and must match the sample times")
+        from .net_posts import initialize_court_pose_from_visible_posts
+
     if paint_frames is not None:
         from .court_paint import observe_court_paint
 
@@ -299,6 +310,19 @@ def fit_view_timeline(
                 active = None
             if landmarks is not None:
                 active = fit_court_pose(landmarks, intrinsics=intrinsics, image_size=image_size, t_s=sample_time)
+                if active is not None:
+                    reference = seed_pose = active
+                    anchor_offset = offset
+            elif net_supports is not None and (supports := net_supports[i]) is not None:
+                frame = paint_frames[i]
+                active = None
+                if frame is not None:
+                    frame = np.asarray(frame)
+                    if frame.shape != tuple(image_size)[::-1]:
+                        raise ValueError("paint frame size must match the calibrated image size")
+                    active = initialize_court_pose_from_visible_posts(
+                        frame, supports, intrinsics=intrinsics, t_s=sample_time,
+                    )
                 if active is not None:
                     reference = seed_pose = active
                     anchor_offset = offset
