@@ -9,6 +9,7 @@ Subcommands:
 Examples:
   ocv-pose extract match.mp4 --rallies work/rallies.json --out work/kp_near.npz
   ocv-pose analyze work/kp_near.npz --rallies work/rallies.json --court 412,1820,3420,1830,2610,640,1240,636 --out work/pose.json
+  ocv-pose analyze work/kp_far.npz --player far --match-hands match_hands.json --hand auto --rallies work/rallies.json --out pose_far.json
   ocv-pose compare spring/*.json:spring autumn/*.json:autumn --metrics contact_cm finish_cm --kind forehand
 """
 import argparse
@@ -63,14 +64,30 @@ def cmd_analyze(A):
     from ..pose.estimate import load_keypoints
     d = load_keypoints(A.keypoints)
     params = dict(rallies=A.rallies, court=A.court, hand=A.hand, k=A.k, syllables=not A.no_syllables)
-    fn = lambda: analyze(d["kp"], d["fps"], _hits(A.rallies), _court(A.court), A.hand, A.k, do_syllables=not A.no_syllables)
     inputs = [A.keypoints] + ([A.rallies] if A.rallies else [])
+    match_hands = None
+    if A.match_hands:
+        with open(A.match_hands, encoding="utf-8") as source:
+            match_hands = json.load(source)
+        if not isinstance(match_hands, dict):
+            raise ValueError("match-hands JSON must map player IDs to left or right")
+        inputs.append(A.match_hands)
+        params["match_hands"] = match_hands
+    if A.player != "near" or A.hand_diagnostics:
+        params.update(player=A.player, hand_diagnostics=A.hand_diagnostics)
+
+    def fn():
+        return analyze(d["kp"], d["fps"], _hits(A.rallies), _court(A.court), A.hand, A.k, player=A.player,
+                       do_syllables=not A.no_syllables, match_hands=match_hands, hand_diagnostics=A.hand_diagnostics)
     res, key, hit = StageCache(A.work).run("pose", fn, inputs, params) if A.work else (fn(), None, False)
     if A.out: json.dump(res, open(A.out, "w"), indent=1, default=float)
     ev = res["events"]
-    print(json.dumps(dict(strokes=len(res["strokes"]), verified_events=sum(e["verified"] for e in ev), events=len(ev),
-                          footwork=res["footwork"], syllable_instances=len(res.get("syllables", {}).get("instances", [])),
-                          cache=dict(key=key, hit=hit) if key else None, out=A.out), indent=1))
+    summary = dict(strokes=len(res["strokes"]), verified_events=sum(e["verified"] for e in ev), events=len(ev),
+                   footwork=res["footwork"], syllable_instances=len(res.get("syllables", {}).get("instances", [])),
+                   cache=dict(key=key, hit=hit) if key else None, out=A.out)
+    if "handedness" in res:
+        summary["handedness"] = res["handedness"]
+    print(json.dumps(summary, indent=1))
 
 
 def cmd_compare(A):
@@ -120,7 +137,11 @@ def main(argv=None):
     a.add_argument("keypoints"); a.add_argument("--out")
     a.add_argument("--rallies", help="rallies.json / hits JSON from ocv-swingcut (contact times; enables verification)")
     a.add_argument("--court", help="court corners px: near-left,near-right,far-right,far-left as x1,y1,...,x4,y4")
-    a.add_argument("--hand", choices=("right", "left"), default="right")
+    a.add_argument("--hand", choices=("right", "left", "auto"), default="right",
+                   help="tracked player's hand, or infer it from audio-anchored pose (default right)")
+    a.add_argument("--hand-diagnostics", action="store_true", help="flag suspected hand switches and check backhand grip")
+    a.add_argument("--player", choices=("near", "far"), default="near", help="player represented in the keypoints file")
+    a.add_argument("--match-hands", help='match JSON mapping player to hand, e.g. {"near":"right","far":"left"}; takes precedence')
     a.add_argument("--k", type=int, default=12, help="number of movement syllables")
     a.add_argument("--no-syllables", action="store_true")
     a.add_argument("--work", help="work dir for the content-hash stage cache")

@@ -29,9 +29,8 @@ def scale_cm(kp, court=None, torso_cm=52.0):
 
 def stroke_metrics(kp, fps, st, court=None, hand="right", torso_cm=52.0, finish_win=0.6):
     """kp (T,17,2); st: dict(t, kind, ...) from strokes.strokes. Returns a new dict with the metrics added."""
-    n = len(kp); i = _i(st["t"], fps, n); cm = scale_cm(kp, court, torso_cm)[i]
-    hw = J["r_wrist" if hand == "right" else "l_wrist"]
-    hc, sc, g = hip_center(kp), shoulder_center(kp), ground_point(kp)
+    n = len(kp); i = _i(st["t"], fps, n)
+    g = ground_point(kp)
     lf, rf = foot_point(kp, "l"), foot_point(kp, "r")
     out = dict(st)
     if court is not None:
@@ -39,6 +38,12 @@ def stroke_metrics(kp, fps, st, court=None, hand="right", torso_cm=52.0, finish_
         cx, cy = court.to_court(g[i]); out["court_x"], out["court_y"] = round(float(cx), 2), round(float(cy), 2)
     else:
         d = rf[i] - lf[i]; out["stance_deg"] = round(float(np.degrees(np.arctan2(abs(d[1]), abs(d[0])))), 1)
+    if hand is None:
+        out.update(contact_cm=None, finish_cm=None, lean_cm=None)
+        return out
+    cm = scale_cm(kp, court, torso_cm)[i]
+    hw = J["r_wrist" if hand == "right" else "l_wrist"]
+    hc, sc = hip_center(kp), shoulder_center(kp)
     out["contact_cm"] = round(float(np.hypot(*(kp[i, hw] - hc[i])) * cm), 1)
     j = _i(st["t"] + finish_win, fps, n)
     rise = (sc[i:j + 1, 1] - kp[i:j + 1, hw, 1])               # image y grows downward
