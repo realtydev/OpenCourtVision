@@ -16,6 +16,7 @@ OCV should feel like a modern coaching partner, not a research tool with a form 
 - **Automatic insights** after each match: what stood out, what slipped, and what to try next, still grounded in local data.
 - **Natural-language search** over points, for example "show my double faults on break points."
 - **Polished design.** Visual design gets its own pass (design tokens and theming first, so a later design system can land without a rewrite).
+- **Accountability on contentious calls.** Disputed line calls are a real pain point in matches, and having the recording keeps people accountable — the video is the evidence that settles it.
 
 AI features are optional. The core app works offline with those settings off. No paid service is required, and no API keys belong in the repository.
 
@@ -158,6 +159,14 @@ Later-phase roadmap item, tied to the sharing/social layer — this is the piece
 - **Premium OCV hosting (paid option):** alongside bring-your-own hosting, OCV can offer its own hosting as a paid tier for people who don't want to manage their own storage. Bring-your-own is the free default; premium hosting is the paid alternative. Pricing and provider choice are open questions to think through later — no prices and no provider picked now — including per-GB storage and bandwidth costs, which provider, and what tier structure.
 
 Trade-offs to acknowledge honestly: playback has to work across varied hosts (public links, signed or expiring URLs, different providers); a video disappears from the feed if the owner's storage goes away or the link expires; and the experience is only as reliable as each owner's hosting. That is the price of not running a central video service — and it is the point: sustainability comes from not hosting everything centrally.
+
+## Partnerships (later)
+
+Later-phase partnership targets, tied to the leagues/tournaments and network-growth part of the vision. No outreach yet and no existing relationships — these are the partnerships to pursue when the product reaches that stage.
+
+- **UTR (Universal Tennis Rating)** — ratings, tournaments, and distribution to players. UTR as it stands is thin — just matches and some tournaments — and OCV is what would make it compelling, by adding the video, scoring, clips, and labeling layer on top. UTR is the distribution and ratings partner whose product OCV would elevate, not a model to copy.
+- **USTA** — tournaments, leagues, and rankings/distribution in the US, for the leagues/tournaments stage.
+- **Cisco** — infrastructure and sponsorship.
 
 ## Bring your own storage
 
