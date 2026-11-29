@@ -170,6 +170,17 @@ Later-phase partnership targets, tied to the leagues/tournaments and network-gro
 - **USTA** — tournaments, leagues, and rankings/distribution in the US, for the leagues/tournaments stage.
 - **Cisco** — infrastructure and sponsorship.
 
+## Business model (likely)
+
+The likely model — not a final decision: a free service supported by ads and bring-your-own hosting, with some premium features, then more marketing and sponsorship revenue as the network grows and companies want to reach the user base.
+
+- **Free core:** the local app and BYO hosting stay free; ads support the hosted service.
+- **Premium features:** including the premium OCV hosting tier (see above).
+- **Marketing and sponsorships:** as the network grows, companies pay to reach the player base.
+- **Store / marketplace (later):** OCV hosts a marketplace where tennis brands sell products to its players, as part of network monetization. No commission rates or vendors specified here — just the shape.
+
+Open question for later: where ads live. The hosted feed/service is where ads would go; the local-only UI stays ad-free.
+
 ## Bring your own storage
 
 This section is **plan / design direction**, not a shipped feature. Nothing here is in the current app or in phase 1 `ocv ui` (which has not shipped yet).
