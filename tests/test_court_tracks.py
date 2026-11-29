@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
-from opencourtvision.multi_angle.sync import compute_sync_offset
 
+from opencourtvision.multi_angle.sync import compute_sync_offset
 from opencourtvision.research.unconstrained import physics3d
 from opencourtvision.research.unconstrained.court_calibration import CourtPose
 from opencourtvision.research.unconstrained.court_observations import ViewObservation
