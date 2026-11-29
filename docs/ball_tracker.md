@@ -1,7 +1,10 @@
 # Own ball tracker (phase 1)
 
 Status: research, draft. Code in `opencourtvision/ball/own/` (model, physics, fast paths) and `tools/ball_tracker/`
-(Mac pipeline). Labels, footage and trained weights are private and never committed.
+(Mac pipeline). Labels, footage and trained weights are private and never committed. The code stays MIT.
+Weights and checkpoints the project publishes from this tracker are CC BY-NC 4.0
+([LICENSE-MODELS-DATA](../LICENSE-MODELS-DATA)). This tracker is not a row in `models/registry.yaml`. That file
+lists third-party models only, and those rows are unchanged.
 
 ## Licence check (18 Oct 2026, GitHub licence metadata + LICENSE files)
 

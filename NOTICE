@@ -2,6 +2,9 @@ OpenCourtVision / Vamos
 Copyright (c) 2026 Antony Vo
 
 The source of this distribution is licensed under the MIT License. See LICENSE.
+Weights and checkpoints published by the OpenCourtVision project, and labelled
+datasets and annotations published by the maintainer, are CC BY-NC 4.0. See
+LICENSE-MODELS-DATA.
 This notice is the list of third-party licences named in models/registry.yaml.
 It does not relicense those components.
 
