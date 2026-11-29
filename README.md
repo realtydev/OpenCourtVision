@@ -108,12 +108,21 @@ See `requirements.txt` (pip) or `pyproject.toml` extras: `reel`, `stt`, `trackne
 
 ### `ocv ui`: local web UI
 
+`ocv ui` is the local web app for working with a match: import a video, run
+the pipeline, review points on a score timeline, correct them, and save labels.
+Everything runs on your machine — the server binds `127.0.0.1` only, with no
+accounts, no upload, and no telemetry.
+
 ```bash
-ocv ui                    # local-only server on http://127.0.0.1:8766/, opens the browser
+pip install -e ".[dev]"   # or: pip install -e .
+ocv ui                    # serves http://127.0.0.1:8766/ and opens the browser
 ```
 
-Import a match video, auto-run the pipeline, review points on a score
-timeline, correct them, and save labels. See [docs/ocv-ui.md](docs/ocv-ui.md).
+Import by drag-and-drop (or register an existing local path), analyze, then
+review and correct points. Corrections save as `ocv.point_labels.v1`
+(`<video-stem>.labels.json`) for `ocv eval`. See [docs/ocv-ui.md](docs/ocv-ui.md)
+for the full flow, options (`--port`, `--data`, `--engine`, `--allow-root`),
+and keyboard shortcuts.
 
 ### `ocv-swingcut`: full match pipeline
 
