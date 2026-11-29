@@ -245,8 +245,8 @@ def fit_view_timeline(
                 if active is not None:
                     reference = seed_pose = active
                     anchor_offset = offset
-            elif paint_frames is not None and paint_frames[i] is not None and reference is not None:
-                frame = np.asarray(paint_frames[i])
+            elif paint_frames is not None and reference is not None and (frame := paint_frames[i]) is not None:
+                frame = np.asarray(frame)
                 if frame.shape != reference.camera.image_size[::-1]:
                     raise ValueError("paint frame size must match the calibrated image size")
                 seed_h = seed_pose.camera.P[:, (0, 1, 3)].copy()

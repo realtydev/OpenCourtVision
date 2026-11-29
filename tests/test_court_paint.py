@@ -85,6 +85,18 @@ def test_seed_homography_is_scale_invariant_and_must_be_invertible():
         observe_court_paint(gray, np.zeros((3, 3)))
 
 
+class PaintFrames(list):
+    """Observe indexing the same way a caller supplying lazy images can."""
+
+    def __init__(self, frames):
+        super().__init__(frames)
+        self.reads = []
+
+    def __getitem__(self, index):
+        self.reads.append(index)
+        return super().__getitem__(index)
+
+
 def test_timeline_recovers_pose_from_visible_paint_after_real_motion_event():
     eye = (2, -15, 6)
     fixed = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
@@ -99,13 +111,14 @@ def test_timeline_recovers_pose_from_visible_paint_after_real_motion_event():
     observations = [None] * len(times)
     initial_labels = {name: fixed.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
     observations[0] = observations[30] = initial_labels
-    frames = [None] * len(times)
+    frames = PaintFrames([None] * len(times))
     frames[84] = np.full_like(moved_frame, 85)
     frames[90] = moved_frame
     frames[100] = np.full_like(moved_frame, 85)
 
     poses = fit_view_timeline(times, observations, motion, intrinsics=fixed.K, image_size=SIZE,
                               paint_frames=frames, motion_image_size=motion_size)
+    assert frames.reads.count(90) == 1
     assert poses[59] is not None
     assert all(pose is None for pose in poses[60:90])
     recovered = poses[90]
@@ -119,9 +132,10 @@ def test_timeline_recovers_pose_from_visible_paint_after_real_motion_event():
 def test_timeline_does_not_make_first_pose_from_paint_alone():
     camera = physics3d.Camera.look_at([2, -15, 6], TARGET, 900, SIZE)
     motion = {"offset": [[0, 0]], "unstable": [False], "reliable": [True], "events": []}
-    frames = [render_markings(camera)]
+    frames = PaintFrames([render_markings(camera)])
 
     assert fit_view_timeline([0], [None], motion, intrinsics=camera.K, image_size=SIZE,
                              paint_frames=frames, motion_image_size=SIZE) == [None]
+    assert frames.reads == []
     with pytest.raises(ValueError, match="motion image size"):
         fit_view_timeline([0], [None], motion, intrinsics=camera.K, image_size=SIZE, paint_frames=frames)
