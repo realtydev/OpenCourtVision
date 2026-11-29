@@ -19,6 +19,7 @@ from opencourtvision.api.match_report import (
     SCHEMA_VERSION,
     LockedScoreError,
     apply_model_rescore,
+    apply_point_winner_locks,
     bin_bounce_heatmap,
     load_schema,
     make_court_fit,
@@ -298,6 +299,70 @@ def test_user_score_lock_is_not_rewritten(reports):
         apply_model_rescore(scoring, {"points": {unlocked["point_id"]: {"winner": {
             "value": "A", "state": "measured", "confidence": 1, "source": "user", "locked": True,
         }}}})
+
+
+def test_live_point_lock_projects_to_report_and_survives_a_model_rescore(reports, validator):
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    scoring = report["scoring"]
+    before = json.dumps(scoring)
+    model_points = [point for point in scoring["published"]["points"] if point["winner"]["source"] == "model"]
+    report_id, next_report_id = (point["point_id"] for point in model_points[:2])
+    live = api.analyze(None, {"engine": "stub"})
+    live_point = live.points[0]
+    live_id, first_winner = live_point["id"], live_point["winner"]
+    flip = "B" if first_winner == "A" else "A"
+    ids = {live_id: report_id}
+
+    confirmed = api.reinfer(live, [{"kind": "point_winner", "point": live_id, "value": first_winner, "source": "confirm"}])
+    projected = apply_point_winner_locks(scoring, confirmed.points, point_ids=ids)
+    corrected = api.reinfer(confirmed, [{"kind": "point_winner", "point": live_id, "value": flip}])
+    corrected_scoring = apply_point_winner_locks(projected, corrected.points, point_ids=ids)
+
+    def winner_cell(scoring_object, point_id):
+        return next(point["winner"] for point in scoring_object["published"]["points"] if point["point_id"] == point_id)
+
+    lock = winner_cell(corrected_scoring, report_id)
+    override = corrected_scoring["user_overrides"][-1]
+    assert lock == {"state": "measured", "confidence": 1.0, "source": "user", "value": flip, "locked": True}
+    assert override == {
+        "id": projected["user_overrides"][-1]["id"], "scope": "point_winner", "point_id": report_id,
+        "value": flip, "source": "user", "locked": True, "model_value_at_lock": first_winner,
+    }
+    assert len(corrected_scoring["user_overrides"]) == len(scoring["user_overrides"]) + 1
+    other_winner = "B" if winner_cell(scoring, next_report_id)["value"] == "A" else "A"
+    rescored = apply_model_rescore(corrected_scoring, {"points": {
+        report_id: {"winner": {"state": "measured", "confidence": 0.99, "value": first_winner}},
+        next_report_id: {"winner": {"state": "measured", "confidence": 0.99, "value": other_winner}},
+    }})
+
+    assert json.dumps(winner_cell(rescored, report_id)) == json.dumps(lock)
+    assert json.dumps(rescored["user_overrides"]) == json.dumps(corrected_scoring["user_overrides"])
+    assert winner_cell(rescored, next_report_id)["value"] == other_winner
+    assert json.dumps(scoring) == before
+    report["scoring"] = rescored
+    validator.validate(json.loads(json.dumps(report, allow_nan=False)))
+
+
+def test_skipped_live_winner_does_not_create_report_lock(reports):
+    scoring = reports["tennis_singles.json"]["scoring"]
+    skipped = api.reinfer(api.analyze(None, {"engine": "stub"}), [{"item_id": "pw-1", "value": "skip"}])
+
+    assert apply_point_winner_locks(scoring, skipped.points) == scoring
+
+
+def test_live_lock_projection_rejects_wrong_or_duplicate_point_ids(reports):
+    scoring = reports["tennis_singles.json"]["scoring"]
+    before = json.dumps(scoring)
+    report_id = scoring["published"]["points"][0]["point_id"]
+    points = [{"id": i, "winner_src": "user", "winner": "A"} for i in (1, 2)]
+
+    with pytest.raises(ValueError, match="MatchReport string IDs"):
+        apply_point_winner_locks(scoring, points)
+    with pytest.raises(KeyError, match="missing"):
+        apply_point_winner_locks(scoring, points, point_ids={1: report_id, 2: "missing"})
+    with pytest.raises(ValueError, match="more than one live lock"):
+        apply_point_winner_locks(scoring, points, point_ids={1: report_id, 2: report_id})
+    assert json.dumps(scoring) == before
 
 
 def test_final_sets_user_lock_survives_model_rescore(reports):

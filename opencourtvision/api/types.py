@@ -67,7 +67,7 @@ class Correction:
     @classmethod
     def parse(cls, c):
         if isinstance(c, Correction):
-            return c
+            c = asdict(c)
         if not isinstance(c, dict):
             raise InvalidCorrection("correction must be an object")
         bad = [k for k in c if FORBIDDEN_KEY.search(str(k))]

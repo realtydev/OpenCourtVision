@@ -4,6 +4,7 @@ import os
 import shutil
 import tempfile
 
+from ..scoring.rules import USER_WINNER_SOURCES
 from . import features as feat
 from . import fixtures
 from .types import API_VERSION, CORRECTION_KINDS, Correction, InvalidCorrection, MatchResult, valid_value
@@ -89,8 +90,8 @@ def _players(meta):
             dict(id="B", team=teams[1], side="far", identity="court_side_role")]
 
 
-def _derive(points, meta, quality, fixed=()):
-    tl, states = score_timeline(points, meta)
+def _derive(points, meta, quality, fixed=(), scored=None):
+    tl, states = score_timeline(points, meta) if scored is None else scored
     try:
         plan = reel_plan_for(points, states, meta)
     except Exception as e:                       # too few points etc.: no reel yet, say why
@@ -171,7 +172,7 @@ def analyze(video, opts=None):
 def _resolve(c, match):
     kind, point = c.kind, c.point
     if c.item_id:
-        it = next((x for x in match.uncertain_queue if x["id"] == c.item_id), None)
+        it = next((x for x in match.uncertain_queue or () if x["id"] == c.item_id), None)
         if it is not None:
             kind, point = it["kind"], it["point"]
         else:
@@ -188,16 +189,14 @@ def _resolve(c, match):
     return kind, point
 
 
-def reinfer(match, corrections):
-    """Apply one-tap fixes and recompute everything downstream (score timeline, queue, clips, reel plan). Pure: returns a
-    new MatchResult and never mutates `match`; all-or-nothing (one bad correction rejects the batch). Persisting the fix
-    (session/fixes, opt-in collector upload) is the caller's job."""
+def rescore_corrections(match, corrections):
+    """Apply a correction batch and replay scores without clip, reel or feature derivation."""
     if isinstance(match, dict):
         match = MatchResult.from_dict(match)
     cs = [Correction.parse(c) for c in (corrections or [])]
     resolved = [(c, *_resolve(c, match)) for c in cs]
     pts = copy.deepcopy(match.points)
-    meta = copy.deepcopy(match.meta)
+    meta = copy.deepcopy(match.meta or {})
     meta.pop("notes", None)
     fixed = list(meta.get("fixed") or [])
     by = {p["id"]: p for p in pts}
@@ -205,10 +204,17 @@ def reinfer(match, corrections):
     for c, kind, point in resolved:
         p = by[point]
         if kind == "point_winner":
-            if c.value == "skip":
-                p["winner"], p["winner_src"], p["winner_confidence"] = None, c.source, 1.0
-            else:
-                p["winner"], p["winner_src"], p["winner_confidence"] = c.value, c.source, 1.0
+            prior_source = p.get("winner_src")
+            was_user = prior_source in USER_WINNER_SOURCES
+            from_user = c.source in USER_WINNER_SOURCES
+            if c.source == "watch" and was_user:
+                continue
+            if from_user and not was_user and prior_source != "watch":
+                before = p.get("winner")
+                p.setdefault("model_value_at_lock", before if before in ("A", "B") else None)
+            p["winner"] = None if c.value == "skip" else c.value
+            p["winner_src"] = "user" if from_user else c.source
+            p["winner_confidence"] = 1.0
         elif kind == "bounce":
             p["bounce"], p["bounce_confidence"] = c.value, 1.0
         elif kind == "player_id":
@@ -221,7 +227,16 @@ def reinfer(match, corrections):
         if fid not in fixed: fixed.append(fid)
     meta["fixed"] = fixed
     meta["n_corrections"] = int(meta.get("n_corrections") or 0) + len(resolved)
-    return _derive(pts, meta, meta.get("quality") or {}, fixed=fixed)
+    return pts, meta, score_timeline(pts, meta)
+
+
+def reinfer(match, corrections):
+    """Apply one-tap fixes and recompute the score timeline, queue, clips and reel plan.
+
+    A bad correction rejects the whole batch. The caller owns persistence.
+    """
+    points, meta, scored = rescore_corrections(match, corrections)
+    return _derive(points, meta, meta.get("quality") or {}, fixed=meta["fixed"], scored=scored)
 
 
 def render(match, preset="vamos_clean_v1", opts=None):

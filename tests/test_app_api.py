@@ -1,9 +1,13 @@
 """Vamos app engine API: tiers, quality hints, fix screen, taps, retrain gate, share/delete."""
 import json
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
+from opencourtvision import api
 from opencourtvision.app import quality, review, share, taps, tiers
 from opencourtvision.app import session as sess
 from opencourtvision.app.retrain import train_adapter
@@ -55,6 +59,74 @@ def test_watch_taps_weak_labels(tmp_path):
     assert doc["points"][0]["winner_src"] == "watch"
     assert doc["points"][0]["winner_confidence"] == 0.6
     assert doc["points"][0]["favorite"] is True
+
+
+def test_review_point_fix_replays_old_session_scores_and_keeps_existing_tap_locks(tmp_path):
+    doc = sess.new_session(str(tmp_path), "/tmp/fake.mp4")
+    doc["points"] = [
+        {"id": 1, "first_hit": 10.0, "last_hit": 12.0, "winner": "A", "winner_src": "engine", "winner_confidence": 0.4},
+        {"id": 2, "first_hit": 30.0, "last_hit": 32.0, "winner": "B", "winner_src": "confirm", "winner_confidence": 0.8},
+        {"id": 3, "first_hit": 50.0, "last_hit": 52.0, "winner": "B", "winner_src": "engine", "winner_confidence": 0.6},
+    ]
+    review.build_queue(doc)
+    sess.save(doc)
+    path = Path(sess.path_of(doc))
+    prior = path.read_bytes()
+
+    ex = review.apply_fix(doc, "pw-1", "B", source="confirm")
+
+    assert doc["points"][0]["winner_src"] == "user"
+    assert doc["points"][0]["model_value_at_lock"] == "A"
+    assert ex["source"] == "confirm"
+    assert ex["score_timeline"] == doc["score_timeline"]
+    assert ex["score_timeline"][1]["before"]["pts"] == [0, 1]
+    assert ex["score_timeline"][2]["after"]["pts"] == [0, 3]
+    assert [item["id"] for item in review.build_queue(doc)] == ["pw-3"]
+    assert path.read_bytes() == prior
+    assert "score_timeline" not in review.list_fixes(doc)[0]
+
+    taps.ingest(doc, [{"t_s": 10.0, "team": "A", "kind": "point"}, {"t_s": 30.0, "team": "A", "kind": "point"}])
+    assert [point["winner"] for point in doc["points"]] == ["B", "B", "B"]
+    assert doc["score_timeline"] == ex["score_timeline"]
+    taps.ingest(doc, [{"t_s": 50.0, "team": "A", "kind": "point"}])
+    assert doc["score_timeline"][2]["after"]["pts"] == [1, 2]
+    taps.ingest(doc, [{"t_s": 51.0, "kind": "undo"}])
+    assert doc["score_timeline"][2]["after"]["pts"] == [0, 2]
+    assert doc["score_timeline"][2]["note"] == "winner_unknown"
+    sess.save(doc)
+    assert sess.load(str(tmp_path))["score_timeline"] == doc["score_timeline"]
+    assert not path.with_name("session.json.tmp").exists()
+
+
+def test_invalid_review_winner_does_not_write_a_fix(tmp_path):
+    doc = sess.new_session(str(tmp_path), "/tmp/fake.mp4")
+    doc["points"] = [{"id": 1, "first_hit": 10.0, "last_hit": 12.0, "winner": "A"}]
+    review.build_queue(doc)
+    before = json.dumps(doc)
+
+    with pytest.raises(api.InvalidCorrection):
+        review.apply_fix(doc, "pw-1", {"face_embedding": [1.0]})
+
+    assert json.dumps(doc) == before
+    assert review.list_fixes(doc) == []
+
+
+def test_cli_fix_persists_replayed_scores_and_returns_them(tmp_path):
+    doc = sess.new_session(str(tmp_path), "/tmp/fake.mp4")
+    doc["points"] = [{"id": 1, "first_hit": 10.0, "last_hit": 12.0, "winner": "A"}]
+    review.build_queue(doc)
+    sess.save(doc)
+
+    result = subprocess.run(
+        [sys.executable, "-m", "opencourtvision.app", "fix", str(tmp_path), "--item", "pw-1", "--value", "B"],
+        capture_output=True, check=True, text=True,
+    )
+
+    payload = json.loads(result.stdout)
+    persisted = sess.load(str(tmp_path))
+    assert payload["kind"] == "point_winner"
+    assert payload["score_timeline"] == persisted["score_timeline"]
+    assert persisted["score_timeline"][0]["after"]["pts"] == [0, 1]
 
 
 def test_retrain_rollback_gate(tmp_path):

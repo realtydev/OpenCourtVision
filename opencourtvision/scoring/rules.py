@@ -13,6 +13,7 @@ from .formats import ScoringFormat, _deciding_after, game_point_state
 NEG = -1e18
 OTHER = {"A": "B", "B": "A"}
 EPS = 1e-6
+USER_WINNER_SOURCES = frozenset(("user", "confirm"))
 
 
 # ---------------------------------------------------------------- state machine
@@ -200,6 +201,13 @@ class PointEvidence:
     calls: tuple = ()                # more callouts heard in this between-point window (partner repeats, other courts)
     confirmed: str = None            # 'A' / 'B' / 'skip' from the user: hard evidence
     meta: dict = field(default_factory=dict, compare=False, hash=False)
+
+    def with_winner_lock(self, point):
+        """Apply a human A/B lock from a live point while keeping the existing observations."""
+        if point.get("winner_src") not in USER_WINNER_SOURCES or "winner" not in point:
+            return self
+        winner = point["winner"]
+        return replace(self, confirmed=winner if winner in ("A", "B") else None)
 
 
 def _obs_ll(o, truth):
