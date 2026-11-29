@@ -270,7 +270,8 @@ tolerances, with side-specific recall. All rates use fractions from 0 to 1.
 For the equivalent out-of-frame rate per 100 checked exposures, multiply by
 100. For each metric the report gives both arms' numerators and denominators
 and the candidate-minus-baseline difference. Recall also gives the difference
-when each match with a defined rate in both arms carries equal weight.
+when each match with a defined rate in both arms carries equal weight. The
+per-match summaries retain each arm's underlying counts.
 
 The 95% percentile intervals resample whole matches, with replacement, using
 the same draw for both arms. All windows in a drawn match contribute together.

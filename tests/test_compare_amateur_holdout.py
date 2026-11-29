@@ -40,6 +40,8 @@ def test_pooled_and_equal_match_delta_and_paired_interval():
     report = compare_holdout(*inputs, resamples=512, seed=4)
     assert report["matches"] == 2
     assert report["windows"] == 3
+    assert report["by_match"]["large"]["candidate"]["ball"]["raw"]["visible"] == 9
+    assert report["by_match"]["small"]["baseline"]["ball"]["raw"]["recall"] == 1.0
     recall = report["ball"]["raw"]["recall"]
     assert recall["baseline"] == {"numerator": 1, "denominator": 10, "value": 0.1}
     assert recall["candidate"] == {"numerator": 9, "denominator": 10, "value": 0.9}

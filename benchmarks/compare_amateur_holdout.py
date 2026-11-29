@@ -133,6 +133,10 @@ def compare_holdout(
         "schema": SCHEMA, "dataset_revision": scores[0]["dataset_revision"],
         "split": split, "include_secondary": include_secondary,
         "matches": count, "windows": len(scores[0]["by_window"]), "resamples": resamples, "seed": seed,
+        "by_match": {
+            match_id: {"baseline": baseline_summary, "candidate": candidate_summary}
+            for match_id, baseline_summary, candidate_summary in zip(match_ids, *matches, strict=True)
+        },
         "ball": {source: _ball(_counts(matches, lambda row: row["ball"][source]), weights) for source in BALL_SOURCES},
         "events": {
             str(ms): {
