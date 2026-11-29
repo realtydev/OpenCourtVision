@@ -131,6 +131,63 @@ def fit_court_pose(observations, *, intrinsics, image_size, t_s, max_reprojectio
     return CourtPose(camera, float(t_s), error) if error <= max_reprojection_px else None
 
 
+def initialize_court_pose_from_net_anchors(
+    gray, support_pixels, *, foot_support, foot_pixel, intrinsics, t_s, search_px=16, max_reprojection_px=MAX_REPROJECTION_PX,
+):
+    """Propose a first pose from two opposite cord supports and one post foot.
+
+    Supply independently labelled, undistorted pixels in the shared frame.
+    Check each three-point pose against paint measured in this image, then
+    recheck the foot against the refined pose. Ambiguous or unsupported views
+    return None. The foot is the ground point directly beneath its support.
+    """
+    gray = np.asarray(gray)
+    if gray.ndim != 2 or gray.dtype != np.uint8 or min(gray.shape) < 24:
+        raise ValueError("court initialization requires a uint8 grayscale frame")
+    if len(support_pixels) != 2 or foot_pixel is None:
+        return None
+    if foot_support not in support_pixels or any(
+        name not in COURT_LANDMARKS or COURT_LANDMARKS[name][2] == 0 for name in support_pixels
+    ):
+        raise ValueError("use labelled net cord supports and name the measured support foot")
+    K, size, xyz, uv = _fit_inputs(support_pixels, intrinsics, gray.shape[::-1], t_s, max_reprojection_px)
+    if len(xyz) != 2 or np.prod(xyz[:, 0] - physics3d.COURT_W / 2) >= 0:
+        return None
+    foot = np.asarray(foot_pixel, dtype=float)
+    if foot.shape != (2,):
+        raise ValueError("support foot must contain x and y pixels")
+    if not ((foot >= 0) & (foot < size)).all():
+        return None
+    foot_world = np.array([*COURT_LANDMARKS[foot_support][:2], 0.0])
+    xyz, uv = np.vstack((xyz, foot_world)), np.vstack((uv, foot))
+
+    import cv2
+
+    from .court_paint import observe_court_paint
+
+    try:
+        solutions, rotations, translations = cv2.solveP3P(xyz, uv, K, None, flags=cv2.SOLVEPNP_AP3P)
+    except cv2.error:
+        return None
+    if not solutions:
+        return None
+    fits = []
+    for rotation, translation in zip(rotations, translations):
+        candidate = _candidate_pose(K, size, xyz, uv, rotation, translation)
+        if candidate is None or candidate[1].max() > max_reprojection_px:
+            continue
+        seed = candidate[0].P[:, (0, 1, 3)]
+        ground = observe_court_paint(gray, seed, search_px=search_px)
+        pose = fit_court_pose(ground | support_pixels, intrinsics=K, image_size=size,
+                              t_s=t_s, max_reprojection_px=max_reprojection_px)
+        if pose is None or pose.camera.depth(foot_world) <= 0:
+            continue
+        foot_error = float(np.linalg.norm(pose.camera.project(foot_world) - foot))
+        if foot_error <= max_reprojection_px:
+            fits.append(CourtPose(pose.camera, pose.fitted_at_s, max(pose.max_reprojection_px, foot_error)))
+    return fits[0] if len(fits) == 1 else None
+
+
 def refit_planar_court_pose(
     observations, *, reference: CourtPose, t_s, max_reprojection_px=MAX_REPROJECTION_PX,
     min_solution_gap_px=MIN_PLANAR_SOLUTION_GAP_PX,

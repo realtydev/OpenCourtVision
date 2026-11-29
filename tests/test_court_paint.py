@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from opencourtvision.framing.check import LINES
-from opencourtvision.research.unconstrained import physics3d
+from opencourtvision.research.unconstrained import court_calibration, physics3d
 from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, fit_view_timeline
 from opencourtvision.research.unconstrained.court_paint import observe_court_paint
 from opencourtvision.robust import camera_motion
@@ -83,6 +83,41 @@ def test_seed_homography_is_scale_invariant_and_must_be_invertible():
     assert observe_court_paint(gray, -seed * 1e-220) == reference
     with pytest.raises(ValueError, match="invertible"):
         observe_court_paint(gray, np.zeros((3, 3)))
+
+
+@pytest.mark.parametrize("eye", [(19.5, 12, 6.5), (-9, 13.4, 7), (22, 4, 7), (-12, 3, 7)])
+def test_two_net_supports_and_one_foot_seed_an_oblique_pose(eye):
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    supports = ("net_left_doubles_support", "net_right_doubles_support")
+    xyz = np.array([COURT_LANDMARKS[name] for name in supports])
+    feet = xyz * [1, 1, 0]
+    foot_idx = int(np.argmax(np.linalg.norm(camera.project(xyz) - camera.project(feet), axis=1)))
+    anchors = camera.project(np.vstack((xyz, feet[foot_idx])))
+    anchors += np.random.default_rng(4).normal(0, 0.6, anchors.shape)
+
+    pose = court_calibration.initialize_court_pose_from_net_anchors(
+        render_markings(camera), dict(zip(supports, anchors[:2])), foot_support=supports[foot_idx],
+        foot_pixel=anchors[2], intrinsics=camera.K, t_s=2.5,
+    )
+
+    assert pose is not None and pose.fitted_at_s == 2.5
+    held_out = [[3, 4, 0], [7, 16, 0], [4, 12, 2], [5, 10, 1], [6, 19, 2.5]]
+    np.testing.assert_allclose(pose.camera.project(held_out), camera.project(held_out), atol=1.25)
+
+
+def test_net_anchor_pose_abstains_when_foot_or_paint_lacks_support():
+    camera = physics3d.Camera.look_at([19.5, 12, 6.5], TARGET, 900, SIZE)
+    names = ("net_left_doubles_support", "net_right_doubles_support")
+    tops = {name: camera.project(COURT_LANDMARKS[name]) for name in names}
+    feet = [camera.project([*COURT_LANDMARKS[name][:2], 0]) for name in names]
+    options = dict(foot_support=names[1], intrinsics=camera.K, t_s=0)
+    initialize = court_calibration.initialize_court_pose_from_net_anchors
+
+    assert initialize(render_markings(camera, []), tops, foot_pixel=feet[1], **options) is None
+    assert initialize(render_markings(camera), tops, foot_pixel=feet[0], **options) is None
+    assert initialize(render_markings(camera), tops, foot_pixel=(-1, 40), **options) is None
+    with pytest.raises(ValueError, match="measured support foot"):
+        initialize(render_markings(camera), tops, foot_pixel=feet[1], **(options | {"foot_support": "near_left_doubles_corner"}))
 
 
 class PaintFrames(list):
