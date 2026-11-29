@@ -1,0 +1,37 @@
+{
+  "schema": "ocv.amateur_tennis_decoded_frames.v1",
+  "views": [
+    {
+      "view_id": "development-main",
+      "image_size": [1280, 720],
+      "time_base": [1, 1000],
+      "media_zero_pts": 1000,
+      "sha256": "b0a5dcee44b49c4338651d8ae90a74bda2e5c9e35f03667cb9dace42631738a0",
+      "pts": [1004, 1037, 1090, 1110, 1168]
+    },
+    {
+      "view_id": "development-alternate",
+      "image_size": [1280, 720],
+      "time_base": [1, 1000],
+      "media_zero_pts": 1000,
+      "sha256": "8ccbba21de2e20dfa943ad211cce9ec1f875bf65f9e827a330d46e36fe49a4d2",
+      "pts": [1004, 1037, 1090, 1110, 1168]
+    },
+    {
+      "view_id": "validation-main",
+      "image_size": [1280, 720],
+      "time_base": [1, 1000],
+      "media_zero_pts": 1000,
+      "sha256": "dd8cfa86f965b5ffbd0df166d697aef5f6053c28deff2df1df284d7787643e46",
+      "pts": [1004, 1037, 1090, 1110, 1168]
+    },
+    {
+      "view_id": "test-main",
+      "image_size": [1280, 720],
+      "time_base": [1, 1000],
+      "media_zero_pts": 1000,
+      "sha256": "507223bf21411cac634b95483e7488f0be842382f62c94663eed797a9bf1b8c2",
+      "pts": [1004, 1037, 1090, 1110, 1168]
+    }
+  ]
+}
