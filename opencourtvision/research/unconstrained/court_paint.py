@@ -5,6 +5,9 @@ import numpy as np
 from ...framing.check import LINES
 from .court_calibration import COURT_LANDMARKS, MAX_REPROJECTION_PX, fit_court_pose
 
+# A nearby seed allows a tighter search when image ridges compete.
+NEAR_SEED_SEARCH_PX = 4
+
 _ENDPOINTS = {name: np.asarray(segment) for name, segment in LINES.items()}
 # Leave each line's own endpoints out of the fit.
 _SAMPLES = np.linspace(0.08, 0.92, 48)[:, None]
