@@ -226,6 +226,7 @@ def apply_decoder_winners(scoring, decoded, *, point_ids, fmt, min_winner_confid
 
     state = decoded.states[0]
     snapshot_confidence = 1.0
+    snapshot = describe_score_snapshot(state, fmt, confidence=snapshot_confidence)
     unresolved = False
     updates = {}
     blank_snapshot = abstain_score_snapshot()
@@ -247,13 +248,12 @@ def apply_decoder_winners(scoring, decoded, *, point_ids, fmt, min_winner_confid
         else:
             winner, kind = model_winner, "measured"
 
-        before = after = blank_snapshot
-        if kind != "abstain":
-            before = describe_score_snapshot(state, fmt, confidence=snapshot_confidence)
+        before = snapshot if kind != "abstain" else blank_snapshot
+        after = blank_snapshot
         if kind == "measured":
             state = advance(state, winner, fmt)
             snapshot_confidence = min(snapshot_confidence, confidence)
-            after = describe_score_snapshot(state, fmt, confidence=snapshot_confidence)
+            snapshot = after = describe_score_snapshot(state, fmt, confidence=snapshot_confidence)
         elif kind == "unsure" or stored_winner["source"] == "user":
             unresolved = True
 
