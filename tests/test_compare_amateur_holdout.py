@@ -56,6 +56,11 @@ def test_pooled_and_equal_match_delta_and_paired_interval():
         document["windows"].reverse()
     assert compare_holdout(*inputs, resamples=512, seed=4) == report
 
+    annotations, baseline, _ = inputs
+    identical = compare_holdout(annotations, baseline, baseline, resamples=512, seed=4)
+    identical_recall = identical["ball"]["raw"]["recall"]
+    assert identical_recall["interval_95"] == identical_recall["equal_match_interval_95"] == [0.0, 0.0]
+
 
 def test_empty_metric_and_single_match_have_no_interval():
     annotations, baseline, candidate = _example()
