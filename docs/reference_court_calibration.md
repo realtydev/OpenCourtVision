@@ -112,3 +112,11 @@ own. Compare `poses_on_unobservable`
 with `unobservable_samples` to identify output where a pose should be withheld.
 The report does not choose a passing threshold. Agree on the required coverage
 and error for the reference match before using the results as a gate.
+
+Each cohort also reports `ground_plane` for all ground landmarks and for each
+court half. These errors measure the distance in centimetres from an annotated
+pixel's intersection with the fitted ground plane to the landmark's known
+position. Near and far refer to the chosen court end assignment. Elevated
+supports still contribute to pixel reprojection. Ground-plane coverage counts
+individual landmarks with a valid forward intersection. The ground-plane
+`common` comparison uses the exact same annotated landmarks across modes.

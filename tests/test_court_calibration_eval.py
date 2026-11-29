@@ -111,6 +111,7 @@ def test_cli_compares_the_production_timelines_and_outputs_only_aggregates(tmp_p
     assert overall["eligible_samples"] == 1
     assert overall["without_paint"]["coverage"] == 1.0
     assert overall["without_paint"]["p95_px"] < 1e-6
+    assert overall["ground_plane"]["far"]["without_paint"]["p95_cm"] < 1e-6
     assert overall["with_paint"]["coverage"] == 0.0
     assert overall["without_paint"]["poses_on_unobservable"] == 0
     assert overall["common"]["covered_samples"] == 0
@@ -128,3 +129,56 @@ def test_rejects_manifest_that_never_establishes_a_pose(tmp_path):
     assert cv2.imwrite(str(tmp_path / "court.png"), texture)
     with pytest.raises(ValueError, match="did not establish a support-backed pose"):
         evaluate(manifest)
+
+
+def test_ground_plane_errors_use_centimetres_and_common_ground_landmarks(tmp_path):
+    camera = _camera()
+    near, far, elevated = "near_centre_service", LABEL, "net_left_doubles_support"
+    path = tmp_path / "unused.png"
+
+    def shifted_ground(label, metres):
+        x, y, z = COURT_LANDMARKS[label]
+        return camera.project((x, y + metres, z))
+
+    samples = [
+        Sample(0.0, path, {near: shifted_ground(near, 4)}, {
+            far: shifted_ground(far, .22),
+            elevated: camera.project(COURT_LANDMARKS[elevated]),
+        }, "steady", False),
+        Sample(1.0, path, None, {near: shifted_ground(near, .04)}, "moved", False),
+        Sample(2.0, path, None, {elevated: camera.project(COURT_LANDMARKS[elevated])}, None, False),
+    ]
+    pose = _pose(camera)
+    report = summarize(samples, [pose, pose, pose], [pose, None, pose])
+    ground = report["all"]["ground_plane"]
+    assert ground["all"]["eligible_landmarks"] == 2
+    assert ground["all"]["without_paint"]["covered_landmarks"] == 2
+    assert ground["all"]["without_paint"]["p50_cm"] == pytest.approx(13)
+    assert ground["all"]["with_paint"]["coverage"] == .5
+    assert ground["all"]["common"]["covered_landmarks"] == 1
+    assert ground["all"]["common"]["without_paint"]["p95_cm"] == pytest.approx(22)
+    assert ground["near"]["without_paint"]["p95_cm"] == pytest.approx(4)
+    assert ground["far"]["without_paint"]["p95_cm"] == pytest.approx(22)
+    assert ground["near"]["common"]["with_paint"]["p95_cm"] is None
+    assert report["moved"]["ground_plane"]["far"]["without_paint"]["coverage"] is None
+    assert report["all"]["eligible_landmarks"] == 4
+
+
+def test_ground_plane_withholds_horizontal_and_upward_rays_only(tmp_path):
+    camera = physics3d.Camera.look_at([5.485, -12, 6], [5.485, 12, 6], 220, IMAGE_SIZE)
+    pose = _pose(camera)
+    near = "near_centre_service"
+    path = tmp_path / "unused.png"
+    horizon_x, horizon_y = camera.K[:2, 2]
+    samples = [
+        Sample(0.0, path, None, {near: [horizon_x, horizon_y], LABEL: camera.project(COURT_LANDMARKS[LABEL])},
+               None, False),
+        Sample(1.0, path, None, {near: [horizon_x, horizon_y - 1]}, None, False),
+    ]
+
+    summary = summarize(samples, [pose, pose], [pose, pose])["all"]
+    assert summary["without_paint"]["covered_landmarks"] == 3
+    assert summary["ground_plane"]["near"]["without_paint"]["covered_landmarks"] == 0
+    assert summary["ground_plane"]["near"]["without_paint"]["p95_cm"] is None
+    assert summary["ground_plane"]["all"]["common"]["covered_landmarks"] == 1
+    assert summary["ground_plane"]["far"]["without_paint"]["p95_cm"] == pytest.approx(0, abs=1e-10)

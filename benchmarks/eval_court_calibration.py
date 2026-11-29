@@ -128,13 +128,83 @@ def _percentiles(indices, errors):
     return {"p50_px": float(p50), "p95_px": float(p95)}
 
 
+_GROUND_LABELS = tuple(label for label, xyz in COURT_LANDMARKS.items() if xyz[2] == 0)
+_GROUND_LANDMARKS = np.array([COURT_LANDMARKS[label] for label in _GROUND_LABELS])
+_GROUND_HALVES = {
+    "all": np.ones(len(_GROUND_LABELS), dtype=bool),
+    "near": np.array([label.startswith("near_") for label in _GROUND_LABELS]),
+    "far": np.array([label.startswith("far_") for label in _GROUND_LABELS]),
+}
+
+
+def _ground_errors(poses, pixels, eligible):
+    errors = np.full(eligible.shape, np.nan)
+    for i, pose in enumerate(poses):
+        if pose is None or not eligible[i].any():
+            continue
+        camera = pose.camera
+        observed = pixels[i, eligible[i]]
+        known = _GROUND_LANDMARKS[eligible[i]]
+        # Invert the z=0 projection. The homogeneous scale is proportional
+        # to inverse depth, so a horizontal or upward ray has no valid hit.
+        image_h = np.column_stack((observed, np.ones(len(observed))))
+        try:
+            ground = np.linalg.solve(camera.P[:, (0, 1, 3)], image_h.T).T
+        except np.linalg.LinAlgError:
+            continue
+        scale = ground[:, 2]
+        tolerance = np.finfo(float).eps * np.linalg.norm(ground, axis=1)
+        valid = (scale > tolerance) & (camera.depth(known) > 0)
+        distances = np.full(len(known), np.nan)
+        xy = ground[valid, :2] / scale[valid, None]
+        distances[valid] = 100 * np.linalg.norm(xy - known[valid, :2], axis=1)
+        errors[i, eligible[i]] = distances
+    return errors
+
+
+def _ground_summary(eligible, errors):
+    def stats(values):
+        if not len(values):
+            return {"p50_cm": None, "p95_cm": None}
+        p50, p95 = np.percentile(values, [50, 95])
+        return {"p50_cm": float(p50), "p95_cm": float(p95)}
+
+    valid = {mode: np.isfinite(values) for mode, values in errors.items()}
+    common = np.logical_and.reduce(list(valid.values()))
+    report = {}
+    for side, mask in _GROUND_HALVES.items():
+        eligible_count = int(np.count_nonzero(eligible & mask))
+        shared = common & mask
+        result = {
+            "eligible_landmarks": eligible_count,
+            "common": {
+                "covered_landmarks": int(np.count_nonzero(shared)),
+                **{mode: stats(values[shared]) for mode, values in errors.items()},
+            },
+        }
+        for mode, values in errors.items():
+            covered = values[valid[mode] & mask]
+            result[mode] = {
+                "covered_landmarks": len(covered),
+                "coverage": len(covered) / eligible_count if eligible_count else None,
+                **stats(covered),
+            }
+        report[side] = result
+    return report
+
+
 def summarize(samples, baseline, paint, **additional_poses):
-    """Report coverage and error on per-mode and common held-out samples."""
+    """Report coverage and pixel or court-plane error on held-out landmarks."""
     poses = {"without_paint": baseline, "with_paint": paint, **additional_poses}
     errors = {
         mode: [_errors(pose, sample.held_out) if sample.held_out else None for sample, pose in zip(samples, seq, strict=True)]
         for mode, seq in poses.items()
     }
+    ground_pixels = np.array([
+        [sample.held_out.get(label, (np.nan, np.nan)) for label in _GROUND_LABELS] for sample in samples
+    ]).reshape(len(samples), len(_GROUND_LABELS), 2)
+    ground_eligible = np.isfinite(ground_pixels).all(axis=2)
+    ground_errors = {mode: _ground_errors(seq, ground_pixels, ground_eligible) for mode, seq in poses.items()}
     groups = {"all": list(range(len(samples)))}
     for cohort in ("steady", "moved"):
         selected = [i for i, sample in enumerate(samples) if sample.cohort == cohort]
@@ -169,6 +239,9 @@ def summarize(samples, baseline, paint, **additional_poses):
                 "poses_on_unobservable": sum(poses[mode][i] is not None for i in unobservable),
                 **_percentiles(covered, values),
             }
+        summary["ground_plane"] = _ground_summary(
+            ground_eligible[indices], {mode: values[indices] for mode, values in ground_errors.items()},
+        )
         result[group] = summary
     return result
 
