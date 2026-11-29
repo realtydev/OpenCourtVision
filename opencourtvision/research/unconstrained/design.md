@@ -82,6 +82,16 @@ between exposures. When a fit has been invalidated, pass no pose for that sample
 Use `CourtPoint.flight_anchor` to hand a reconstructed point to `physics3d.ballistic_dlt` or
 `ballistic_dlt_drag` with the fit's clock reference and caller-chosen weight.
 
+For source-clock observation tracks, `court_tracks.triangulate_tracks` applies each
+source's `offset_s` to the exposure and its pose timestamp, then calls `triangulate`
+only for mutual nearest exposures that stay unique throughout the possible clock shift.
+Supply a verified relative clock-error bound for the same interval. The measured
+separation and the bound together must fit in the 5 ms stereo budget by default.
+Capture metadata gives a placement estimate. A template hit correction measures the
+change from that estimate. Both leave the remaining synchronization error unknown.
+Pass `None` when no error bound is available. Reconstructed positions keep their
+match-clock times for the flight anchor API. [Existing time alignment](../../multi_angle/sync.py)
+
 Provide an observed centre cord point to `measure_centre_net`, including when the strap is
 absent but the cord is visible. It measures height on the known centre vertical and outputs a
 timestamped height and reprojection residual. A missing or unobservable cord yields no measurement.
