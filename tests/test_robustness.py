@@ -154,3 +154,14 @@ def test_track_checks_undo_the_camera(tmp_path):
     assert res["clean/naive"]["tracks"]["ball"]["err_med_px"] == 0.0
     assert res["pan/handled"]["tracks"]["ball"]["err_med_px"] < res["pan/naive"]["tracks"]["ball"]["err_med_px"]
     assert res["crop_left_30/naive"]["tracks"]["ball"]["observable"] < 1.0
+
+
+@pytest.mark.parametrize("continuous", [False, True])
+def test_camera_motion_shake_window_fits_short_sequences(continuous):
+    proxy = np.random.default_rng(112).integers(0, 255, size=(48, 64), dtype=np.uint8)
+    times = np.arange(4) / 60
+    got = CM.analyze([proxy] * len(times), times, p={"CONTINUOUS": continuous})
+
+    assert got["offset"].shape == (4, 2)
+    np.testing.assert_array_equal(got["reliable"], [True] * 4)
+    np.testing.assert_array_equal(got["unstable"], [False] * 4)

@@ -154,3 +154,29 @@ Each sample needs the band and both shoulders in frame. A partly cropped view ca
 provide a height when there is enough support on both sides. It masks the projected
 ground-line templates so a far service line cannot substitute for a cord. The 0.55–1.30 m search interval is a bound on the image search. Missing tape,
 strong foreshortening and a competing band can all leave the height unresolved.
+
+### Run a sampled stereo court reconstruction
+
+Use `court_sequence.reconstruct_court` to run both camera timelines on a sampled interval.
+Construct a `CourtView` for each source. Supply its known intrinsics, full image size, source
+offset, and one grayscale motion proxy for every `CourtSample`. Use source timestamps for all
+samples and undistorted pixel coordinates. Supply independently labelled landmark or support
+observations where available. An optional paint frame lets the timeline refit the camera.
+A separate optional net frame requests tape measurement. It can be the same image as the paint
+frame. Supply player boxes only for samples from the active-play window being classified.
+
+```python
+from opencourtvision.research.unconstrained.court_sequence import reconstruct_court
+
+result = reconstruct_court(first, second, sync_error_bound_s=verified_error_s)
+if result.points:
+    anchor = result.points[0].flight_anchor(reference_t_s=flight_start_s, weight=50)
+```
+
+The result includes each view's fresh poses in input order on its source clock. Stereo points
+and measured net heights use match seconds. Net measurements remain separated by view. A single
+resolved format or agreement between resolved views selects the observed format. If there is
+no resolved format or the views disagree, the result uses the configured format, which can be
+omitted. With an unknown clock bound, the call can return per-view measurements and format
+evidence while withholding all stereo points. A measured net height is available for downstream
+net events. An interval without visible tape provides no height.

@@ -404,3 +404,96 @@ def test_visible_posts_initialize_and_restore_stereo_after_a_camera_bump():
     points = triangulate_tracks(first, second, first_offset_s=0, second_offset_s=-3, sync_error_bound_s=0.001)
     np.testing.assert_allclose([point.t_s for point in points], times[[59, 90, 99]], atol=1e-12)
     np.testing.assert_allclose([point.xyz_m for point in points], [ball] * 3, atol=0.02)
+
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    lead_proxy = cv2.resize(render_markings(lead), motion_size, interpolation=cv2.INTER_AREA)
+    lead_labels = {name: tuple(lead.project(xyz)) for name, xyz in COURT_LANDMARKS.items()}
+    lead_samples = [
+        CourtSample(float(t), tuple(lead.project(ball)) if i in selected else None,
+                    landmarks=lead_labels if i % 24 == 0 else None)
+        for i, t in enumerate(times)
+    ]
+    side_samples = [
+        CourtSample(
+            float(t), tuple((fixed if i < 60 else moved).project(ball)) if i in selected else None,
+            paint_frame=frame, net_supports=support,
+        )
+        for i, (t, frame, support) in enumerate(zip(source_times, frames, supports))
+    ]
+    result = reconstruct_court(
+        CourtView(lead_samples, np.repeat(lead_proxy[None], len(times), axis=0), lead.K, SIZE, 0.0),
+        CourtView(side_samples, np.array([a] * 60 + [b] * 60), fixed.K, SIZE, -3.0),
+        sync_error_bound_s=0.001,
+    )
+    np.testing.assert_allclose([point.t_s for point in result.points], times[[59, 90, 99]], atol=1e-12)
+    np.testing.assert_allclose([point.xyz_m for point in result.points], [ball] * 3, atol=0.02)
+
+
+def test_stereo_reconstruction_aligns_short_views_and_supplies_a_flight_anchor():
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    size = (160, 90)
+    initial, velocity = np.array([5, 8, 2]), np.array([2, 14, 3])
+    times = np.arange(4) / 60
+    truth = initial + np.outer(times, velocity) + 0.5 * np.outer(times**2, physics3d.G)
+    views = []
+    for eye, delay in (((2, -15, 6), 1.0), ((19.5, 12, 6.5), 3.0)):
+        camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        proxy = cv2.resize(render_markings(camera), size, interpolation=cv2.INTER_AREA)
+        labels = {name: camera.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+        samples = [
+            CourtSample(float(t + delay), tuple(camera.project(point)), landmarks=labels if i == 0 else None)
+            for i, (t, point) in enumerate(zip(times, truth))
+        ]
+        views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, -delay))
+
+    result = reconstruct_court(*views, sync_error_bound_s=0.001)
+    withheld = reconstruct_court(*views, sync_error_bound_s=None)
+    np.testing.assert_allclose([point.t_s for point in result.points], times, atol=1e-12)
+    np.testing.assert_allclose([point.xyz_m for point in result.points], truth, atol=1e-6)
+    assert withheld.points == ()
+    assert withheld.first.poses[-1].fitted_at_s == pytest.approx(1.0)
+
+    camera = result.first.poses[0].camera
+    uv = [sample.ball_px for sample in views[0].samples]
+    anchor = result.points[2].flight_anchor(reference_t_s=0.0, weight=50)
+    fitted = physics3d.ballistic_dlt(camera, times, np.array(uv), anchor=anchor)
+    np.testing.assert_allclose(fitted, np.r_[initial, velocity], atol=1e-6)
+
+
+def test_stereo_analysis_records_only_measured_net_height_and_in_play_format():
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    lead = physics3d.Camera.look_at([5.485, -25, 14], TARGET, 850, SIZE)
+    side = physics3d.Camera.look_at([14, 3, 4.8], TARGET, 950, SIZE)
+    height = 0.83
+    net_frame = render_markings(side)
+    x = np.linspace(-0.91, 11.88, 100)
+    tape = np.c_[x, np.full_like(x, TARGET[1]), height + 0.002 * (x - TARGET[0]) ** 2]
+    cv2.polylines(net_frame, [np.rint(side.project(tape)).astype(np.int32)], False, 230, 2, cv2.LINE_AA)
+    feet = lead.ground_to_image([(3, -1), (7, 24), (-2, TARGET[1] - 1)])
+    boxes = np.column_stack((feet[:, 0] - 6, feet[:, 1] - 24, feet[:, 0] + 6, feet[:, 1]))
+    times = np.arange(7) * 0.5
+    views = []
+    for camera, delay in ((lead, 1.0), (side, 3.0)):
+        paint = render_markings(camera)
+        proxy = cv2.resize(paint, (160, 90), interpolation=cv2.INTER_AREA)
+        labels = {name: camera.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+        samples = [
+            CourtSample(
+                float(t + delay), landmarks=labels if i == 0 else None,
+                net_frame=(net_frame if i == 2 else paint) if camera is side and i in (2, 3) else None,
+                player_boxes_px=boxes if camera is lead else None,
+            )
+            for i, t in enumerate(times)
+        ]
+        views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, -delay))
+
+    result = reconstruct_court(*views, sync_error_bound_s=None, configured_format="doubles")
+    estimate, = result.second.net_heights
+    assert (estimate.t_s, estimate.height_m) == pytest.approx((1.0, height), abs=0.015)
+    assert result.first.net_heights == ()
+    assert result.first.observed_format == result.tennis_format == "singles"
+    assert result.second.observed_format is None
+    assert result.points == ()

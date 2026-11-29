@@ -84,7 +84,8 @@ def analyze(frames, t, ref=None, p=None):
     else:
         off = np.array([phase_shift(ref_f, f)[:2] for f in frames]) if n else np.zeros((0, 2))
     step = np.r_[0.0, np.hypot(*np.diff(off, axis=0).T)] if n else np.zeros(0)
-    k = max(1, int(round(2.0 * hz)))
+    # NumPy "same" uses the longer input length. Keep residuals on the sample clock.
+    k = min(max(1, n), max(1, int(round(2.0 * hz))))
     rms = np.sqrt(np.convolve(step ** 2, np.ones(k) / k, "same")) if n else step
     unstable = (step > p["SHAKE_PX"]) | (rms > p["SHAKE_RMS"])
     from scipy.ndimage import median_filter
