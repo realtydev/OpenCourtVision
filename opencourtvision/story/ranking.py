@@ -11,6 +11,7 @@ only for points whose reaction pose has confirmed (`pose_confirmed`). Fault-like
 import numpy as np
 
 from .config import MatchSettings, UserConfig
+from .difficulty import rank_difficult_shots
 from .highlight import DEFAULT_WEIGHTS, PointInput, personal_reel, score_points
 
 
@@ -67,20 +68,7 @@ def build(segs, lb, start, changeover_after_idx=(), score=None, pose_confirmed=(
         p['reaction_beat_ok'] = bool(hs and hs['reaction_beat_ok'])
     ex = np.array([p['excitement'] for p in P]); w = max(3, n // 15)
     mom = np.convolve(ex, np.ones(w) / w, mode='same')
-    # difficult shots (audio signatures): reflex volley (<0.6 s after previous hit), get after apparent winner
-    # (loud hit followed by another hit and the rally continues), lob/overhead (gap >= 2.2 s mid-rally then loud hit)
-    D = []
-    for p, s in zip(P, segs):
-        for r in s['rallies']:
-            t = r['times']
-            for k in range(1, len(t)):
-                gap = t[k] - t[k-1]; sc, why = 0, []
-                if 0.36 <= gap < 0.6 and 1 < k < len(t) - 1: sc += 1 + (0.6 - gap) * 3; why.append(f'reflex volley ({gap:.2f}s)')
-                if k >= 2 and k < len(t) - 1 and gap >= 2.2: sc += 1.2; why.append('lob/overhead pattern')
-                if k == len(t) - 1 and len(t) >= 6 and gap < 0.9: sc += 0.6; why.append('fast finish')
-                if sc: D.append(dict(point=p['idx'] + 1, t=round(t[k], 2), score=round(sc, 2), why=why))
-    # get after apparent winner: loudest hit of rally (top amplitude unknown per hit -> approximate with long gap + continuation)
-    D.sort(key=lambda d: -d['score'])
+    difficult = rank_difficult_shots(segs, lb)
     def tag(p, kind=''):
         # internal ranking tag from audio-only signals: never shown on screen (rule R3). Captions come only from a
         # verified trigger in opencourtvision.captions; `caption_trigger` names the one a reel moment for this beat should ask for.
@@ -118,5 +106,5 @@ def build(segs, lb, start, changeover_after_idx=(), score=None, pose_confirmed=(
                 top_points=[dict(point=p['idx'] + 1, start=p['A'], excitement=p['excitement'], hits=p['hits'], rally_hits=p['rally_hits'], clean=p['clean'], react=round(p['react'], 1),
                                  fast=p['fast'], context=p['context'], tag=tag(p)[0], pq_terms=p['pq_terms'],
                                  reaction_extends_clip=p['reaction_present']) for p in rank[:15]],
-                difficult_shots=D[:15], momentum=[round(float(m), 2) for m in mom],
+                difficult_shots=difficult[:15], momentum=[round(float(m), 2) for m in mom],
                 note='PQ per highlight_algorithm.md v3.2 (provisional weights); audio-only reactions extend/rank but are no standalone beat until pose confirms (O5); distance-covered/positional difficulty not computed; tags are internal; on-screen captions only via verified triggers (opencourtvision.captions)')
