@@ -83,6 +83,21 @@ solutions, using the support-backed pose for intrinsics and orientation. Unsuppo
 frames clear the active pose. A large move that takes the markings outside the local
 search may require a new support-backed calibration. [OpenCV planar pose estimation](https://docs.opencv.org/4.x/d5/d1f/calib3d_solvePnP.html)
 
+When the initial ground homography is unavailable, `initialize_court_pose_from_net_anchors` can
+propose a pose from the two opposite cord supports and the foot directly beneath one of them.
+The three input pixels must already be labelled in the shared frame. OpenCV AP3P proposes the
+poses. Ground junctions measured in the current frame corroborate them, and the foot is checked
+again after the pose is refined. Require exactly one passing fit. In a rendered check this
+approach recovered oblique views where the coarse court finder withheld a seed. Use labelled
+court landmarks with `fit_court_pose` when a frontal view gives weak three-anchor geometry.
+[OpenCV three-point pose estimation](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html)
+
+For an oblique view with two labelled cord support pixels, `net_posts.initialize_court_pose_from_visible_posts`
+can propose a foot from the current frame. It searches a narrow region below each support for two shaft edges, then traces
+consistent contrast down to the visible end. A proposed foot goes through the same paint and reprojection checks as a supplied
+foot. If both posts produce poses, the poses must agree across the court. The helper requires clear shaft contrast. Use it
+with measured shared-frame support labels and known intrinsics.
+
 `fit_view_timeline` combines per-sample landmark observations with `robust.camera_motion.analyze`
 output for the same times. It can reuse the last pose across reliable samples within the allowed
 offset in motion proxy pixels. The last fit must also be at most five seconds old by default.

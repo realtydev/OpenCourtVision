@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from opencourtvision.framing.check import LINES
-from opencourtvision.research.unconstrained import physics3d
+from opencourtvision.research.unconstrained import court_calibration, net_posts, physics3d
 from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, fit_view_timeline
 from opencourtvision.research.unconstrained.court_paint import initialize_court_pose_from_paint, observe_court_paint
 from opencourtvision.robust import camera_motion
@@ -83,6 +83,128 @@ def test_seed_homography_is_scale_invariant_and_must_be_invertible():
     assert observe_court_paint(gray, -seed * 1e-220) == reference
     with pytest.raises(ValueError, match="invertible"):
         observe_court_paint(gray, np.zeros((3, 3)))
+
+
+@pytest.mark.parametrize("eye", [(19.5, 12, 6.5), (-9, 13.4, 7), (22, 4, 7), (-12, 3, 7)])
+def test_two_net_supports_and_one_foot_seed_an_oblique_pose(eye):
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    supports = ("net_left_doubles_support", "net_right_doubles_support")
+    xyz = np.array([COURT_LANDMARKS[name] for name in supports])
+    feet = xyz * [1, 1, 0]
+    foot_idx = int(np.argmax(np.linalg.norm(camera.project(xyz) - camera.project(feet), axis=1)))
+    anchors = camera.project(np.vstack((xyz, feet[foot_idx])))
+    anchors += np.random.default_rng(4).normal(0, 0.6, anchors.shape)
+
+    pose = court_calibration.initialize_court_pose_from_net_anchors(
+        render_markings(camera), dict(zip(supports, anchors[:2])), foot_support=supports[foot_idx],
+        foot_pixel=anchors[2], intrinsics=camera.K, t_s=2.5,
+    )
+
+    assert pose is not None and pose.fitted_at_s == 2.5
+    held_out = [[3, 4, 0], [7, 16, 0], [4, 12, 2], [5, 10, 1], [6, 19, 2.5]]
+    np.testing.assert_allclose(pose.camera.project(held_out), camera.project(held_out), atol=1.25)
+
+
+def test_net_anchor_pose_abstains_when_foot_or_paint_lacks_support():
+    camera = physics3d.Camera.look_at([19.5, 12, 6.5], TARGET, 900, SIZE)
+    names = ("net_left_doubles_support", "net_right_doubles_support")
+    tops = {name: camera.project(COURT_LANDMARKS[name]) for name in names}
+    feet = [camera.project([*COURT_LANDMARKS[name][:2], 0]) for name in names]
+    options = dict(foot_support=names[1], intrinsics=camera.K, t_s=0)
+    initialize = court_calibration.initialize_court_pose_from_net_anchors
+
+    assert initialize(render_markings(camera, []), tops, foot_pixel=feet[1], **options) is None
+    assert initialize(render_markings(camera), tops, foot_pixel=feet[0], **options) is None
+    assert initialize(render_markings(camera), tops, foot_pixel=(-1, 40), **options) is None
+    with pytest.raises(ValueError, match="measured support foot"):
+        initialize(render_markings(camera), tops, foot_pixel=feet[1], **(options | {"foot_support": "near_left_doubles_corner"}))
+
+
+def render_support_posts(gray, tops, feet, tones, *, fraction=1.0):
+    for top, foot, tone in zip(tops, feet, tones):
+        leg = foot - top
+        width = max(3, 0.1 * np.linalg.norm(leg))
+        normal = np.array([-leg[1], leg[0]]) * (width / (2 * np.linalg.norm(leg)))
+        base = top + fraction * leg
+        corners = [top - normal, top + normal, base + normal, base - normal]
+        cv2.fillConvexPoly(gray, np.rint(np.array(corners) * 16).astype(np.int32), tone, cv2.LINE_AA, 4)
+
+
+@pytest.mark.parametrize("eye", [(19.5, 12, 6.5), (-9, 13.4, 7), (22, 4, 7), (-12, 3, 7)])
+@pytest.mark.parametrize("tones", [(30, 220), (195, 225)])
+def test_visible_posts_propose_a_foot_for_oblique_calibration(eye, tones):
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    names = ("net_left_doubles_support", "net_right_doubles_support")
+    world = np.array([COURT_LANDMARKS[name] for name in names])
+    tops = camera.project(world)
+    gray = render_markings(camera)
+    render_support_posts(gray, tops, camera.project(world * [1, 1, 0]), tones)
+    measured = tops + np.random.default_rng(4).normal(0, 0.6, tops.shape)
+
+    pose = net_posts.initialize_court_pose_from_visible_posts(
+        gray, dict(zip(names, measured)), intrinsics=camera.K, t_s=5,
+    )
+
+    assert pose is not None and pose.fitted_at_s == 5
+    held_out = [[3, 4, 0], [7, 16, 0], [4, 12, 2], [5, 10, 1], [6, 19, 2.5]]
+    np.testing.assert_allclose(pose.camera.project(held_out), camera.project(held_out), atol=1.25)
+
+
+@pytest.mark.parametrize("visible_post", [None, 0, 1])
+def test_visible_post_edges_can_be_traced_below_connected_net_tape(visible_post):
+    camera = physics3d.Camera.look_at([22, 4, 7], TARGET, 900, SIZE)
+    names = ("net_left_doubles_support", "net_right_doubles_support")
+    world = np.array([COURT_LANDMARKS[name] for name in names])
+    tops, feet = camera.project(world), camera.project(world * [1, 1, 0])
+    gray = render_markings(camera)
+    tape = np.linspace(world[0], world[1], 40)
+    tape[:, 2] -= 0.16 * (1 - np.linspace(-1, 1, len(tape))**2)
+    for point in tape[2:-2:3]:
+        top, bottom = np.rint(camera.project([point, point * [1, 1, 0]])).astype(int)
+        cv2.line(gray, tuple(top), tuple(bottom), 61, 1, cv2.LINE_AA)
+    cv2.polylines(gray, [np.rint(camera.project(tape)).astype(np.int32)], False, 221, 3, cv2.LINE_AA)
+    visible = [0, 1] if visible_post is None else [visible_post]
+    tones = (30, 220)
+    render_support_posts(gray, tops[visible], feet[visible], [tones[i] for i in visible])
+
+    pose = net_posts.initialize_court_pose_from_visible_posts(gray, dict(zip(names, tops)), intrinsics=camera.K, t_s=0)
+
+    assert pose is not None
+    point = [5, 10, 1]
+    np.testing.assert_allclose(pose.camera.project(point), camera.project(point), atol=1.25)
+
+
+@pytest.mark.parametrize("case", ["truncated", "tape_only", "cropped"])
+def test_visible_posts_abstain_when_the_shaft_cannot_support_a_pose(case):
+    camera = physics3d.Camera.look_at([19.5, 12, 6.5], TARGET, 900, SIZE)
+    names = ("net_left_doubles_support", "net_right_doubles_support")
+    world = np.array([COURT_LANDMARKS[name] for name in names])
+    tops, feet = camera.project(world), camera.project(world * [1, 1, 0])
+    gray = render_markings(camera)
+    if case == "tape_only":
+        start, end = (tuple(point) for point in np.rint(tops).astype(int))
+        cv2.line(gray, start, end, 215, 5, cv2.LINE_AA)
+    else:
+        render_support_posts(gray, tops, feet, [30, 220], fraction=0.65)
+        if case == "cropped":
+            gray = gray[:int(max(tops[:, 1])) + 7]
+
+    pose = net_posts.initialize_court_pose_from_visible_posts(gray, dict(zip(names, tops)), intrinsics=camera.K, t_s=0)
+    assert pose is None
+
+
+def test_visible_posts_abstain_when_independent_foot_fits_disagree(monkeypatch):
+    camera = physics3d.Camera.look_at([19.5, 12, 6.5], TARGET, 900, SIZE)
+    displaced = physics3d.Camera.look_at([19.5, 15, 6.5], TARGET, 900, SIZE)
+    names = ("net_left_doubles_support", "net_right_doubles_support")
+    fits = dict(zip(names, (camera, displaced)))
+    support_pixels = {name: camera.project(COURT_LANDMARKS[name]) for name in names}
+    monkeypatch.setattr(net_posts, "_post_foot", lambda gray, top, detector: np.array([640., 600.]))
+    monkeypatch.setattr(net_posts, "initialize_court_pose_from_net_anchors",
+                        lambda *args, foot_support, **kwargs: court_calibration.CourtPose(fits[foot_support], 0, 0.2))
+
+    pose = net_posts.initialize_court_pose_from_visible_posts(render_markings(camera), support_pixels, intrinsics=camera.K, t_s=0)
+    assert pose is None
 
 
 class PaintFrames(list):
