@@ -5,11 +5,8 @@ import numpy as np
 from ...framing.court_fit import fit_court
 from .court_calibration import MAX_REPROJECTION_PX, _fit_inputs
 from .court_oblique import initialize_court_pose_from_oblique_frame
+from .court_paint import NEAR_SEED_SEARCH_PX
 from .net_posts import initialize_court_pose_from_oriented_paint
-
-# The coarse finder returns a nearby registration. A short perpendicular
-# search limits confusion between closely spaced markings near the far end.
-_COLD_START_SEARCH_PX = 4
 
 
 def initialize_court_pose_from_frame(gray, *, intrinsics, t_s, support_layout):
@@ -30,7 +27,7 @@ def initialize_court_pose_from_frame(gray, *, intrinsics, t_s, support_layout):
     if report["detected"]:
         seed_h = np.linalg.inv(report["H_img2court"])
         pose = initialize_court_pose_from_oriented_paint(
-            gray, seed_h, intrinsics=intrinsics, t_s=t_s, support_layout=support_layout, search_px=_COLD_START_SEARCH_PX,
+            gray, seed_h, intrinsics=intrinsics, t_s=t_s, support_layout=support_layout, search_px=NEAR_SEED_SEARCH_PX,
         )
         if pose is not None:
             return pose

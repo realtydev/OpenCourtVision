@@ -265,9 +265,11 @@ def fit_view_timeline(
     with no labelled observation, along with the (width, height) used for
     the camera-motion proxy. The last accepted pose and the measured proxy
     offset seed a local paint search. Fresh ground pixels may refit the view
-    after a successful initial calibration with elevated support. A supplied
-    frame that fails to support a pose clears the active fit. Use None at
-    indices where no paint search is requested.
+    after a successful initial calibration with elevated support. If the
+    normal search finds enough junctions but they fail the planar fit, retry
+    close to the shifted seed to separate nearby ridges. A supplied frame
+    that fails to support a pose clears the active fit. Use None at indices
+    where no paint search is requested.
 
     Optionally supply a same-length net_supports sequence of labelled cord
     support pixel mappings or None alongside paint_frames. At a reliable
@@ -323,7 +325,7 @@ def fit_view_timeline(
         from .court_recovery import recover_court_pose
 
     if paint_frames is not None:
-        from .court_paint import observe_court_paint
+        from .court_paint import NEAR_SEED_SEARCH_PX, observe_court_paint
 
         proxy_size = np.asarray(motion_image_size, dtype=float)
         if proxy_size.shape != (2,) or not np.isfinite(proxy_size).all() or (proxy_size <= 0).any():
@@ -394,6 +396,9 @@ def fit_view_timeline(
                 seed_h[:2] += shift[:, None] * seed_h[2]
                 observed = observe_court_paint(frame, seed_h)
                 active = refit_planar_court_pose(observed, reference=reference, t_s=sample_time)
+                if active is None and len(observed) >= MIN_LANDMARKS:
+                    nearby = observe_court_paint(frame, seed_h, search_px=NEAR_SEED_SEARCH_PX)
+                    active = refit_planar_court_pose(nearby, reference=reference, t_s=sample_time)
                 if active is None and auto_initialize:
                     active = recover_court_pose(
                         seed_frame, frame, seed_pose, shift_px=shift, t_s=sample_time, support_layout=support_layout,

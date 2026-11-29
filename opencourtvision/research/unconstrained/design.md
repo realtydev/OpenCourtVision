@@ -79,8 +79,10 @@ at calibration resolution. The motion proxy must cover that same full image, res
 image. The search fits visible white line centres and intersects them for ground landmarks.
 Jointly ambiguous, clipped, or weak lines can leave too little evidence for an update.
 `refit_planar_court_pose` then checks the error and separation of the physical planar
-solutions, using the support-backed pose for intrinsics and orientation. Unsupported
-frames clear the active pose. A large move that takes the markings outside the local
+solutions, using the support-backed pose for intrinsics and orientation. When the normal
+search finds enough junctions but the fit fails, a tighter search can separate the
+intended marking from a bright nearby ridge, such as the net cord. The retry uses the
+same fit checks. Unsupported frames clear the active pose. A large move that takes the markings outside the local
 search may require a new support-backed calibration. [OpenCV planar pose estimation](https://docs.opencv.org/4.x/d5/d1f/calib3d_solvePnP.html)
 
 When the initial ground homography is unavailable, `initialize_court_pose_from_net_anchors` can

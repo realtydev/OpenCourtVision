@@ -320,6 +320,29 @@ def test_court_initializes_from_paint_and_visible_support_in_local_orientation(e
     np.testing.assert_allclose(pose.camera.project(local_points), camera.project(points), atol=0.6)
 
 
+@pytest.mark.parametrize("auto_initialize", [False, True])
+def test_timeline_refits_far_service_line_with_bright_cord_nearby(auto_initialize):
+    camera = physics3d.Camera.look_at((5.485, 40, 6), TARGET, 900, SIZE)
+    frame = render_cord_scene(camera, "doubles")
+    proxy_size = (160, 90)
+    proxy = cv2.resize(frame, proxy_size, interpolation=cv2.INTER_AREA)
+    times = np.array([0., 1., 2.])
+    motion = camera_motion.analyze(np.repeat(proxy[None], len(times), axis=0), times)
+    labels = {name: camera.project(xyz) for name, xyz in COURT_LANDMARKS.items() if "singles" not in name}
+    poses = fit_view_timeline(
+        times, [None if auto_initialize else labels, None, None], motion,
+        intrinsics=camera.K, image_size=SIZE, motion_image_size=proxy_size, paint_frames=[frame] * len(times),
+        support_layout="doubles", auto_initialize=auto_initialize,
+    )
+    # The automatic initializer puts this view's camera end at the near baseline.
+    probes = np.array([[3., 2., 1.], [8., 10., 2.], [4., 21., 1.]])
+    local_probes = probes
+    if auto_initialize:
+        local_probes = np.array([physics3d.COURT_W, physics3d.COURT_L, 0.]) + probes * [-1, -1, 1]
+    for t_s, pose in zip(times, poses, strict=True):
+        assert pose is not None and pose.fitted_at_s == t_s
+        np.testing.assert_allclose(pose.camera.project(local_probes), camera.project(probes), atol=1.)
+
 @pytest.mark.parametrize("scene", ["paint only", "no shafts", "short shafts", "wrong layout", "side-on without tape"])
 def test_court_initialization_withholds_pose_without_compelling_geometry(scene):
     from opencourtvision.research.unconstrained.court_bootstrap import initialize_court_pose_from_frame
