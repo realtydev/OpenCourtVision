@@ -188,6 +188,23 @@ def initialize_court_pose_from_net_anchors(
     return fits[0] if len(fits) == 1 else None
 
 
+def _planar_candidates(K, size, xyz, uv):
+    import cv2
+
+    try:
+        count, rvecs, tvecs, _ = cv2.solvePnPGeneric(xyz, uv, K, None, flags=cv2.SOLVEPNP_IPPE)
+        if not count:
+            return []
+        candidates = []
+        for rvec, tvec in zip(rvecs, tvecs):
+            if (candidate := _candidate_pose(K, size, xyz, uv, rvec, tvec)) is not None:
+                camera, errors = candidate
+                candidates.append((float(np.sqrt(np.mean(errors**2))), float(errors.max()), camera))
+    except cv2.error:
+        return []
+    return sorted(candidates, key=lambda row: row[0])
+
+
 def refit_planar_court_pose(
     observations, *, reference: CourtPose, t_s, max_reprojection_px=MAX_REPROJECTION_PX,
     min_solution_gap_px=MIN_PLANAR_SOLUTION_GAP_PX,
@@ -212,22 +229,9 @@ def refit_planar_court_pose(
     if (xyz[:, 2] != 0).any() or not _well_spread(xyz, uv, size):
         return None
 
-    import cv2
-
-    try:
-        count, rvecs, tvecs, _ = cv2.solvePnPGeneric(xyz, uv, K, None, flags=cv2.SOLVEPNP_IPPE)
-        if not count:
-            return None
-        candidates = []
-        for rvec, tvec in zip(rvecs, tvecs):
-            if (candidate := _candidate_pose(K, size, xyz, uv, rvec, tvec)) is not None:
-                camera, errors = candidate
-                candidates.append((float(np.sqrt(np.mean(errors**2))), float(errors.max()), camera))
-    except cv2.error:
-        return None
+    candidates = _planar_candidates(K, size, xyz, uv)
     if not candidates:
         return None
-    candidates.sort(key=lambda row: row[0])
     rms, error, camera = candidates[0]
     if error > max_reprojection_px or (len(candidates) > 1 and candidates[1][0] - rms < min_solution_gap_px):
         return None
@@ -241,7 +245,7 @@ def refit_planar_court_pose(
 
 def fit_view_timeline(
     times_s, observations, motion, *, intrinsics, image_size, max_offset_px=CAM["DRIFT_PX"], max_fit_age_s=MAX_FIT_AGE_S,
-    paint_frames=None, motion_image_size=None, net_supports=None,
+    paint_frames=None, motion_image_size=None, net_supports=None, oriented_seeds=None, support_layout=None,
 ):
     """Return a fresh CourtPose or None for each sample on one view's timeline.
 
@@ -265,6 +269,11 @@ def fit_view_timeline(
     sample without explicit landmarks, the matching image can supply a post
     foot and paint for a new support-backed fit. A requested post fit without
     an image or sufficient evidence clears the active pose.
+
+    Or supply oriented_seeds, a same-length sequence of shared-frame
+    ground-to-image homographies or None, and the support_layout to look
+    for. At samples without explicit landmarks or support pixels, the
+    initializer measures the cord and post from the supplied paint frame.
     """
     times = np.asarray(times_s, dtype=float)
     offsets = np.asarray(motion["offset"], dtype=float)
@@ -285,6 +294,13 @@ def fit_view_timeline(
         if paint_frames is None or len(net_supports) != len(times):
             raise ValueError("net supports require paint frames and must match the sample times")
         from .net_posts import initialize_court_pose_from_visible_posts
+
+    if oriented_seeds is not None:
+        if paint_frames is None or len(oriented_seeds) != len(times):
+            raise ValueError("oriented seeds require paint frames and must match the sample times")
+        if support_layout not in ("singles", "doubles"):
+            raise ValueError("oriented seeds require a singles or doubles support layout")
+        from .net_posts import initialize_court_pose_from_oriented_paint
 
     if paint_frames is not None:
         from .court_paint import observe_court_paint
@@ -322,6 +338,19 @@ def fit_view_timeline(
                         raise ValueError("paint frame size must match the calibrated image size")
                     active = initialize_court_pose_from_visible_posts(
                         frame, supports, intrinsics=intrinsics, t_s=sample_time,
+                    )
+                if active is not None:
+                    reference = seed_pose = active
+                    anchor_offset = offset
+            elif oriented_seeds is not None and (ground_seed := oriented_seeds[i]) is not None:
+                frame = paint_frames[i]
+                active = None
+                if frame is not None:
+                    frame = np.asarray(frame)
+                    if frame.shape != tuple(image_size)[::-1]:
+                        raise ValueError("paint frame size must match the calibrated image size")
+                    active = initialize_court_pose_from_oriented_paint(
+                        frame, ground_seed, intrinsics=intrinsics, t_s=sample_time, support_layout=support_layout,
                     )
                 if active is not None:
                     reference = seed_pose = active
