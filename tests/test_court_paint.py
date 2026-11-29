@@ -1028,6 +1028,75 @@ def test_local_seed_reconstruction_withholds_stereo_when_either_end_is_plausible
         assert result.first.poses[-1] is not None and result.second.poses[-1] is not None
 
 
+def test_stereo_triangulates_ball_engine_observations_on_native_video_clock(tmp_path):
+    import shutil
+    import subprocess
+
+    from opencourtvision.ball.tracker import BallEngine
+    from opencourtvision.ffmpeg import ffmpeg_bin
+    from opencourtvision.research.unconstrained.clock_bound import VerifiedClockOffset
+    from opencourtvision.research.unconstrained.court_ball import ball_engine_positions
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, reconstruct_court
+    from opencourtvision.research.unconstrained.court_video import court_view_from_video
+
+    if not shutil.which(ffmpeg_bin()):
+        pytest.skip("requires FFmpeg")
+    fps = 30
+    size = (640, 360)
+    times = np.arange(36) / fps
+    truth = np.column_stack((3.5 + 4.3 * times, 4 + 13 * times, 1.55 + 5 * times - 4.905 * times**2))
+    views = []
+    detector_clocks = []
+    for eye, delay in (((2, -12, 6), 0.), ((22, 4, 7), 1.4)):
+        camera = physics3d.Camera.look_at(eye, TARGET, 450, size)
+        high_res = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        gray = cv2.resize(render_cord_scene(high_res, "doubles"), size, interpolation=cv2.INTER_AREA)
+        background = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+        path = tmp_path / f"ball-{delay}.mkv"
+        command = [
+            ffmpeg_bin(), "-nostdin", "-v", "error",
+            "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono:d=3", "-itsoffset", str(delay),
+            "-f", "rawvideo", "-pixel_format", "bgr24", "-video_size", "640x360", "-framerate", str(fps),
+            "-i", "pipe:0", "-map", "1:v", "-map", "0:a", "-c:v", "ffv1", "-c:a", "pcm_s16le", str(path),
+        ]
+        with subprocess.Popen(command, stdin=subprocess.PIPE) as proc:
+            for i, px in enumerate(camera.project(truth)):
+                frame = background.copy()
+                if delay == 0 or i not in (16, 17, 18):
+                    cv2.circle(frame, tuple(np.rint(px).astype(int)), 3, (0, 255, 255), -1)
+                proc.stdin.write(frame.tobytes())
+            proc.stdin.close()
+            assert proc.wait() == 0
+
+        def observe(t_s, frame):
+            return CourtSample(t_s, paint_frame=frame if abs(t_s - delay) < .001 else None)
+
+        def detect(timestamps, frames):
+            detector_clocks.append(timestamps)
+            engine = BallEngine(reacquire="hsv_full", use_live_filter=False, fps=fps, t0=timestamps[0])
+            return ball_engine_positions(engine, timestamps, frames)
+
+        views.append(court_view_from_video(
+            path, intrinsics=camera.K, image_size=size, window_s=(delay, delay + 1.2), offset_s=-delay,
+            observe=observe, detect_balls=detect, support_layout="doubles", auto_initialize=True,
+        ))
+
+    assert [sum(s.ball_px is not None for s in view.samples) for view in views] == [34, 31]
+    assert [clock[0] for clock in detector_clocks] == pytest.approx([0., 1.4])
+    assert detector_clocks == [tuple(s.t_s for s in view.samples) for view in views]
+    assert [views[1].samples[i].ball_px for i in (16, 17, 18)] == [None, None, None]
+
+    clock = VerifiedClockOffset(-1.4, .001, (1.4, 2.6))
+    result = reconstruct_court(*views, verified_clock=clock, resolve_orientation=True)
+    wanted = [*range(2, 16), *range(19, 36)]
+    assert result.verified_clock == clock
+    assert result.orientation is not None
+    assert result.first.poses[0] is not None and result.second.poses[0] is not None
+    np.testing.assert_allclose([point.t_s for point in result.points], times[wanted], atol=.001)
+    errors = np.linalg.norm(np.array([point.xyz_m for point in result.points]) - truth[wanted], axis=1)
+    assert errors.max() < .08
+
+
 def test_decoded_stereo_withholds_points_at_bump_until_fresh_paint(tmp_path):
     import shutil
     import subprocess

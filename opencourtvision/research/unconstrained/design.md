@@ -267,6 +267,34 @@ do not establish exposure timing or an error bound between cameras.
 [FFmpeg frame metadata](https://ffmpeg.org/ffmpeg-filters.html#showinfo) ·
 [FFmpeg timestamp handling](https://ffmpeg.org/ffmpeg.html)
 
+#### Attach ball detections to the decoded exposures
+
+Pass `detect_balls(timestamps, frames_bgr)` to receive the entire selected window of
+native source timestamps and read-only color frames. Return a pixel pair or `None`
+for each frame, in the same order. The adapter removes nonfinite and out-of-frame
+coordinates and assigns detections to their original exposures. Leave the ball
+field unset in the grayscale `observe` callback when using this option. It can still
+supply paint, court landmarks and player observations. The color path uses three
+bytes per buffered pixel. Keep the source window short.
+
+To reuse the existing fixed-cadence `BallEngine`, configure one engine per source
+window and use `court_ball.ball_engine_positions`. A detector callback can use the engine directly.
+
+```python
+from opencourtvision.ball.tracker import BallEngine
+from opencourtvision.research.unconstrained.court_ball import ball_engine_positions
+
+def detect(timestamps, frames_bgr):
+    engine = BallEngine(fps=source_fps, t0=timestamps[0], reacquire="hsv_full")
+    return ball_engine_positions(engine, timestamps, frames_bgr)
+```
+
+The helper checks the engine's expected cadence against every decoded timestamp
+and withholds low-confidence rows. For irregular exposures use a detector that
+supports irregular timestamps. Stereo pairs the original decoded times and
+still needs independently verified synchronization.
+
+
 ### Run a sampled stereo court reconstruction
 
 Use `court_sequence.reconstruct_court` to run both camera timelines on a sampled interval.
