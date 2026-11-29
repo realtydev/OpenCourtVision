@@ -102,6 +102,19 @@ ocv-swingcut match.mp4 --final "6-4 6-3" --start 512.3    # override a wrong mat
 Every stage caches in `--work`; delete a cache file (e.g. `rallies.json`) to recompute that stage.
 `--model` takes an mlx-whisper model dir or Hugging Face repo (default `mlx-community/whisper-large-v3-turbo`, or `$OCV_WHISPER_MODEL`).
 
+### `ocv-app analyze`: padel score callouts
+
+```bash
+ocv-app analyze match.mp4 --work work/ --final "6-4 6-3" --sport padel --format-preset golden_point
+```
+
+An explicit Golden Point preset checks regular-game transitions in `score_timeline.csv` using
+existing transcripts from `work/stt_cache.json`.
+Without a preset, the padel callout timeline displays the calls and withholds transition checks.
+The same transition check supports the Advantage preset. Star Point calls are displayed without this
+check. The timeline does not infer winners or validate set and tiebreak transitions. Glass and wall
+rebounds can still be counted as racket hits during segmentation. [FIP Rules of Padel, Rule 1](https://www.padelfip.com/wp-content/uploads/2025/12/FIP_Rules-of-Padel.pdf)
+
 ### `ocv-app highlights`: rallies and a reel
 
 ```bash
