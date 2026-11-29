@@ -524,7 +524,9 @@ def test_visible_posts_initialize_and_restore_stereo_after_a_camera_bump():
     np.testing.assert_allclose([point.xyz_m for point in result.points], [ball] * 3, atol=0.02)
 
 
-def test_stereo_reconstruction_aligns_short_views_and_supplies_a_flight_anchor():
+@pytest.mark.parametrize("use_verified_clock", [False, True])
+def test_stereo_reconstruction_aligns_short_views_and_supplies_a_flight_anchor(use_verified_clock):
+    from opencourtvision.research.unconstrained.clock_bound import VisualSyncEvent, bound_visual_sync
     from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
 
     size = (160, 90)
@@ -542,8 +544,21 @@ def test_stereo_reconstruction_aligns_short_views_and_supplies_a_flight_anchor()
         ]
         views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, -delay))
 
-    result = reconstruct_court(*views, sync_error_bound_s=0.001)
-    withheld = reconstruct_court(*views, sync_error_bound_s=None)
+    if use_verified_clock:
+        second = replace(views[1], offset_s=9.0)  # Stale coarse offset.
+        marker = VisualSyncEvent((1.9998, 2.0002), (4.9998, 5.0002))
+        interval = (second.samples[0].t_s, second.samples[-1].t_s)
+        clock = bound_visual_sync([marker], source_interval_s=interval, max_relative_drift=0)
+        result = reconstruct_court(views[0], second, verified_clock=clock)
+        assert result.verified_clock is clock
+        assert second.offset_s == 9.0
+        assert result.second.poses[0].fitted_at_s == 3.0
+        wide = reconstruct_court(views[0], second, verified_clock=replace(clock, sync_error_bound_s=0.016))
+        assert wide.points == () and wide.second.poses[0] is not None
+    else:
+        result = reconstruct_court(*views, sync_error_bound_s=0.001)
+        assert result.verified_clock is None
+    withheld = reconstruct_court(*views)
     np.testing.assert_allclose([point.t_s for point in result.points], times, atol=1e-12)
     np.testing.assert_allclose([point.xyz_m for point in result.points], truth, atol=1e-6)
     assert withheld.points == ()
@@ -556,7 +571,22 @@ def test_stereo_reconstruction_aligns_short_views_and_supplies_a_flight_anchor()
     np.testing.assert_allclose(fitted, np.r_[initial, velocity], atol=1e-6)
 
 
+@pytest.mark.parametrize("times", [(2.999, 4.0), (3.0, 4.001)])
+def test_stereo_rejects_an_out_of_range_clock_before_fitting(times):
+    from opencourtvision.research.unconstrained.clock_bound import VerifiedClockOffset
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    second = CourtView([CourtSample(t) for t in times], np.empty(0), np.eye(3), SIZE, -3)
+    clock = VerifiedClockOffset(-3, 0.001, (3, 4))
+
+    with pytest.raises(ValueError, match="cover every sample"):
+        reconstruct_court(second, second, verified_clock=clock)
+    with pytest.raises(ValueError, match="verified clock or a scalar"):
+        reconstruct_court(second, second, verified_clock=clock, sync_error_bound_s=0.001)
+
+
 def test_stereo_analysis_records_only_measured_net_height_and_in_play_format():
+    from opencourtvision.research.unconstrained.clock_bound import VerifiedClockOffset
     from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
 
     lead = physics3d.Camera.look_at([5.485, -25, 14], TARGET, 850, SIZE)
@@ -587,6 +617,9 @@ def test_stereo_analysis_records_only_measured_net_height_and_in_play_format():
     result = reconstruct_court(*views, sync_error_bound_s=None, configured_format="doubles")
     estimate, = result.second.net_heights
     assert (estimate.t_s, estimate.height_m) == pytest.approx((1.0, height), abs=0.015)
+    clock = VerifiedClockOffset(-3.0, 0.001, (3.0, 6.0))
+    verified = reconstruct_court(views[0], replace(views[1], offset_s=0.0), verified_clock=clock)
+    assert verified.second.net_heights == result.second.net_heights
     assert result.first.net_heights == ()
     assert result.first.observed_format == result.tennis_format == "singles"
     assert result.second.observed_format is None
@@ -594,6 +627,7 @@ def test_stereo_analysis_records_only_measured_net_height_and_in_play_format():
 
 
 def test_stereo_recovers_local_court_seeds_after_motion_and_resolves_second_end():
+    from opencourtvision.research.unconstrained.clock_bound import VisualSyncEvent, bound_visual_sync
     from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
 
     image_size = (160, 90)
@@ -629,8 +663,14 @@ def test_stereo_recovers_local_court_seeds_after_motion_and_resolves_second_end(
 
     host = CourtView(first, np.repeat(a[None], len(times), axis=0), lead.K, SIZE, -1.25, support_layout="doubles")
     guest = CourtView(second, np.array([b] * 60 + [c] * 60), side.K, SIZE, -3.0, support_layout="doubles")
-    result = reconstruct_court(host, guest, sync_error_bound_s=0.001, resolve_orientation=True)
+    span = (second[0].t_s, second[-1].t_s)
+    markers = [VisualSyncEvent((t - 3.0001, t - 2.9999), (t - 0.0001, t + 0.0001)) for t in span]
+    clock = bound_visual_sync(markers, source_interval_s=span, max_relative_drift=0.00005)
+    assert clock is not None and clock.sync_error_bound_s < 0.001
 
+    result = reconstruct_court(host, replace(guest, offset_s=-1.7), verified_clock=clock, resolve_orientation=True)
+
+    assert result.verified_clock is clock
     assert result.first.poses[0] is not None
     assert result.second.poses[0] is not None
     assert all(pose is None for pose in result.second.poses[60:90])

@@ -8,6 +8,7 @@ import numpy as np
 
 from ...multi_angle.timeline import to_match_time
 from ...robust import camera_motion
+from .clock_bound import VerifiedClockOffset
 from .court_calibration import CourtPose, fit_view_timeline
 from .court_observations import CourtPoint, PlayerBoxFrame, ViewObservation, infer_tennis_format, tennis_format
 from .court_orientation import CourtOrientation, _opposite_camera, resolve_court_orientation
@@ -70,6 +71,7 @@ class CourtReconstruction:
     points: tuple[CourtPoint, ...]
     tennis_format: Literal["singles", "doubles"] | None
     orientation: CourtOrientation | None = None
+    verified_clock: VerifiedClockOffset | None = None
 
 
 def _calibrate_view(view):
@@ -103,13 +105,16 @@ def _calibrate_view(view):
 
 
 def reconstruct_court(
-    first: CourtView, second: CourtView, *, sync_error_bound_s: float | None,
+    first: CourtView, second: CourtView, *, sync_error_bound_s: float | None = None,
     configured_format: Literal["singles", "doubles"] | None = None, resolve_orientation: bool = False,
+    verified_clock: VerifiedClockOffset | None = None,
 ) -> CourtReconstruction:
     """Measure each view and reconstruct simultaneous ball observations.
 
-    Supply an independently verified clock-error bound for the paired interval.
-    Pass None to withhold stereo points while retaining per-view measurements.
+    A verified_clock supplies the offset for the second view and must cover
+    its full sample interval. Alternatively, supply the views' offsets and
+    a verified scalar sync_error_bound_s for the paired interval. With neither
+    timing input the result keeps per-view measurements and withholds stereo.
     Net measurements remain separate by view. Format evidence must agree when
     both views resolve it, or the configured format is used.
 
@@ -119,6 +124,15 @@ def reconstruct_court(
     and the 3D points in that frame. An unresolved assignment withholds
     stereo points and returns the poses in their local court frames.
     """
+    if verified_clock is not None:
+        if sync_error_bound_s is not None:
+            raise ValueError("supply a verified clock or a scalar sync error bound")
+        start, end = verified_clock.source_interval_s
+        if len(second.samples) and not start <= second.samples[0].t_s <= second.samples[-1].t_s <= end:
+            raise ValueError("verified clock interval must cover every sample in the second view")
+        second = replace(second, offset_s=verified_clock.offset_s)
+        sync_error_bound_s = verified_clock.sync_error_bound_s
+
     fallback = tennis_format(None, configured=configured_format)
     a, first_track = _calibrate_view(first)
     b, second_track = _calibrate_view(second)
@@ -136,4 +150,6 @@ def reconstruct_court(
             b = replace(b, poses=tuple(rotated_poses.get(pose) for pose in b.poses))
     else:
         points = tuple(triangulate_tracks(first_track, second_track, **timing))
-    return CourtReconstruction(a, b, points, observed.pop() if len(observed) == 1 else fallback, orientation)
+    return CourtReconstruction(
+        a, b, points, observed.pop() if len(observed) == 1 else fallback, orientation, verified_clock,
+    )

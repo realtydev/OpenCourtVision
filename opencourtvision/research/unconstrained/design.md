@@ -215,6 +215,16 @@ if result.points:
     anchor = result.points[0].flight_anchor(reference_t_s=flight_start_s, weight=50)
 ```
 
+
+Pass the whole clock record from `bound_visual_sync` as `verified_clock=clock` when timing
+comes from paired visual markers. Its offset supersedes the second view's stored offset.
+The second view's sampled interval must fit inside the record's source interval. Passing
+an expired record, or a scalar error bound alongside it, raises a value error before
+fitting the views. The result retains the verified record used. For other independently
+verified timing sources, the existing scalar-error and per-view offset inputs remain
+available. With no verified timing, the entry point returns per-view evidence and withholds
+stereo points.
+
 The result includes each view's fresh poses in input order on its source clock. Stereo points
 and measured net heights use match seconds. Net measurements remain separated by view. A single
 resolved format or agreement between resolved views selects the observed format. If there is
