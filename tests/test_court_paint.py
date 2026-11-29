@@ -79,7 +79,7 @@ def _check_oblique_projection(frame, camera, layout):
     return pose
 
 
-@pytest.mark.parametrize("eye", [(-9, 13.4, 7), (22, 4, 7), (-12, 3, 7)])
+@pytest.mark.parametrize("eye", [(-9, 13.4, 7), (22, 4, 7), (-12, 3, 7), (19.5, 12, 6.5)])
 @pytest.mark.parametrize("layout", ["singles", "doubles"])
 def test_oblique_court_initializes_from_both_line_families_and_net_support(eye, layout):
     camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
@@ -250,15 +250,16 @@ def test_court_initializes_from_paint_and_visible_support_in_local_orientation(e
     np.testing.assert_allclose(pose.camera.project(local_points), camera.project(points), atol=0.6)
 
 
-@pytest.mark.parametrize("scene", ["paint only", "no shafts", "short shafts", "wrong layout", "side-on"])
+@pytest.mark.parametrize("scene", ["paint only", "no shafts", "short shafts", "wrong layout", "side-on without tape"])
 def test_court_initialization_withholds_pose_without_compelling_geometry(scene):
     from opencourtvision.research.unconstrained.court_bootstrap import initialize_court_pose_from_frame
 
-    eye = (19.5, 12, 6.5) if scene == "side-on" else (2, -12, 6)
+    eye = (19.5, 12, 6.5) if scene == "side-on without tape" else (2, -12, 6)
     camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
     gray = render_cord_scene(
         camera, "doubles",
-        tape=scene != "paint only", posts=() if scene in ("paint only", "no shafts") else (0, 1),
+        tape=scene not in ("paint only", "side-on without tape"),
+        posts=() if scene in ("paint only", "no shafts") else (0, 1),
         shaft_fraction=0.32 if scene == "short shafts" else 1.0,
     )
     layout = "singles" if scene == "wrong layout" else "doubles"
@@ -330,10 +331,19 @@ def test_stereo_cold_starts_once_per_reliable_view_and_preserves_local_end(monke
     assert len(result.points) == len(times) - 2
     np.testing.assert_allclose([point.xyz_m for point in result.points], truth[2:], atol=.045)
 
-def test_stereo_uses_oblique_fallback_only_on_selected_initialization_frame(monkeypatch):
+
+@pytest.mark.parametrize(("second_eye", "decode"), [((22, 4, 7), False), ((19.5, 12, 6.5), True)])
+def test_stereo_uses_oblique_fallback_only_on_selected_initialization_frame(second_eye, decode, monkeypatch, tmp_path):
+    import shutil
+    import subprocess
+
+    from opencourtvision.ffmpeg import ffmpeg_bin
     from opencourtvision.research.unconstrained import court_bootstrap
     from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+    from opencourtvision.research.unconstrained.court_video import court_view_from_video
 
+    if decode and not shutil.which(ffmpeg_bin()):
+        pytest.skip("requires FFmpeg")
     fallback_times = []
     fallback = court_bootstrap.initialize_court_pose_from_oblique_frame
 
@@ -345,9 +355,28 @@ def test_stereo_uses_oblique_fallback_only_on_selected_initialization_frame(monk
     times = np.arange(24) / 24
     truth = np.column_stack((3 + 3 * times, 6 + 8 * times, 2 + 0.4 * np.sin(times)))
     views = []
-    for eye, delay in (((2, -12, 6), 0.), ((22, 4, 7), 3.)):
+    for eye, delay in (((2, -12, 6), 0.), (second_eye, 3.)):
         camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
         frame = render_cord_scene(camera, "doubles")
+        if decode and delay:
+            path = tmp_path / "side-on.mkv"
+            subprocess.run([
+                ffmpeg_bin(), "-nostdin", "-v", "error",
+                "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono:d=4",
+                "-itsoffset", str(delay), "-f", "rawvideo", "-pixel_format", "gray",
+                "-video_size", "1280x720", "-framerate", "24", "-i", "pipe:0", "-map", "1:v", "-map", "0:a",
+                "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-c:a", "pcm_s16le", str(path),
+            ], check=True, input=frame.tobytes() * len(times))
+
+            def observe(t_s, gray):
+                index = round((t_s - delay) * 24)
+                return CourtSample(t_s, tuple(camera.project(truth[index])), paint_frame=gray if index == 0 else None)
+
+            views.append(court_view_from_video(
+                path, intrinsics=camera.K, image_size=SIZE, window_s=(delay, delay + 1), offset_s=-delay,
+                auto_initialize=True, support_layout="doubles", observe=observe,
+            ))
+            continue
         proxy = cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
         samples = [CourtSample(t + delay, tuple(camera.project(point)), paint_frame=frame if i == 0 else None)
                    for i, (t, point) in enumerate(zip(times, truth))]
@@ -384,6 +413,7 @@ def _side_on_pose(camera, frame, layout):
 def test_oriented_paint_verifies_side_on_court_with_visible_cap_foot_and_tape(y, layout, monkeypatch):
     camera = physics3d.Camera.look_at((19.5, y, 6.5), TARGET, 900, SIZE)
     frame = render_cord_scene(camera, layout, posts=(1,))
+
     def unexpected_cord_fit(*args, **kwargs):
         pytest.fail("side-on cap must not be treated as a labelled cord correspondence")
 

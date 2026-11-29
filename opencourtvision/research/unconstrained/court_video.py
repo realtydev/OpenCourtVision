@@ -20,7 +20,8 @@ _FRAME = re.compile(
 
 def court_view_from_video(
     path, *, intrinsics, image_size, window_s, offset_s, motion_size=(160, 90), stride=1,
-    max_samples=120, support_layout=None, observe: Callable[[float, np.ndarray], CourtSample] | None = None,
+    max_samples=120, support_layout=None, auto_initialize=False,
+    observe: Callable[[float, np.ndarray], CourtSample] | None = None,
 ):
     """Make one CourtView from an already-undistorted video and one source window.
 
@@ -30,6 +31,8 @@ def court_view_from_video(
     receives the native presentation time and full-size grayscale frame for
     same-frame cues. Only callback-selected paint and net images are retained
     as observations. With no callback the view contains motion proxies alone.
+    To initialize from pixels, set auto_initialize, supply the visible support
+    layout, and return paint frames at selected initialization exposures.
 
     max_samples bounds the buffered output. Longer sections require an explicit
     larger limit or a shorter window. Presentation times still need an
@@ -100,4 +103,5 @@ def court_view_from_video(
             if not isinstance(sample, CourtSample) or sample.t_s != t_s:
                 raise ValueError("observations must use their decoded presentation timestamp")
         samples.append(sample)
-    return CourtView(tuple(samples), proxies, intrinsics, image_size, offset_s, support_layout)
+    return CourtView(tuple(samples), proxies, intrinsics, image_size, offset_s, support_layout,
+                     auto_initialize=auto_initialize)

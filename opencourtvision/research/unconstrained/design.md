@@ -255,8 +255,9 @@ timestamp and matches the calibrated dimensions.
 The optional `observe(t_s, gray)` callback returns a `CourtSample` using that frame's timestamp
 and full-size pixels. Supply a paint frame when requesting a paint fit and a net frame when
 requesting a net-height measurement. They can share the same grayscale array. Include ball
-pixels, player boxes or court seed observations when available. Without the callback only
-motion proxies are retained. The proxy dimensions affect the camera-motion thresholds in
+pixels, player boxes or court seed observations when available. With `auto_initialize=True`,
+supply the support layout and return paint frames at the selected initialization exposures.
+Without the callback only motion proxies are retained. The proxy dimensions affect the camera-motion thresholds in
 pixels. Keep enough samples to observe short movements before using a larger stride.
 
 The adapter accepts up to `max_samples` full-size grayscale frames per input window. It
