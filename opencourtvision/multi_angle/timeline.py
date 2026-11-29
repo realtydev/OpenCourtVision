@@ -4,6 +4,7 @@ import json
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from sys import float_info
+from urllib.parse import urlsplit
 
 SCHEMA = "vamos.multi_angle.v0"
 
@@ -40,7 +41,8 @@ def _window(t0, t1, label):
         raise ValueError(f"{label} must have positive duration")
 
 
-def _timestamp(value, label):
+def parse_capture_time(value, label="captured_at"):
+    """Parse a timezone-aware ISO 8601 capture timestamp."""
     _text(value, label)
     stamp = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
@@ -49,19 +51,25 @@ def _timestamp(value, label):
         raise ValueError(f"{label} must be an ISO 8601 timestamp with a timezone") from None
     if parsed.tzinfo is None:
         raise ValueError(f"{label} must be an ISO 8601 timestamp with a timezone")
+    return parsed
+
+
+def validate_source_path(value):
+    """Check a timeline's local path reference before resolving it."""
+    _text(value, "source path")
+    if PureWindowsPath(value).anchor or value.startswith("~") or urlsplit(value).scheme:
+        raise ValueError("source path must be local and relative or use $OCV_DATA")
 
 
 def _validate_source(source):
     _record(source, "source", ("id", "role", "path", "captured_at", "offset_s", "sync"), ("end", "user_hint"))
     _text(source["id"], "source id")
-    _text(source["path"], "source path")
-    if PureWindowsPath(source["path"]).anchor or source["path"].startswith("~"):
-        raise ValueError("source path must be relative or use $OCV_DATA")
+    validate_source_path(source["path"])
     if source["role"] not in ("primary", "paired", "drop_in"):
         raise ValueError("source role must be primary, paired, or drop_in")
     if source.get("end") not in (None, "near", "far", "court", "sideline"):
         raise ValueError("source end must be near, far, court, sideline, or unset")
-    _timestamp(source["captured_at"], "source captured_at")
+    parse_capture_time(source["captured_at"], "source captured_at")
     _number(source["offset_s"], "source offset_s")
     sync = source["sync"]
     _record(sync, "source sync", ("method",), ("residual_ms", "confidence"))
@@ -83,7 +91,7 @@ def validate_timeline(document):
     clock = document["match_clock"]
     _record(clock, "match_clock", ("primary_source_id", "epoch"))
     _text(clock["primary_source_id"], "primary_source_id")
-    _timestamp(clock["epoch"], "match_clock epoch")
+    parse_capture_time(clock["epoch"], "match_clock epoch")
     if not isinstance(document["sources"], list):
         raise ValueError("sources must be a list")
     if not isinstance(document["coverage"], list):
