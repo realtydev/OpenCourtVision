@@ -70,3 +70,34 @@ offset in motion proxy pixels. The last fit must also be at most five seconds ol
 Movement, unreliable samples, and failed fits clear the pose. Once the landmarks support a new
 fit at a reliable sample, the timeline resumes returning poses. The tests use supplied synthetic
 landmarks and a synthetic camera bump.
+
+### Shared court observations from calibrated views
+
+Sample-level poses from `fit_view_timeline` carry the landmark fit time. Use the pose for the
+same sample as each matched observation. `court_observations.triangulate` checks the two pose
+ages, image positions and match clock times, then rejects near-parallel rays, points behind
+either camera, and high reprojection error. Defaults are a 5 ms time mismatch, a 3° acute ray
+angle, and a 3 px maximum reprojection error. A time tolerance does not correct ball motion
+between exposures. When a fit has been invalidated, pass no pose for that sample.
+Use `CourtPoint.flight_anchor` to hand a reconstructed point to `physics3d.ballistic_dlt` or
+`ballistic_dlt_drag` with the fit's clock reference and caller-chosen weight.
+
+Provide an observed centre cord point to `measure_centre_net`, including when the strap is
+absent but the cord is visible. It measures height on the known centre vertical and outputs a
+timestamped height and reprojection residual. A missing or unobservable cord yields no measurement.
+Keep this observation separate from the 1.07 m support reference used by the pose solver.
+
+Use an established in-play player count of two or four for tennis singles/doubles.
+`infer_tennis_format` also accepts deduplicated player boxes and fresh poses from a caller-selected
+active-play window. It reuses the framing check to discard people outside the play zone and
+near the benches. It requires the ground play zone to be in view and three distinct agreeing
+timestamps spanning at least one second, with one or two detected players on each side.
+Ambiguous or conflicting counts and insufficient evidence fall back to the configured format.
+Posts and sticks supply geometry and can coexist. Padel uses a separate court model.
+
+For a supplied calibrated grayscale frame, `net_tape.detect_centre_tape` can also look for an
+observable centre band directly. It compares a thin bright band against its nearby upper and
+lower pixels, requires support on both sides of the centre, and rejects alternate candidates.
+It masks the existing projected ground-line templates so a far service line cannot substitute
+for a cord. The 0.55–1.30 m search interval is a bound on the image search. Missing tape,
+strong foreshortening and a competing band can all leave the height unresolved.
