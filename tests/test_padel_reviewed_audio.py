@@ -22,6 +22,23 @@ def write_labels(path, windows):
     return path
 
 
+@pytest.mark.skipif(not shutil.which(ffmpeg_bin()) or not shutil.which(ffprobe_bin()), reason="requires ffmpeg and ffprobe")
+def test_reviewed_contacts_can_precede_the_first_video_frame(tmp_path):
+    wav = tmp_path / "source.wav"
+    media = tmp_path / "delayed-video.mkv"
+    samples = render_audio([1.7, 3.5, 4.2, 6.0], 8, seed=10, noise_db=-60)
+    write(wav, 16000, np.rint(samples * 32767).astype(np.int16))
+    subprocess.run([
+        ffmpeg_bin(), "-nostdin", "-v", "error", "-itsoffset", "5.4",
+        "-f", "lavfi", "-i", "color=s=48x48:r=10:d=2.6", "-i", str(wav),
+        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "mpeg4", "-c:a", "pcm_s16le", str(media),
+    ], check=True)
+    windows = [window(3.1, 4.6, (3.5, "racket"), (4.2, "racket"))]
+
+    result = reviewed.analyze_media(media, windows, 30)
+    assert (result["tp"], result["fp"], result["fn"]) == (2, 0, 0)
+    assert result["decoded_audio_s"] == pytest.approx(6.1, abs=0.02)
+
 def test_reviewed_windows_exclude_context_uncertainty_and_keep_confirmed_events():
     windows = [
         window(1, 6, (1.5, "racket"), (1.5, "uncertain"), (2, "glass"), (2, "uncertain"),

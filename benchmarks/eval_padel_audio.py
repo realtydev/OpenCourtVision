@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmarks.run_eval import HIT_TOLERANCE_S, pair_hits  # noqa: E402
 from opencourtvision.detection.audio import FRAME_RATE, detect_hits, loudness  # noqa: E402
-from opencourtvision.ffmpeg import duration, ffmpeg_bin  # noqa: E402
+from opencourtvision.ffmpeg import ffmpeg_bin, ffprobe_bin  # noqa: E402
 
 SCHEMA = "ocv.padel_audio_labels.v1"
 KINDS = frozenset({"racket", "glass", "wall", "other", "uncertain"})
@@ -126,16 +126,43 @@ def _decode_ranges(windows, duration_s, min_distance_frames):
     return ranges
 
 
+def _media_extent(media):
+    probe = [ffprobe_bin(), "-v", "error", "-select_streams", "v:0", "-of", "json"]
+    info = json.loads(subprocess.check_output([
+        *probe, "-show_entries", "format=start_time,duration:stream=index", str(media),
+    ], text=True))
+    packets = []
+    if info.get("streams"):
+        packets = json.loads(subprocess.check_output([
+            *probe, "-read_intervals", "%+#1", "-show_entries", "packet=pts_time", str(media),
+        ], text=True)).get("packets", [])
+    try:
+        container = info["format"]
+        duration_s = float(container["duration"])
+        video_start = float(packets[0]["pts_time"]) - float(container.get("start_time", 0)) if packets else None
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("reviewed audio needs a finite media timeline") from exc
+    if not 0 < duration_s < math.inf or (video_start is not None and not math.isfinite(video_start)):
+        raise ValueError("reviewed audio needs a finite media timeline")
+    return duration_s, video_start
+
+
 def analyze_media(media, windows, min_distance_frames):
     """Read reviewed regions plus audio context, keeping timestamps on the media clock."""
-    duration_s = duration(str(media))
-    if not 0 < duration_s < math.inf or windows[-1]["end_s"] > duration_s:
+    duration_s, video_start = _media_extent(media)
+    if windows[-1]["end_s"] > duration_s:
         raise ValueError("reviewed window exceeds media duration")
     candidates = []
     decoded_s = 0.0
     for start, end, reviewed_end in _decode_ranges(windows, duration_s, min_distance_frames):
+        # A container seek can jump to its first video packet and discard earlier audio.
+        seek = ["-ss", str(start)]
+        if video_start is not None and start <= video_start:
+            input_args = ["-i", str(media), *seek]
+        else:
+            input_args = [*seek, "-i", str(media)]
         raw = subprocess.run(
-            [ffmpeg_bin(), "-nostdin", "-v", "error", "-ss", str(start), "-i", str(media),
+            [ffmpeg_bin(), "-nostdin", "-v", "error", *input_args,
              "-map", "0:a:0", "-t", str(end - start), "-ac", "1", "-ar", str(SAMPLE_RATE),
              "-af", "aresample=async=1:first_pts=0", "-f", "s16le", "pipe:1"],
             check=True, capture_output=True,
