@@ -89,3 +89,17 @@ def test_video_contact_times_include_the_audio_stream_delay(tmp_path):
 
     result = reviewed.analyze_media(media, windows, 30)
     assert (result["tp"], result["fp"], result["fn"]) == (2, 0, 0)
+
+
+def test_close_hits_maximize_matches_before_minimizing_error():
+    predictions = [1.01, 0.96]
+    truth = [1.05, 1.00]
+    assert pair_hits(predictions, truth, 0.05) == [(1, 1), (0, 0)]
+    result = reviewed.evaluate(predictions, [window(0, 2, (1, "racket"), (1.05, "racket"))], 2)
+    assert (result["tp"], result["fp"], result["fn"]) == (2, 0, 0)
+
+
+def test_close_hits_minimize_total_error_when_full_matching_is_possible():
+    predictions = [0.975, 1.015, 1.085]
+    truth = [1.00, 1.04]
+    assert pair_hits(predictions, truth, 0.05) == [(0, 0), (1, 1)]
