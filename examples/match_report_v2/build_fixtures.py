@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from opencourtvision.api.match_report import make_ball_speed_sample  # noqa: E402
 from opencourtvision.scoring.formats import game_point_state, get_format  # noqa: E402
 from opencourtvision.scoring.rules import ScoreState, advance, initial_state, score_call, serve_side  # noqa: E402
 
@@ -306,14 +307,11 @@ def build_eu(spec):
         })
         return hid
 
-    def add_speed(hit_id, player, stroke, klass, kmh, state, reason):
-        speeds.append({
-            "id": f"spd-{len(speeds)+1:02d}", "hit_id": hit_id if state == "measured" else None,
-            "player_id": player if state == "measured" else None,
-            "stroke": stroke if state == "measured" else None, "class": klass,
-            "kmh": obs(kmh, state, 0.83 if state == "measured" else 0.4, "physics"),
-            "withheld_reason": reason,
-        })
+    def add_speed(hit_id, player, stroke, klass, kmh, *, unsure=False):
+        speeds.append(make_ball_speed_sample(
+            sample_id=f"spd-{len(speeds)+1:02d}", hit_id=hit_id, player_id=player, stroke=stroke,
+            speed_class=klass, kmh=kmh, confidence=0.4 if unsure else 0.83, unsure=unsure,
+        ))
 
     def add_bounce(point_id, surface, x_px, y_px, state="measured"):
         bid = f"bnc-{len(bounces)+1:02d}"
@@ -358,16 +356,16 @@ def build_eu(spec):
         target = measured_ids[shot.get("at", 0) % len(measured_ids)]
         hid = add_shot(target, shot["stroke"], shot["side"], shot["direction"], shot.get("player", serve_player),
                        shot.get("state", "measured"), shot.get("direction_state"))
-        if shot.get("speed") is not None or shot.get("speed_state"):
+        if "speed" in shot:
             add_speed(hid, shot.get("player", serve_player), shot["stroke"], shot.get("class", "rally"),
-                      shot.get("speed"), shot.get("speed_state", "measured"), shot.get("withheld"))
+                      shot["speed"])
     unsure_id = ids[next(i for i, row in enumerate(published_rows) if row["kind"] == "unsure")]
     abstain_id = ids[next(i for i, row in enumerate(published_rows) if row["kind"] == "abstain")]
     add_shot(unsure_id, "forehand", "forehand", "cross_court", serve_player, "unsure")
     add_shot(abstain_id, "forehand", "forehand", "cross_court", serve_player, "abstain")
-    add_speed(None, serve_player, "overhead", "rally", None, "abstain", "above_cap")
-    add_speed(None, serve_player, "forehand", "rally", None, "unsure", "unsure_band")
-    add_speed(None, return_player, "return", "rally", None, "abstain", "unobserved")
+    add_speed(None, serve_player, "overhead", "rally", 220)
+    add_speed(None, serve_player, "forehand", "rally", None, unsure=True)
+    add_speed(None, return_player, "return", "rally", None)
 
     # Bounces and line calls. Coordinates are chosen so the homography lands near a line, then the
     # distance field states the call. The geometry test checks image <-> court, not the distance.
@@ -719,12 +717,12 @@ def build_us():
             {"id": "sh-abstain", "point_id": "pt-02", "hit_id": None, "player_id": None, "stroke": obs(None, "abstain"), "side": obs(None, "abstain"), "direction": obs(None, "abstain"), "image": None, "court": None},
         ]},
         "ball_speed": {"status": "enabled", "caps": {"serve_kmh": 260, "rally_kmh": 200}, "samples": [
-            {"id": "spd-01", "hit_id": "hit-01", "player_id": "A", "stroke": "serve", "class": "serve",
-             "kmh": obs(168.0, "measured", 0.83, "physics"), "withheld_reason": None},
-            {"id": "spd-02", "hit_id": None, "player_id": None, "stroke": None, "class": "rally",
-             "kmh": obs(None, "unsure", 0.4, "physics"), "withheld_reason": "unsure_band"},
-            {"id": "spd-03", "hit_id": None, "player_id": None, "stroke": None, "class": "serve",
-             "kmh": obs(None, "abstain", 0.0, "physics"), "withheld_reason": "above_cap"},
+            make_ball_speed_sample(sample_id="spd-01", hit_id="hit-01", player_id="A", stroke="serve",
+                                   speed_class="serve", kmh=168.0, confidence=0.83),
+            make_ball_speed_sample(sample_id="spd-02", hit_id=None, player_id=None, stroke=None,
+                                   speed_class="rally", kmh=None, confidence=0.4, unsure=True),
+            make_ball_speed_sample(sample_id="spd-03", hit_id=None, player_id=None, stroke=None,
+                                   speed_class="serve", kmh=270, confidence=0.83),
         ]},
         "scoring": {
             "format": {"preset": "golden_point", "deuce_rule": "golden_point", "sets_to_win": 2, "games_per_set": 6, "tiebreak_at": 6, "tiebreak_to": 7},

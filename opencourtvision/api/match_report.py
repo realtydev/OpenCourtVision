@@ -18,6 +18,7 @@ SCHEMA_ID = "vamos.match_report.v2"
 SCHEMA_VERSION = "2.0.0"
 MATCH_RESULT_SCHEMA = "vamos.match_result.v1.1"
 SCHEMA_PATH = Path(__file__).with_name("schemas") / "match_report_v2.schema.json"
+_SPEED_CAP_KMH = {"serve": 260, "rally": 200}
 
 # Keys that must not appear anywhere in a report. `name` is allowed on models and court keypoints.
 # Whole key, or a _-separated piece. Bare "face" must not match the court key "surface".
@@ -265,4 +266,44 @@ def make_shot(*, shot_id, point_id, stroke, hit_id=None, player_id=None, side=No
         "direction": copy.deepcopy(abstain if direction is None else direction),
         "image": copy.deepcopy(image),
         "court": copy.deepcopy(court),
+    }
+
+
+def make_ball_speed_sample(*, sample_id, speed_class, kmh, hit_id, player_id, stroke, confidence, unsure=False):
+    """Build a report sample from an observed speed in km/h.
+
+    Apply the class cap to the raw observation. A withheld measurement carries
+    no speed or shot association. The report schema validates the association
+    and stroke vocabulary for measured samples.
+    """
+    cap = _SPEED_CAP_KMH.get(speed_class)
+    if cap is None:
+        raise ValueError("ball speed class must be serve or rally")
+    if not 0 <= confidence <= 1:
+        raise ValueError("ball speed confidence must be between zero and one")
+
+    usable = kmh is not None and not isinstance(kmh, (bool, np.bool_)) and math.isfinite(kmh) and kmh > 0
+    if usable and kmh > cap:
+        state, reason = "abstain", "above_cap"
+    elif unsure:
+        state, reason = "unsure", "unsure_band"
+    elif usable:
+        state, reason = "measured", None
+    else:
+        state, reason = "abstain", "unobserved"
+
+    measured = state == "measured"
+    return {
+        "id": sample_id,
+        "hit_id": hit_id if measured else None,
+        "player_id": player_id if measured else None,
+        "stroke": stroke if measured else None,
+        "class": speed_class,
+        "kmh": {
+            "state": state,
+            "confidence": 0.0 if state == "abstain" else float(confidence),
+            "source": "physics",
+            "value": float(kmh) if measured else None,
+        },
+        "withheld_reason": reason,
     }
