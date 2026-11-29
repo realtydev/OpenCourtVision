@@ -129,7 +129,8 @@ def reel_config(monkeypatch, tmp_path):
     )
 
 
-def test_weak_cache_can_be_reused_when_switching_from_wide_to_auto(reel_config, tmp_path, monkeypatch):
+@pytest.mark.parametrize("legacy_version", [1, 2])
+def test_weak_cache_can_be_reused_when_switching_from_wide_to_auto(reel_config, tmp_path, monkeypatch, legacy_version):
     cache_dir = tmp_path / "cache"
     reel_config["det_cache"] = str(cache_dir)
     reel_config["moments"][0]["mode"] = "wide"
@@ -158,8 +159,8 @@ def test_weak_cache_can_be_reused_when_switching_from_wide_to_auto(reel_config, 
     assert with_contacts["cached"]["camera_weak_observations"] == 0
 
     # The old cache remains usable offline even though richer evidence needs the video.
-    legacy_sidecar = cache_file.with_name(cache_file.name + ".weak-v1")
-    weak_sidecar = cache_file.with_name(cache_file.name + ".weak-v2")
+    legacy_sidecar = cache_file.with_name(cache_file.name + f".weak-v{legacy_version}")
+    weak_sidecar = cache_file.with_name(cache_file.name + ".weak-v3")
     weak_sidecar.rename(legacy_sidecar)
     with monkeypatch.context() as offline:
         offline.setattr(ball, "decode", lambda *args: ())

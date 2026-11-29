@@ -179,7 +179,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
         ct = verified_contacts(events, a, b)
         use_weak = not ct and not m.get("end_card") and m.get("mode") != "wide"
         dc = os.path.join(cfg["det_cache"], f"det_{name}_{a:.2f}_{b:.2f}.pkl") if cfg.get("det_cache") else None
-        weak_cache = f"{dc}.weak-v2" if dc else None
+        weak_cache = f"{dc}.weak-v3" if dc else None
         weak_candidates = None
         if dc and os.path.exists(dc):
             with open(dc, "rb") as f:
@@ -201,8 +201,11 @@ def build(cfg, work, out=None, tracknet_dir=None):
                         except OSError:
                             pass  # A read-only cache can still use the evidence for this run.
                     else:
-                        # An offline rebuild can still use v1 evidence from the same raw cache.
-                        weak_candidates = _load_weak_cache(f"{dc}.weak-v1", detector_mtime, len(hsv_pos))
+                        # An offline rebuild can use older evidence from the same raw cache.
+                        for version in (2, 1):
+                            weak_candidates = _load_weak_cache(f"{dc}.weak-v{version}", detector_mtime, len(hsv_pos))
+                            if weak_candidates is not None:
+                                break
         else:
             # Capture evidence for later camera re-checks when saving a reusable cache.
             weak_candidates = [] if use_weak or weak_cache else None

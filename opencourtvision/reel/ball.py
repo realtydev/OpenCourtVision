@@ -78,7 +78,7 @@ def _ball_candidates(mask, limit=None, *, collect_streaks=False):
 def detect(frames, a=0.0, fps=60, dbg_times=(), keep_small=False, with_boxes=False, *, weak_candidates=None):
     """Ball candidates per frame [(x, y, area)], player-activity centre x per frame, debug frames, 640x360 frames (for TrackNet).
     with_boxes=True also returns, per frame, the player-sized moving blobs as [(x0, x1, area, y0, y1)] (analysis px).
-    An optional weak_candidates list collects low-saturation contours and thin streaks on frames without strong blobs.
+    An optional weak_candidates list collects faint round contours and thin streaks on frames without strong blobs.
     Streak candidates append a unit direction vector to the usual x, y, area triple.
     """
     cands, act, frames_dbg, small, boxes = [], [], {}, [], []
@@ -99,8 +99,10 @@ def detect(frames, a=0.0, fps=60, dbg_times=(), keep_small=False, with_boxes=Fal
             if weak_candidates is not None and not c:
                 weak_mask = cv2.inRange(hsv, (22, 20, 130), (45, 79, 255)) & moving
                 if cv2.countNonZero(weak_mask):
-                    low_saturation, _ = _ball_candidates(weak_mask, limit=WEAK_CANDIDATE_LIMIT)
-                    weak.extend(low_saturation)
+                    low_saturation, faint_streaks = _ball_candidates(
+                        weak_mask, limit=WEAK_CANDIDATE_LIMIT, collect_streaks=True,
+                    )
+                    weak.extend(low_saturation or faint_streaks)
                     if len(weak) > WEAK_CANDIDATE_LIMIT:
                         weak = []
             # activity centre: big moving blobs (players)
