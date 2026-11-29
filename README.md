@@ -286,7 +286,7 @@ Reproduce with `ocv-bench-ball` (see `ocv-bench-ball --help`); fps were measured
 | Part | Status |
 |---|---|
 | Audio hit/rally detection, warmup cutoff, lossless cuts, highlights | Stable core, tuned on real fixed-camera doubles recordings |
-| Callout score tracking | Works for clear English/Spanish calls; mixed-language and noisy speech need work |
+| Callout score tracking | Parses clear English, Spanish, and mixed-language score phrases. Recognition of short or noisy speech still varies with the transcription model. |
 | Story/shot finder | WIP: multimodal ranking in progress (see feature branches) |
 | Ball-follow reel | WIP: HSV+motion tracker (+ optional TrackNet); coverage varies with lighting and ball colour |
 | Ball engine v2 | New: ROI tracker + TrackNetV3 re-acquire + live-ball filter. Proxy-benchmarked on one real match (SwingVision 960×540 export), no labelled ball frames yet |
