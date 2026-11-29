@@ -1,0 +1,55 @@
+"""An advisory match-start check from independently observed tennis points."""
+
+from math import isfinite
+
+
+def _observations(points):
+    if not isinstance(points, list):
+        raise ValueError("structural observations must be a JSON array")
+    previous = -1
+    for i, row in enumerate(points):
+        if not isinstance(row, dict):
+            raise ValueError(f"observation {i} must be an object")
+        t = row.get("t_s")
+        if type(t) not in (int, float) or not isfinite(t) or t < 0 or t <= previous:
+            raise ValueError("observation times must be finite, nonnegative, and strictly increasing")
+        server, side, ends = (row.get(field) for field in ("server", "side", "ends"))
+        if server not in ("A", "B", None) or side not in ("deuce", "ad", None):
+            raise ValueError(f"observation {i}: server must be A/B and side deuce/ad, or null")
+        if ends is not None and (type(ends) is not int or ends not in (0, 1)):
+            raise ValueError(f"observation {i}: ends must be 0/1 or null")
+        yield t, server, side, ends
+        previous = t
+
+
+def structural_match_start(points):
+    """Return the earliest fully supported opening game, or None.
+
+    Provide ordered point starts covering the lead-in and match opening.
+    Server, serve side, and the end occupied by team A must come from
+    observations. Leave any uncertain field null. Unknown rows break runs.
+    """
+    rows = list(_observations(points))
+    start, length = None, 0
+    for i, (t, server, side, ends) in enumerate(rows):
+        if None in (server, side, ends):
+            start, length = None, 0
+            continue
+        if start is not None:
+            last_t, last_server, last_side, last_ends = rows[i - 1]
+            spaced = 18 <= t - last_t <= 30
+            # A regulation opening game has at least four played points.
+            # The next server opens on deuce with the teams at opposite ends.
+            if spaced and length >= 4 and server != last_server and ends != last_ends and side == "deuce":
+                return {
+                    "method": "structural",
+                    "start_s": start,
+                    "opening_server": last_server,
+                    "opening_points": length,
+                    "changeover_confirmed_by_s": t,
+                }
+            if server == last_server and side != last_side and ends == last_ends and spaced:
+                length += 1
+                continue
+        start, length = (t, 1) if side == "deuce" else (None, 0)
+    return None
