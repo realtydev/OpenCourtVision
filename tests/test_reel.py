@@ -63,6 +63,20 @@ def test_weak_recovery_returns_measured_centroids_on_a_changing_speed_arc():
     np.testing.assert_array_equal(pos, raw)
 
 
+@pytest.mark.parametrize("axis", [(1., 0.), (-1., 0.), (0., 1.)])
+def test_weak_streak_axis_follows_the_bracketed_motion(axis):
+    pos, conf, candidates = _weak_gap()
+    for i in range(30, 74):
+        candidates[i][0] += axis
+
+    recovered = recover_weak_observations(pos, conf, candidates, 60, (1280, 720))
+
+    if axis[0]:
+        np.testing.assert_array_equal(recovered[30:74], [frame[0][:2] for frame in candidates[30:74]])
+    else:
+        assert np.isnan(recovered).all()
+
+
 @pytest.mark.parametrize(("start", "stop"), [(0, 30), (110, 150), (25, 87)])
 def test_weak_recovery_requires_a_short_two_sided_bracket(start, stop):
     pos, conf, candidates = _weak_gap(start, stop)
@@ -143,17 +157,43 @@ def test_weak_cache_can_be_reused_when_switching_from_wide_to_auto(reel_config, 
         with_contacts = reel.build(reel_config, str(tmp_path))
     assert with_contacts["cached"]["camera_weak_observations"] == 0
 
-    # A refreshed legacy cache can be newer than an existing optional sidecar.
+    # The old cache remains usable offline even though richer evidence needs the video.
+    legacy_sidecar = cache_file.with_name(cache_file.name + ".weak-v1")
+    weak_sidecar = cache_file.with_name(cache_file.name + ".weak-v2")
+    weak_sidecar.rename(legacy_sidecar)
+    with monkeypatch.context() as offline:
+        offline.setattr(ball, "decode", lambda *args: ())
+        legacy_evidence = reel.build(reel_config, str(tmp_path))
+    assert legacy_evidence["cached"]["camera_weak_observations"] == 27
+    assert not weak_sidecar.exists()
+
+    # Refresh the evidence once without replacing the old raw cache or running the tracker again.
+    raw_bytes = cache_file.read_bytes()
+    raw_mtime = cache_file.stat().st_mtime_ns
+    decodes = []
+
+    def decode(*args):
+        decodes.append(args)
+        return _frames(n=100, weak_range=range(30, 57))
+
+    with monkeypatch.context() as legacy:
+        legacy.setattr(ball, "decode", decode)
+        legacy.setattr(ball, "track", lambda *args: pytest.fail("raw detections should remain cached"))
+        upgraded = reel.build(reel_config, str(tmp_path))
+    assert len(decodes) == 1
+    assert weak_sidecar.exists()
+    assert cache_file.read_bytes() == raw_bytes and cache_file.stat().st_mtime_ns == raw_mtime
+    assert upgraded["cached"]["camera_weak_observations"] == 27
+    assert reel.build(reel_config, str(tmp_path))["cached"]["camera_weak_observations"] == 27
+
+    # Sidecars tied to an older generation are ignored when the video is unavailable.
     stat = cache_file.stat()
     os.utime(cache_file, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
-    stale_sidecar = reel.build(reel_config, str(tmp_path))
+    with monkeypatch.context() as offline:
+        offline.setattr(ball, "decode", lambda *args: ())
+        stale_sidecar = reel.build(reel_config, str(tmp_path))
     assert stale_sidecar["cached"]["camera_weak_observations"] == 0
     assert stale_sidecar["ball_frames"] == fresh["ball_frames"]
-
-    cache_file.with_name(cache_file.name + ".weak-v1").unlink()
-    legacy = reel.build(reel_config, str(tmp_path))
-    assert legacy["cached"]["camera_weak_observations"] == 0
-    assert legacy["ball_frames"] == fresh["ball_frames"]
 
 
 def test_moment_name_can_match_the_weak_observation_field(reel_config, tmp_path):

@@ -105,7 +105,7 @@ def main(argv=None):
         reel_rows = run()
         print(f"\nReel ground truth (same-frame detection tolerance: {MATCH_TOLERANCE_PX:g} px)")
         reel_cols = ["clip", "ball_present_frames", "candidate_backed_frames", "estimated_frames", "detection_rate_pct",
-                     "mean_matched_error_px", "true_crop_coverage_pct", "legacy_crop_proxy_pct", "wide",
+                     "mean_matched_error_px", "camera_weak_observations", "true_crop_coverage_pct", "legacy_crop_proxy_pct", "wide",
                      "max_pan_cap_ratio", "pan_cap_pass", "runtime_s"]
         print(" | ".join(reel_cols))
         for r in reel_rows:
