@@ -3,7 +3,7 @@
 import numpy as np
 
 from ...framing.check import LINES
-from .court_calibration import COURT_LANDMARKS
+from .court_calibration import COURT_LANDMARKS, MAX_REPROJECTION_PX, fit_court_pose
 
 _ENDPOINTS = {name: np.asarray(segment) for name, segment in LINES.items()}
 # Leave each line's own endpoints out of the fit.
@@ -115,3 +115,35 @@ def observe_court_paint(gray, seed_h, *, search_px=10):
                 and 0 <= xy[0] < w and 0 <= xy[1] < h):
             result[name] = tuple(map(float, xy))
     return result
+
+
+def _reverse_junction(name):
+    end, side, kind = name.split("_", 2)
+    opposite_end = {"near": "far", "far": "near"}
+    opposite_side = {"left": "right", "right": "left", "centre": "centre"}
+    return f"{opposite_end[end]}_{opposite_side[side]}_{kind}"
+
+
+def initialize_court_pose_from_paint(
+    gray, seed_h, support_pixels, *, intrinsics, t_s, search_px=10, max_reprojection_px=MAX_REPROJECTION_PX,
+):
+    """Fit the first pose using measured paint and independently labelled cord supports.
+
+    The seed maps court metres to undistorted image pixels. Its court labels
+    may differ from the shared court frame by a half turn. Support labels
+    already use the shared frame, including which side and layout they name.
+    Return a pose only when exactly one orientation supports a fit.
+    """
+    if not support_pixels:
+        return None
+    if any(name not in COURT_LANDMARKS or name in _JUNCTIONS for name in support_pixels):
+        raise ValueError("initial court pose needs labelled net cord supports")
+    gray = np.asarray(gray)
+    ground = observe_court_paint(gray, seed_h, search_px=search_px)
+    reversed_ground = {_reverse_junction(name): pixel for name, pixel in ground.items()}
+    fits = [
+        pose for paint in (ground, reversed_ground)
+        if (pose := fit_court_pose(paint | support_pixels, intrinsics=intrinsics, image_size=gray.shape[::-1],
+                                   t_s=t_s, max_reprojection_px=max_reprojection_px)) is not None
+    ]
+    return fits[0] if len(fits) == 1 else None
