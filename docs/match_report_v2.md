@@ -151,6 +151,15 @@ Each scored point has `winner`, `server_team`, `server_player_id`, `before`, and
 
 `deciding_point` is `golden_point`, `star_point`, or null. Tennis no-ad uses `golden_point` because that is the rules engine's deuce rule; the on-court caption can still say "deciding point". On a golden point or a Star Point, `serve_side` is null: the score does not choose the side, and `roles` carry the side that was actually used. `deuce_index` is 0 outside a deuce sequence, including tiebreaks. An unsure winner keeps the last `before` snapshot and sets `after` to abstain, so the score does not advance. An abstain point abstains both snapshots.
 
+A caller with a decoder result can use `apply_decoder_winners(scoring, decoded, point_ids=ids, fmt=fmt, min_winner_confidence=0.8)`.
+The threshold is supplied by the caller. The benchmark in #118 uses 0.8 as an offline comparison point.
+Point IDs must match the published rows in chronological order, and the decoder format must match the report.
+An A/B posterior below the threshold publishes an unsure winner and leaves the replay at the last accepted score.
+Later retained winners advance that replay through the rules engine. A decoder non-point abstains on both snapshots.
+The `automatic` trace, observed server fields and user locks are preserved. Conflicting snapshot locks raise `LockedScoreError`.
+Model final summaries are published only when the retained replay completes without unresolved calls. Snapshot confidence
+is the lowest confidence of retained choices in that replay. It describes the inputs to the snapshot.
+
 The US fixture is a user-entered 7-point tiebreak at 6-5, one set to love, and the winning point finishes the match 2-0. The model trace is present beside that lock. Cells the user did not fill are abstain.
 
 ### Stats, heatmaps, highlights (1h)

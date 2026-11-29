@@ -12,7 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ..scoring.rules import USER_WINNER_SOURCES
+from ..scoring.report import abstain_score_snapshot, describe_score_snapshot
+from ..scoring.rules import USER_WINNER_SOURCES, advance
 
 SCHEMA_ID = "vamos.match_report.v2"
 SCHEMA_VERSION = "2.0.0"
@@ -187,6 +188,85 @@ def apply_model_rescore(scoring, updates):
     if out["user_overrides"] != overrides:
         raise LockedScoreError("user overrides were rewritten")
     return out
+
+
+def _score_cell(value, state, confidence):
+    return {"value": value, "state": state, "confidence": float(confidence)}
+
+
+def _assert_snapshot_lock(row, field, proposed):
+    stored = row[field]
+    if stored["source"] == "user" and any(
+        stored[key] != value for key, value in proposed.items() if key not in ("source", "confidence", "locked")
+    ):
+        raise LockedScoreError(f"cannot replay across conflicting {field} lock at {row['point_id']}")
+
+
+def apply_decoder_winners(scoring, decoded, *, point_ids, fmt, min_winner_confidence):
+    """Publish selected decoder winners into a new MatchReport v2 scoring object.
+
+    The decoder segment IDs must match all published rows in chronological
+    order. Replay from the decoder's initial state, advancing only for retained
+    winners. A low-confidence A/B call is unsure, while a MAP non-point
+    abstains from both snapshots. Preserve existing user cells. A locked
+    snapshot incompatible with the replay raises LockedScoreError.
+    """
+    if not 0 <= min_winner_confidence <= 1:
+        raise ValueError("min_winner_confidence must be a probability")
+    if fmt.sport not in ("tennis", "padel") or any(
+        getattr(fmt, field, None) != value for field, value in scoring["format"].items()
+    ):
+        raise ValueError("decoder format must match the tennis or padel report format")
+    rows = scoring["published"]["points"]
+    ids = tuple(point_ids)
+    if len(set(ids)) != len(rows) or ids != tuple(row["point_id"] for row in rows):
+        raise ValueError("point_ids must match all published point IDs in chronological order")
+    if len(ids) != len(decoded.winners) or len(ids) != len(decoded.confidence) or len(decoded.states) != len(ids) + 1:
+        raise ValueError("the decoder result must cover all published point IDs")
+
+    state = decoded.states[0]
+    snapshot_confidence = 1.0
+    snapshot = describe_score_snapshot(state, fmt, confidence=snapshot_confidence)
+    unresolved = False
+    updates = {}
+    blank_snapshot = abstain_score_snapshot()
+    blank_cell = _score_cell(None, "abstain", 0.0)
+    for row, model_winner, confidence in zip(rows, decoded.winners, decoded.confidence, strict=True):
+        if model_winner not in ("A", "B", "skip") or not -1e-9 <= confidence <= 1 + 1e-9:
+            raise ValueError("decoder returned an invalid winner or confidence")
+        confidence = min(1.0, max(0.0, confidence))
+        stored_winner = row["winner"]
+        if stored_winner["source"] == "user":
+            winner, kind, confidence = stored_winner["value"], stored_winner["state"], stored_winner["confidence"]
+            if kind == "measured" and state.done:
+                raise LockedScoreError(f"locked point {row['point_id']} occurs after the match is over")
+        elif model_winner == "skip" or state.done:
+            unresolved |= model_winner == "skip" and confidence < min_winner_confidence
+            winner, kind, confidence = None, "abstain", 0.0
+        elif confidence < min_winner_confidence:
+            winner, kind = None, "unsure"
+        else:
+            winner, kind = model_winner, "measured"
+
+        before = snapshot if kind != "abstain" else blank_snapshot
+        after = blank_snapshot
+        if kind == "measured":
+            state = advance(state, winner, fmt)
+            snapshot_confidence = min(snapshot_confidence, confidence)
+            snapshot = after = describe_score_snapshot(state, fmt, confidence=snapshot_confidence)
+        elif kind == "unsure" or stored_winner["source"] == "user":
+            unresolved = True
+
+        fields = {"winner": _score_cell(winner, kind, confidence), "before": before, "after": after}
+        for field in ("before", "after"):
+            _assert_snapshot_lock(row, field, fields[field])
+        updates[row["point_id"]] = fields
+
+    final_sets = final_games = blank_cell
+    if state.done and not unresolved:
+        final_sets = _score_cell(list(state.sets), "measured", snapshot_confidence)
+        final_games = _score_cell(list(state.games), "measured", snapshot_confidence)
+    return apply_model_rescore(scoring, {"points": updates, "final_sets": final_sets, "final_games": final_games})
 
 
 def bin_bounce_heatmap(
