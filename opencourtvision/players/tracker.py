@@ -30,12 +30,15 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .cues import cosine, hellinger
+from .cues import COLOUR_DIM, cosine, hellinger
+from .deduce import deduce_ids
 
 SLOTS = ("A1", "A2", "B1", "B2")
 TEAM = {"A1": "A", "A2": "A", "B1": "B", "B2": "B"}
 APPEARANCE_KEYS = ("colour_box", "colour_mask", "osnet", "head")   # per-match, in-memory only (Ops V6)
 APPEAR = {"colour_box": hellinger, "colour_mask": hellinger, "osnet": cosine, "head": cosine}
+CLOTHING_CUES = ("colour_box", "colour_mask")
+PRE_SERVE_FRAMES = 5
 ROLE = ("role_pos", "role_pose", "role_posenet")
 ALL_CUES = ("court", "motion", "role_pos", "colour_box", "colour_mask", "osnet", "head", "role_pose", "role_posenet")
 NEEDS = {"colour_box": ("colour_box",), "colour_mask": ("vision", "colour_mask"), "osnet": ("osnet",), "head": ("osnet", "head"),
@@ -51,16 +54,22 @@ class Tracklet:
     v: np.ndarray = field(default_factory=lambda: np.zeros(2))
     t: float = 0.0
     alive: bool = True
+    pre_serve_items: tuple = ()
 
 
 class IDTracker:
     def __init__(self, cues=ALL_CUES, order=None, tau=None, weights=None, scale=None, unit_ms=None, alpha=0.2,
-                 upd_margin=0.5, vmax=8.0, margin_m=0.8, k_frames=3):
-        self.cues = tuple(c for c in (order or ALL_CUES) if c in cues)
+                 upd_margin=0.5, vmax=8.0, margin_m=0.8, k_frames=3, *, pre_serve_clothing=False):
+        self.cues = tuple(
+            cue for cue in (order or ALL_CUES) if cue in cues
+            and (not pre_serve_clothing or cue not in APPEAR or cue in CLOTHING_CUES)
+        )
         self.tau, self.alpha, self.upd_margin, self.vmax, self.margin_m, self.k = tau, alpha, upd_margin, vmax, margin_m, k_frames
         self.w = {c: 1.0 for c in ALL_CUES} | (weights or {})
         self.scale = DEFAULT_SCALE | (scale or {})
         self.unit_ms = unit_ms or {}
+        self.pre_serve_clothing = pre_serve_clothing
+        self._players_per_side = 2
         self.tmpl = {s: {} for s in SLOTS}
         self.anchor = {}
         self.rot, self.rcv = {}, {}
@@ -79,6 +88,7 @@ class IDTracker:
         """Drop every appearance template, tap anchor and rotation memory. Call when the match ends."""
         self.tmpl = {s: {} for s in SLOTS}
         self.anchor = {}
+        self._players_per_side = 2
         self.rot, self.rcv = {}, {}
         self.recorder = None
 
@@ -98,6 +108,45 @@ class IDTracker:
             d = frame["dets"][i]
             self.tmpl[s] = {c: np.asarray(d[c], float).copy() for c in APPEAR if d.get(c) is not None}
             self._remember(frame, d, s)
+
+    def init_from_tap(self, frame, det_index):
+        """Use one tapped player and the visible lineup to seed anonymous match slots.
+
+        The setup frame must contain one or two in-play people per side with
+        clothing histograms. The tapped player takes the first slot for their
+        team. The caller identifies the starting near team (A or B).
+        """
+        if not self.pre_serve_clothing:
+            raise ValueError("one-tap setup requires pre_serve_clothing")
+        dets, near = frame["dets"], frame["near_team"]
+        if type(det_index) is not int or not 0 <= det_index < len(dets) or near not in ("A", "B"):
+            raise ValueError("tap must select an in-play detection with a known starting end")
+        far = "B" if near == "A" else "A"
+        sides = [d["side"] for d in dets]
+        count = sides.count(0)
+        if count not in (1, 2) or sides.count(1) != count or len(sides) != 2 * count:
+            raise ValueError("setup needs one or two in-play detections per side")
+
+        available = [
+            cue for cue in CLOTHING_CUES if cue in self.cues
+            and all(self._clothing_hist(d.get(cue)) is not None for d in dets)
+        ]
+        if not available:
+            raise ValueError("setup needs a clothing histogram cue for each in-play detection")
+        if count == 1:
+            mapping = {i: (near, far)[side] + "1" for i, side in enumerate(sides)}
+        else:
+            mapping, _ = deduce_ids(dets, [(det_index, (near, far)[sides[det_index]] + "1")])
+        self.end_match()
+        self._players_per_side = count
+        self.init({
+            **frame,
+            "dets": [{key: value for key, value in det.items() if key not in APPEAR or key in available} for det in dets],
+        }, mapping)
+        return mapping
+
+    def _slot_pair(self, team):
+        return team + "1", team + str(self._players_per_side)
 
     def _mem(self, frame, team, role, create=False):
         key = (frame["set"], team)
@@ -194,18 +243,45 @@ class IDTracker:
             return it
         return [it[int(round(j))] for j in np.linspace(0, len(it) - 1, self.k)]
 
+    @staticmethod
+    def _clothing_hist(value):
+        if value is None:
+            return None
+        try:
+            hist = np.asarray(value, dtype=float)
+        except (TypeError, ValueError):
+            return None
+        if hist.shape != (COLOUR_DIM,) or not np.isfinite(hist).all() or (hist < 0).any() or not hist.any():
+            return None
+        return hist
+
     def _feat(self, F, tk, cue, charged):
+        pre_serve = self.pre_serve_clothing and cue in CLOTHING_CUES
+        items = tk.pre_serve_items if pre_serve else self._sample(tk)
         vals = []
-        for p, i in self._sample(tk):
-            d = F[p]["dets"][i]
-            if d.get(cue) is not None:
-                vals.append(np.asarray(d[cue], float))
+        for p, i in items:
+            value = F[p]["dets"][i].get(cue)
+            value = self._clothing_hist(value) if pre_serve else value
+            if value is not None:
+                vals.append(np.asarray(value, float))
             for e in NEEDS.get(cue, ()):
                 charged.add((p, i, e))
-        return np.mean(vals, 0) if vals else None
+        if not pre_serve:
+            return np.mean(vals, 0) if vals else None
+        if len(vals) < PRE_SERVE_FRAMES // 2 + 1:
+            return None
+
+        # Pick a measured histogram with the smallest 50th-percentile
+        # distance to the window. Break ties using the total distance.
+        histograms = np.asarray(vals)
+        distances = np.linalg.norm(histograms[:, None] - histograms[None, :], axis=2)
+        choice = np.lexsort((distances.sum(axis=1), np.median(distances, axis=1)))[0]
+        return histograms[choice]
 
     def _cost(self, cue, F, tk, slot, cache, charged):
         if cue in APPEAR:
+            if self.pre_serve_clothing and cue not in self.tmpl[slot]:
+                return 0.0
             key = (id(tk), cue)
             if key not in cache:
                 cache[key] = self._feat(F, tk, cue, charged)
@@ -232,7 +308,7 @@ class IDTracker:
 
     def _comp_cost(self, F, tks, side_team, comp, cue, cache, charged):
         """cost of labelling 0 and labelling 1 of a component for one cue."""
-        side, col = comp; team = side_team[side]; slots = (team + "1", team + "2")
+        side, col = comp; team = side_team[side]; slots = self._slot_pair(team)
         out = []
         for lab in (0, 1):
             out.append(sum(self._cost(cue, F, tks[i], slots[c ^ lab], cache, charged) for i, c in col.items()))
@@ -242,7 +318,7 @@ class IDTracker:
         acc = np.zeros(2)
         if not self.anchor:
             return acc
-        side, col = comp; team = side_team[side]; slots = (team + "1", team + "2")
+        side, col = comp; team = side_team[side]; slots = self._slot_pair(team)
         for i, c in col.items():
             for p, di in tks[i].items:
                 s = self.anchor.get((F[p].get("point"), round(float(F[p].get("t", 0.0)), 3), di))
@@ -255,12 +331,23 @@ class IDTracker:
     # ------------------------------------------------------------------ main
     def point(self, F):
         """assign ids for one point's frames; returns list (per frame) of {det_index: slot} and per-det margins."""
+        if self._players_per_side == 1 and any(
+            len({d["side"] for d in frame["dets"]}) != len(frame["dets"]) for frame in F
+        ):
+            raise ValueError("singles tracking needs at most one in-play detection per side")
         t0 = time.perf_counter()
         tks = self._tracklets(F); comps = self._components(tks)
+        if self.pre_serve_clothing:
+            serve = next((p for p, frame in enumerate(F) if frame.get("serve")), 0)
+            for tracklet in tks:
+                tracklet.pre_serve_items = tuple(
+                    (p, i) for p, i in tracklet.items if serve - PRE_SERVE_FRAMES <= p < serve
+                )
         cues = [c for c in self.cues if c not in ("court", "motion")]
         near = F[0]["near_team"]; other = "B" if near == "A" else "A"
         options = [{0: near, 1: other}] if "court" in self.cues else [{0: near, 1: other}, {0: other, 1: near}]
         cache, charged = {}, set(); best = None
+        costs = []
         for side_team in options:
             total = 0.0; labs = []
             for comp in comps:
@@ -271,20 +358,26 @@ class IDTracker:
                     if self.tau is not None and abs(acc[0] - acc[1]) >= self.tau:
                         break
                 lab = int(acc[1] < acc[0]); labs.append((lab, float(abs(acc[0] - acc[1])), used)); total += acc[lab]
+            costs.append(total)
             if best is None or total < best[0]:
                 best = (total, side_team, labs)
         _, side_team, labs = best
+        if self._players_per_side == 1 and len(costs) == 2:
+            labs = [(lab, abs(costs[0] - costs[1]), used) for lab, _, used in labs]
         if self.recorder is not None:
             rows = [{c: self._comp_cost(F, tks, side_team, comp, c, {}, set()) for c in cues} for comp in comps]
             self.recorder(F, tks, comps, side_team, rows)
         preds = [{} for _ in F]; margins = [{} for _ in F]
+        if self.pre_serve_clothing and len(costs) == 2 and abs(costs[0] - costs[1]) <= 1e-9:
+            # Neither end assignment has stronger evidence. Withhold IDs.
+            comps, labs = [], []
         for comp, (lab, mg, used) in zip(comps, labs):
             side, col = comp; team = side_team[side]
             self.decisions += 1
             for c in used:
                 self.cue_used[c] += 1
             for i, c in col.items():
-                s = f"{team}{1 + (c ^ lab)}"
+                s = self._slot_pair(team)[c ^ lab]
                 for p, di in tks[i].items:
                     preds[p][di] = s; margins[p][di] = mg
         self.ms_track += 1000 * (time.perf_counter() - t0)
@@ -295,8 +388,11 @@ class IDTracker:
                 continue
             side, col = comp; team = side_team[side]
             for i, c in col.items():
-                s = f"{team}{1 + (c ^ lab)}"
-                for cue in APPEAR:
+                s = self._slot_pair(team)[c ^ lab]
+                appearance = APPEAR
+                if self.pre_serve_clothing:
+                    appearance = tuple(cue for cue in CLOTHING_CUES if cue in self.tmpl[s])
+                for cue in appearance:
                     v = cache.get((id(tks[i]), cue))
                     if v is None:
                         v = self._feat(F, tks[i], cue, set())

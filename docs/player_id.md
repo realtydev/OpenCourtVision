@@ -149,3 +149,26 @@ Outputs (crops, truth, per-match models, check set) stay in the private run fold
 - **OSNet weights (V7):** taken from `VAMOS_MODEL_DIR/osnet/` (bundled) or the cache. In beta mode the only download
   allowed is from our EU host (`VAMOS_MODEL_HOST`); otherwise the OSNet cue is disabled. Google Drive is not used.
   Note that the MSMT17 training set is research-only, so Legal has to clear it before the weights ship.
+
+### Opt-in pre-serve clothing identity
+
+Build the existing clothing-only `colour_box` or `colour_mask` histogram from
+each in-play crop. Create `IDTracker(pre_serve_clothing=True)` and call
+`init_from_tap(setup_frame, detection_index)` once. The tap selects the
+player's box in a setup frame with one or two people per side and known
+starting ends. The tapped player takes their team's first slot. The other
+detections seed anonymous match slots.
+
+Use one marked serve per input point window. For each tracklet the tracker
+takes available histograms from the five frames immediately before the
+marked serve. At least three valid observations are needed. It selects the
+measured histogram at the smallest median distance from its peers, using
+total distance to break ties. This measures clothing across lighting
+changes without a fixed brightness threshold. Camera-end rules can stay
+enabled as a constraint or be omitted from the cue list to measure the
+end change from clothing. A tie between unknown end assignments withholds
+IDs. Call `end_match()` when the match ends.
+
+Run `python -m benchmarks.eval_pre_serve_clothing` for the generated
+lighting and detection-outlier comparison. The timing covers tracking of
+supplied histograms. [Multi-frame clothing histogram reference](https://fleuret.org/papers/fleuret-et-al-chapter2014.pdf)
