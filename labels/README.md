@@ -51,6 +51,22 @@ Labels and annotations the maintainer publishes as an OpenCourtVision dataset, i
    See [LICENSE-MODELS-DATA](../LICENSE-MODELS-DATA). Keep video, frames, local paths, personal notes, names of players in
    label fields, and biometric data outside the published files.
 
+### Start a review from CC prelabels
+
+After producing `prelabels.json` with the CC footage tool, convert the
+full-match tennis candidate windows and open them with the point labeler.
+
+```sh
+python tools/labeler/make_seed.py --prelabels "$OCV_DATA/prelabels/tennis/$video_id/prelabels.json" \
+  --out "$OCV_DATA/$video_id.seed.json"
+python tools/labeler/serve.py "$OCV_DATA/tennis/$video_id.mp4" --seed "$OCV_DATA/$video_id.seed.json"
+```
+
+The seed contains editable source-clock windows and starts with blank
+decisions. Review overlaps and add any missing points while watching the
+video. Set the opening server and scoring format from the match before
+preparing the human-confirmed export.
+
 ### Manifest and offline checks
 
 Place `manifest.json` beside the published label files. The following row uses an invented ID and score to show the format.
