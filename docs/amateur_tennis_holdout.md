@@ -168,6 +168,41 @@ whether the local index was checked. It reads metadata files offline.
 
 The split check detects aliases that share a declared recording group, source
 ID, source URL, or asset digest. Corpus review still has to identify alternate
-encodes and renamed uploads and assign their group. This slice covers manifest
-and clock validation. The annotation exports and scoring adapters in the
-contract are subsequent slices.
+encodes and renamed uploads and assign their group. The validator and exporter share the manifest checks.
+
+
+## Export reviewed annotations
+
+Start with a reviewed ball CSV on the native decoded exposure grid. Retain
+the #215 visibility and review fields. Use the holdout window ID in `clip`,
+the zero-based source ordinal in `frame`, and the integer source tick in
+`pts`. Coordinates use the manifest view's image size and orientation. The
+optional `side` is camera-local and defaults to `unknown`. A populated `t`
+is cross-checked at the legacy four-decimal precision. The join always uses
+the integer frame and PTS. The legacy labeler's resampled frames require a
+verified mapping to native exposures before they can be used as input.
+
+```sh
+python -m opencourtvision.labels.export_amateur_holdout \
+  examples/amateur_tennis_holdout/manifest.synthetic.json \
+  --decoded-index examples/amateur_tennis_holdout/decoded.synthetic.json \
+  --ball-csv examples/amateur_tennis_holdout/ball.synthetic.csv
+```
+
+JSON output uses `ocv.amateur_tennis_holdout_annotations.v1`. Each window
+retains the time base, source origin, scoring bounds, and reviewed intervals.
+Only checked ball rows enter `ball`. Confirmed events with a time enter
+`events` with `type`, `t` in source seconds and exact ticks. Untimed or
+unresolved events retain their possible interval in `unscored_events`.
+Event times can fall between exposures. A bounce can carry
+`court_xy_m` with `calibration_id`. Contacts can carry `phase`, a
+`point_id`, and an anonymous `player_slot` (A/B or A1/A2/B1/B2). Both
+event types can carry `evidence` of `video`, `audio`, or `both`.
+Scorers still need to apply the reviewed intervals and timing-uncertainty
+rules for the selected metric.
+
+Add `--format ball-csv` for the #215 column layout. The export writes
+window-relative frame ordinals and source seconds. It rejects exposures
+that collide under the legacy reader's four-decimal key. Use the JSON
+for exact joins and irregular-cadence evaluation. The CSV projection alone
+does not make a native window compatible with a constant-cadence scorer.

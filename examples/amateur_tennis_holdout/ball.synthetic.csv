@@ -1,0 +1,6 @@
+clip,frame,pts,t,x,y,visibility,status,visibility_reason,side
+development-main-1,0,1004,0.004,60,80,1,ok,clear,near
+development-main-1,1,1037,0.037,64.5,81.25,1,ok,hard_to_see,near
+development-main-2,2,1090,0.09,,,0,ok,occluded,far
+development-main-2,3,1110,0.11,,,0,ok,out_of_frame,far
+development-main-2,4,1168,0.168,77,240,1,pred,clear,unknown
