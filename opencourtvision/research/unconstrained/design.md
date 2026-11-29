@@ -48,3 +48,25 @@ positions, bounce P(in) and speed. That **violates N2 / D2 as product outputs** 
 US/UK builds. Settled placement: keep the solver here under Unconstrained; the US build
 ships only 2D image-space tracks (constant-acceleration / quadratic arcs) and never
 packages this module.
+
+## Per-view court calibration
+
+The opt-in `court_calibration` module fits a tennis camera pose from known pinhole intrinsics and
+labelled, undistorted image pixels. `COURT_LANDMARKS` lists the available court intersections and
+cord support points in metres from the near-left doubles corner. The singles and doubles support
+labels can both occur in one view. A support label refers to the cord height on the post or stick.
+[ITF Rules of Tennis, Rule 1](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf)
+
+`fit_court_pose` requires at least six visible landmarks, including four spread across the court
+plane and one elevated support. It uses OpenCV SQPnP and checks that the solution places the
+camera above the court, keeps the landmarks in front of the camera, and reprojects each landmark
+within 3 pixels by default. An accepted fit returns a `physics3d.Camera`, the landmark sample time,
+and the maximum reprojection error. Install the repository's `dev` extra to run the solver.
+[OpenCV pose estimation](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html)
+
+`fit_view_timeline` combines per-sample landmark observations with `robust.camera_motion.analyze`
+output for the same times. It can reuse the last pose across reliable samples within the allowed
+offset in motion proxy pixels. The last fit must also be at most five seconds old by default.
+Movement, unreliable samples, and failed fits clear the pose. Once the landmarks support a new
+fit at a reliable sample, the timeline resumes returning poses. The tests use supplied synthetic
+landmarks and a synthetic camera bump.
