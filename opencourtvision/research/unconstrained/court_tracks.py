@@ -46,6 +46,32 @@ def _nearest_stable(times, other, error_bound):
     return closest, lower & upper
 
 
+def _paired_views(first, second, *, first_offset_s, second_offset_s, sync_error_bound_s, max_sync_error_s):
+    if not isfinite(max_sync_error_s) or max_sync_error_s < 0:
+        raise ValueError("time tolerance must be finite and nonnegative")
+    if sync_error_bound_s is None:
+        return
+    if not isfinite(sync_error_bound_s) or sync_error_bound_s < 0:
+        raise ValueError("sync error bound must be finite and nonnegative")
+    if sync_error_bound_s > max_sync_error_s:
+        return
+
+    a_times, a_samples = _detections(first, first_offset_s)
+    b_times, b_samples = _detections(second, second_offset_s)
+    if not a_times.size or not b_times.size:
+        return
+    a_nearest, a_stable = _nearest_stable(a_times, b_times, sync_error_bound_s)
+    b_nearest, b_stable = _nearest_stable(b_times, a_times, sync_error_bound_s)
+    allowable = max_sync_error_s - sync_error_bound_s
+
+    for i in np.flatnonzero(a_stable):
+        j = a_nearest[i]
+        if not b_stable[j] or b_nearest[j] != i or abs(a_times[i] - b_times[j]) > allowable:
+            continue
+        yield (_on_match_clock(a_samples[i], a_times[i], first_offset_s),
+               _on_match_clock(b_samples[j], b_times[j], second_offset_s))
+
+
 def triangulate_tracks(
     first, second, *, first_offset_s, second_offset_s, sync_error_bound_s, max_sync_error_s=MAX_SYNC_ERROR_S,
 ):
@@ -63,30 +89,11 @@ def triangulate_tracks(
     The detections must remain each other's unique nearest exposure
     throughout the clock-error interval. There is no interpolation or reuse.
     """
-    if not isfinite(max_sync_error_s) or max_sync_error_s < 0:
-        raise ValueError("time tolerance must be finite and nonnegative")
-    if sync_error_bound_s is None:
-        return []
-    if not isfinite(sync_error_bound_s) or sync_error_bound_s < 0:
-        raise ValueError("sync error bound must be finite and nonnegative")
-    if sync_error_bound_s > max_sync_error_s:
-        return []
-
-    a_times, a_samples = _detections(first, first_offset_s)
-    b_times, b_samples = _detections(second, second_offset_s)
-    if not a_times.size or not b_times.size:
-        return []
-    a_nearest, a_stable = _nearest_stable(a_times, b_times, sync_error_bound_s)
-    b_nearest, b_stable = _nearest_stable(b_times, a_times, sync_error_bound_s)
-    allowable = max_sync_error_s - sync_error_bound_s
-
     points = []
-    for i in np.flatnonzero(a_stable):
-        j = a_nearest[i]
-        if not b_stable[j] or b_nearest[j] != i or abs(a_times[i] - b_times[j]) > allowable:
-            continue
-        a = _on_match_clock(a_samples[i], a_times[i], first_offset_s)
-        b = _on_match_clock(b_samples[j], b_times[j], second_offset_s)
+    for a, b in _paired_views(
+        first, second, first_offset_s=first_offset_s, second_offset_s=second_offset_s,
+        sync_error_bound_s=sync_error_bound_s, max_sync_error_s=max_sync_error_s,
+    ):
         point = triangulate(a, b, max_sync_error_s=max_sync_error_s)
         if point is not None:
             points.append(point)

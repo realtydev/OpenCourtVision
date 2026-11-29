@@ -134,6 +134,19 @@ change from that estimate. Both leave the remaining synchronization error unknow
 Pass `None` when no error bound is available. Reconstructed positions keep their
 match-clock times for the flight anchor API. [Existing time alignment](../../multi_angle/sync.py)
 
+When the second view's pose may use the opposite court end, pass the same tracks to
+`court_orientation.resolve_court_orientation`. The first view defines the common coordinates.
+Only use tracks with a consistent end assignment within each source and observations of the
+same ball. The resolver uses the same clock gate for both candidate orientations. It requires
+at least six checked reconstructions and accepted 3D points on at least 80% of pairs for the
+winning hypothesis. The alternate must be consistent with the epipolar geometry on at most
+20% of pairs, using a Sampson error tolerance of 3 px per image combined in quadrature.
+A narrow triangulation angle can withhold a 3D point without ruling out that orientation.
+The winning positions must span at least two horizontal metres between the 10th and 90th
+percentiles. A short, symmetric, or conflicting track can leave the assignment unresolved. On success, the result indicates whether the second coordinate frame
+needed a half turn and returns accepted points on the match clock. Those points are available
+as flight anchors immediately.
+
 Provide an observed centre cord point to `measure_centre_net`, including when the strap is
 absent but the cord is visible. It measures height on the known centre vertical and outputs a
 timestamped height and reprojection residual. A missing or unobservable cord yields no measurement.
