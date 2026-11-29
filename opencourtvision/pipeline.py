@@ -12,7 +12,14 @@ from .detection.audio import detect_hits, extract_wav, group_rallies, loudness, 
 from .detection.match_start import warmup_cutoff
 from .ffmpeg import duration, keyframes
 from .render.cuts import build_segments, render
-from .scoring.callouts import DEFAULT_MODEL, found_callouts, score_timeline, transcribe_callouts, write_score_csv
+from .scoring.callouts import (
+    DEFAULT_MODEL,
+    callout_validation_format,
+    found_callouts,
+    score_timeline,
+    transcribe_callouts,
+    write_score_csv,
+)
 from .scoring.games import assign_changeovers, parse_final
 from .utils import StageTimer, hms
 
@@ -174,7 +181,8 @@ def run(A):
 
     chk = checks(segs, games)
     # A manual --final was already applied above via assign_changeovers. Inferred scoring always runs.
-    tl = score_timeline(segs, C, start)
+    score_format = getattr(A, "callout_format", callout_validation_format(getattr(A, "sport", None) or "tennis"))
+    tl = score_timeline(segs, C, start, fmt=score_format)
     write_score_csv(tl, P("score_timeline.csv"))
     chk["callouts_matched"] = sum(r["conf"] == "callout" for r in tl)
     chk["discrepancies"] = [(r["point"], hms(r["start"]), r["flag"]) for r in tl if r["flag"]]
@@ -182,7 +190,8 @@ def run(A):
     spans = [b - a for a, b in zip([start] + ends, ends)]
     chk["changeover_spans_s"] = [round(v) for v in spans]
     chk["changeover_pattern_ok"] = len(ends) == len(games["changeover_after_games"]) and all(60 < v < 720 for v in spans)
-    chk["scoreboard_ok"] = chk["callouts_matched"] >= 0.6 * len(tl) and not chk["discrepancies"]
+    chk["callout_validation_rule"] = score_format.deuce_rule if score_format is not None else None
+    chk["scoreboard_ok"] = score_format is not None and chk["callouts_matched"] >= 0.6 * len(tl) and not chk["discrepancies"]
     cf = found_callouts(C, start)
     rep = dict(mode="match", mode_suggestion=suggestion, match_start_s=start, match_start_hms=hms(start), warmup_evidence=ev, games=games, checks=chk, n_callouts=len(cf),
                callouts=cf[:200], highlights=[(i + 1, hms(segs[i]["A"]), round(segs[i]["B"] - segs[i]["A"], 1), why[i]) for i in hl],

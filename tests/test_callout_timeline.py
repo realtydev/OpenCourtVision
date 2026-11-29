@@ -68,3 +68,25 @@ def test_call_inside_two_clips_is_used_once_at_its_first_hit():
     segs, cache = timeline_case([None, "15-0", None])
     rows = score_timeline(segs, cache, 0.0)
     assert [row["callout"] for row in rows] == ["", "15-0", ""]
+
+
+@pytest.mark.parametrize("call", ["40-40", "punto de oro"])
+def test_golden_point_callout_ends_the_game_in_one_point(call):
+    from opencourtvision.scoring.formats import get_format
+
+    fmt = get_format("padel", "golden_point")
+    good, good_calls = timeline_case([call, "0-0", "15-0"])
+    bad, bad_calls = timeline_case([call, "15-0"])
+    rows = score_timeline(good, good_calls, 0.0, fmt=fmt)
+    assert rows[0]["callout"] == call
+    assert not any(row["flag"] for row in rows)
+    assert score_timeline(bad, bad_calls, 0.0, fmt=fmt)[1]["flag"].startswith("discrepancy")
+
+
+def test_golden_point_may_be_replayed_after_a_fault():
+    from opencourtvision.scoring.formats import get_format
+
+    segs, cache = timeline_case(["punto de oro", "40-40", "0-0"])
+    segs[0]["fault_like"] = True
+    rows = score_timeline(segs, cache, 0.0, fmt=get_format("padel", "golden_point"))
+    assert not any(row["flag"] for row in rows)

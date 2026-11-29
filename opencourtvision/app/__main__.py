@@ -28,6 +28,7 @@ def main(argv=None):
     p = sub.add_parser("analyze"); p.add_argument("video"); p.add_argument("--work", required=True)
     p.add_argument("--final"); p.add_argument("--mode", choices=("match", "rallies"), default="match")
     p.add_argument("--labels"); p.add_argument("--sport", default="tennis"); p.add_argument("--region")
+    p.add_argument("--format-preset", help="match scoring preset for the selected sport, e.g. padel golden_point")
     p.add_argument("--framing", help="record screen's vamos.framing_quality.v1 JSON (quality signal, never a refusal)")
     p.add_argument("--teams", nargs=2)
 
@@ -81,7 +82,7 @@ def main(argv=None):
         return _out(r)
     if A.cmd == "analyze":
         doc = analyze_mod.analyze(A.video, A.work, final=A.final, mode=A.mode, teams=A.teams,
-                                  sport=A.sport, labels=A.labels, region=A.region, framing=A.framing)
+                                  sport=A.sport, labels=A.labels, region=A.region, framing=A.framing, format_preset=A.format_preset)
         return _out(dict(session=doc["id"], work=doc["paths"]["work"], mode=doc["mode"],
                          n_points=len(doc["points"]), n_review=len(doc["review"]),
                          quality=doc["quality"], share_opt_in=doc["share_opt_in"],
@@ -129,7 +130,7 @@ def main(argv=None):
         except Exception:
             pass
         preset = load_preset(A.preset, grade=not A.no_grade)
-        fmt = get_format(doc.get("sport") or "tennis")
+        fmt = get_format(doc.get("sport") or "tennis", doc.get("format_preset"))
         match = dict(sport=doc.get("sport") or "tennis", format=fmt, format_name="doubles",
                      teams=doc.get("teams") or ["Team A", "Team B"], final=doc.get("final"),
                      final_replayed=doc.get("final"), winner=(doc.get("teams") or ["Team A"])[0],

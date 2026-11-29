@@ -160,7 +160,7 @@ def analyze(video, opts=None):
         from ..app.analyze import analyze as app_analyze
         work = opts.get("work") or tempfile.mkdtemp(prefix="ocv-api-")
         doc = app_analyze(video, work, final=opts.get("final"), mode=meta["mode"], teams=meta["teams"], sport=meta["sport"],
-                          labels=opts.get("labels"), region=opts.get("region"))
+                          labels=opts.get("labels"), region=opts.get("region"), format_preset=meta["format_preset"])
         pts = doc.get("points") or []
         quality = doc.get("quality") or {}
         meta.update(engine="real", stubbed=list(STUB_ALWAYS), video=doc.get("video"), work=doc["paths"]["work"],

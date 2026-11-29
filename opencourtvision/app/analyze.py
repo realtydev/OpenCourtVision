@@ -5,6 +5,7 @@ import os
 import sys
 
 from ..pipeline import run as pipeline_run
+from ..scoring.callouts import callout_validation_format
 from . import quality, review
 from . import session as sess
 
@@ -25,14 +26,16 @@ class Args:
         self.region = kw.get("region"); self.motion = kw.get("motion")
 
 
-def analyze(video, work, final=None, mode="match", teams=None, sport="tennis", labels=None, region=None, framing=None):
+def analyze(video, work, final=None, mode="match", teams=None, sport="tennis", labels=None, region=None, framing=None, *,
+            format_preset=None):
     """Run the pipeline, write a session.json, seed the fix-screen queue. No sign-in required.
     framing: the record screen's vamos.framing_quality.v1 (dict or path). Never a reason to refuse: it is stored as
     doc["framing_quality"] and each point gets point["framing"] (court visible, per-side visibility, vision mode,
     uncertainty scale) so later stages widen their uncertainty on imperfect framing."""
+    score_format = callout_validation_format(sport, format_preset)
     os.makedirs(work, exist_ok=True)
     q = quality.analyse(video)
-    doc = sess.new_session(work, video, mode=mode, final=final, teams=teams, sport=sport)
+    doc = sess.new_session(work, video, mode=mode, final=final, teams=teams, sport=sport, format_preset=format_preset)
     doc["quality"] = q
     # If the user passed labels (e.g. Antony's 17 Oct labels), prefer those as ground-truth points.
     if labels and os.path.exists(labels):
@@ -41,6 +44,7 @@ def analyze(video, work, final=None, mode="match", teams=None, sport="tennis", l
         # still run audio segmentation for comparison / mode suggestion when possible
     args = Args(video=video, work=work, final=final or (doc.get("final")), mode=mode,
                 teams=doc["teams"], story=True, region=region)
+    args.callout_format = score_format
     if mode == "match" and not args.final:
         # free-tier friendly: fall back to rallies rather than refusing
         args.mode = "rallies"; doc["mode"] = "rallies"

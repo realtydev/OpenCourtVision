@@ -1,5 +1,9 @@
 """The Mac app's EngineBridge parses stdout of `python -m opencourtvision.app` as one JSON doc."""
+import csv
 import json
+
+import numpy as np
+import pytest
 
 from opencourtvision.app import __main__ as cli
 from opencourtvision.app import analyze as an
@@ -52,3 +56,82 @@ def test_analyze_takes_framing_quality_and_never_refuses(tmp_path, monkeypatch, 
     assert p1["framing"]["vision_mode"] == "full" and p2["framing"]["vision_mode"] == "audio"
     assert p2["framing"]["uncertainty_scale"] > p1["framing"]["uncertainty_scale"]
     assert doc["framing_quality"]["schema"] == "vamos.framing_quality.v1"
+
+
+@pytest.fixture
+def match_with_cached_calls(tmp_path, monkeypatch):
+    from opencourtvision import pipeline, story
+    from opencourtvision.editloop import segment
+
+    monkeypatch.setattr(an.quality, "analyse", lambda _: dict(ok=True, hints=[], struggle_tags=[], metrics={}))
+    monkeypatch.setattr(pipeline, "extract_wav", lambda *_: None)
+    monkeypatch.setattr(pipeline, "read_wav", lambda _: (16000, np.empty(0)))
+    monkeypatch.setattr(pipeline, "loudness", lambda *_: (np.empty(0), np.empty(0), np.full(3000, -40.0)))
+    monkeypatch.setattr(pipeline, "detect_hits", lambda *_: (np.empty(0), np.empty(0)))
+    monkeypatch.setattr(pipeline, "duration", lambda _: 30.0)
+    monkeypatch.setattr(pipeline, "keyframes", lambda *_: [0.0, 30.0])
+    monkeypatch.setattr(pipeline, "warmup_cutoff", lambda *_: (0.0, {}))
+
+    def points(*args, **kwargs):
+        return [dict(A=t - 1, B=t + 4, rallies=[dict(t0=t, t1=t + 2, hits=3)], hits=3, fault_like=False,
+                     serve_only=False, gap_after=5.0) for t in (10.0, 20.0)]
+
+    monkeypatch.setattr(segment, "segment_match", points)
+    monkeypatch.setattr(story, "build", lambda *_: dict(top_points=[], difficult_shots=[], beats=[]))
+    return tmp_path / "match.mp4", tmp_path / "work"
+
+
+def _cache_score_calls(work, second_call, *, first_call="punto de oro"):
+    work.mkdir()
+    cache = {"7.00": dict(a=7.0, b=9.5, first_hit=10.0, text=first_call),
+             "17.00": dict(a=17.0, b=19.5, first_hit=20.0, text=second_call)}
+    path = work / "stt_cache.json"
+    path.write_text(json.dumps(cache))
+    return path
+
+
+@pytest.mark.parametrize(("preset", "first_call", "second_call", "rule", "discrepancy", "scoreboard_ok"), [
+    (None, "40-40", "0-0", None, False, False),
+    ("golden_point", "40-40", "0-0", "golden_point", False, True),
+    ("golden_point", "punto de oro", "15-0", "golden_point", True, False),
+    ("advantage", "40-40", "0-0", "advantage", True, False),
+    ("fip_star_point", "40-40", "0-0", None, False, False),
+])
+def test_padel_analyze_uses_explicit_format_with_cached_score_calls(
+    match_with_cached_calls, preset, first_call, second_call, rule, discrepancy, scoreboard_ok, capsys,
+):
+    video, work = match_with_cached_calls
+    _cache_score_calls(work, second_call, first_call=first_call)
+    args = ["analyze", str(video), "--work", str(work), "--final", "6-4 6-3", "--sport", "padel"]
+    if preset is not None:
+        args += ["--format-preset", preset]
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["n_points"] == 2
+
+    doc = json.loads((work / "session.json").read_text())
+    assert doc.get("format_preset") == preset
+    checks = doc["report"]["checks"]
+    assert checks["callout_validation_rule"] == rule
+    assert checks["scoreboard_ok"] is scoreboard_ok
+    with (work / "score_timeline.csv").open(newline="") as handle:
+        first, second = csv.DictReader(handle)
+    assert first["score_before"] == ("deuce" if first_call == "40-40" else "golden point")
+    assert first["callout_heard"] == first_call
+    assert second["callout_heard"] == second_call
+    assert second["flag"].startswith("discrepancy") is discrepancy
+
+
+def test_real_api_passes_padel_format_to_cached_callout_timeline(match_with_cached_calls):
+    from opencourtvision import api
+
+    video, work = match_with_cached_calls
+    cache = _cache_score_calls(work, "15-0")
+    cached_text = cache.read_text()
+    match = api.analyze(str(video), dict(engine="real", work=str(work), final="6-4 6-3",
+                                         sport="padel", format_preset="golden_point"))
+
+    assert match.meta["format_preset"] == "golden_point"
+    assert cache.read_text() == cached_text
+    with (work / "score_timeline.csv").open(newline="") as handle:
+        _, second = csv.DictReader(handle)
+    assert second["flag"].startswith("discrepancy")

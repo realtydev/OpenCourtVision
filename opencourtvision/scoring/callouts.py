@@ -41,6 +41,7 @@ _DEUCE_AFTER = re.compile(rf"(?:deuce|iguales|cuarenta iguales|40 iguales) +(?:(
 _DEUCE_BEFORE = re.compile(rf"({_ORDW}) (?:deuce|iguales)")
 _ADVANTAGE = re.compile(rf"(?:ad|advantage|ventaja)(?: ({_ORDW}))?(?:(?: +| *, *)(?:al |del )?({_SIDE}))?")
 _TENNIS = get_format("tennis", "advantage")
+_VALIDATED_DEUCE_RULES = ("advantage", "golden_point")
 
 
 def parse_callout(text):
@@ -170,13 +171,21 @@ def _assign_calls(segs, C, start):
     return assigned
 
 
-def _regular_points(parsed):
+def callout_validation_format(sport, preset=None):
+    """Choose a regular-game validation rule from explicit match context."""
+    if not preset and sport.lower() != "tennis":
+        return None
+    fmt = get_format(sport, preset)
+    return fmt if fmt.deuce_rule in _VALIDATED_DEUCE_RULES else None
+
+
+def _regular_points(parsed, fmt):
     kind, value = parsed
     if kind == "pts":
         return {(PIDX[value[0]], PIDX[value[1]])}
-    if kind == "deuce":
+    if kind == "deuce" or (kind == "deciding" and value == "golden" and fmt.deuce_rule == "golden_point"):
         return {(3, 3)}
-    if kind == "ad":
+    if kind == "ad" and fmt.deuce_rule == "advantage":
         direction = canonical_call(parsed)
         if direction is None:
             return {(4, 3), (3, 4)}
@@ -185,28 +194,31 @@ def _regular_points(parsed):
 
 
 @lru_cache(maxsize=32)
-def _next_regular_points(points):
+def _next_regular_points(points, fmt):
     """Use shared scoring rules, projected to server-first regular-game points."""
     before = ScoreState(pts=points)
-    successors = (advance(before, winner, _TENNIS) for winner in ("A", "B"))
+    successors = (advance(before, winner, fmt) for winner in ("A", "B"))
     return frozenset(state.pts if state.server == "A" else state.pts[::-1] for state in successors)
 
 
-def _reachable(before, after, point_candidates):
+def _reachable(before, after, point_candidates, fmt):
     for optional in point_candidates:
-        following = set().union(*(_next_regular_points(points) for points in before))
+        following = set().union(*(_next_regular_points(points, fmt) for points in before))
         before = before | following if optional else following
     return not before.isdisjoint(after)
 
 
-def score_timeline(segs, C, start):
-    """Show score calls before each clip and flag impossible regular-tennis progressions.
+def score_timeline(segs, C, start, *, fmt=_TENNIS):
+    """Show score calls and flag impossible regular-game progressions.
 
-    Ordinary rallies contribute one point each. A fault-like or single-hit
-    candidate may have been a fault or a point. Numbered padel and deciding
-    calls still display, but break standard-tennis comparison. The check has
-    no set score or tiebreak context and never chooses point winners.
+    Use an explicit supported format for padel. Unknown formats and Star Point
+    display calls without transition checks. Ordinary rallies contribute one
+    point each. A fault-like or single-hit candidate may have been a fault or
+    a point. The check has no set score or tiebreak context and never chooses
+    point winners.
     """
+    if fmt is not None and fmt.deuce_rule not in _VALIDATED_DEUCE_RULES:
+        fmt = None
     segs = list(segs)
     calls = _assign_calls(segs, C, start)
     rows, last, point_candidates = [], None, []
@@ -218,8 +230,8 @@ def score_timeline(segs, C, start):
             row["callout"] = txt.replace('"', "'")
             row["conf"] = "callout"
             row["score_before"] = f"{val[0]}-{val[1]} (server first)" if kind == "pts" else describe_call(parsed)
-            current = _regular_points(parsed)
-            if current and last and not _reachable(last[1], current, point_candidates):
+            current = _regular_points(parsed, fmt) if fmt is not None else set()
+            if current and last and not _reachable(last[1], current, point_candidates, fmt):
                 maximum = len(point_candidates)
                 minimum = maximum - sum(point_candidates)
                 played = str(maximum) if minimum == maximum else f"{minimum}-{maximum}"
