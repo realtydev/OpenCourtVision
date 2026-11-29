@@ -17,6 +17,8 @@ MIN_LANDMARKS = 6
 MIN_COURT_SPREAD_M = 1.0
 MIN_IMAGE_SPREAD_FRAC = 0.02
 MAX_REPROJECTION_PX = 3.0
+MIN_PLANAR_SOLUTION_GAP_PX = 1.0
+MAX_PLANAR_ROTATION_DEG = 45.0
 MAX_FIT_AGE_S = 5.0
 
 
@@ -51,13 +53,7 @@ class CourtPose:
     max_reprojection_px: float
 
 
-def fit_court_pose(observations, *, intrinsics, image_size, t_s, max_reprojection_px=MAX_REPROJECTION_PX):
-    """Fit from landmark names mapped to undistorted (x, y) pixels or None.
-
-    Net-support labels name the point supporting the cord at 1.07 m. Both
-    support layouts share the doubles-alley court frame. Return None when
-    visible evidence or the reprojection check cannot support the pose.
-    """
+def _fit_inputs(observations, intrinsics, image_size, t_s, max_reprojection_px):
     K = np.asarray(intrinsics, dtype=float)
     if (
         K.shape != (3, 3) or not np.isfinite(K).all()
@@ -83,35 +79,105 @@ def fit_court_pose(observations, *, intrinsics, image_size, t_s, max_reprojectio
         if ((uv >= 0) & (uv < size)).all():
             world.append(COURT_LANDMARKS[label])
             image.append(uv)
-    if len(world) < MIN_LANDMARKS:
-        return None
+    return K, size, np.asarray(world).reshape(-1, 3), np.asarray(image).reshape(-1, 2)
 
-    xyz, uv = np.array(world), np.array(image)
-    ground = xyz[:, 2] == 0
-    if ground.sum() < 4 or ground.all():
+
+def _well_spread(xyz, uv, size):
+    court_xy = xyz[xyz[:, 2] == 0, :2]
+    if len(xyz) < MIN_LANDMARKS or len(court_xy) < 4:
+        return False
+    court_spread = np.linalg.svd(court_xy - court_xy.mean(axis=0), compute_uv=False)[1]
+    image_spread = np.linalg.svd(uv - uv.mean(axis=0), compute_uv=False)[1]
+    return bool(court_spread >= MIN_COURT_SPREAD_M and image_spread >= MIN_IMAGE_SPREAD_FRAC * np.linalg.norm(size))
+
+
+def _candidate_pose(K, size, xyz, uv, rvec, tvec):
+    import cv2
+
+    rotation, _ = cv2.Rodrigues(rvec)
+    if not np.isfinite(rotation).all() or not np.isfinite(tvec).all():
         return None
-    court_xy = xyz[ground, :2]
-    if np.linalg.svd(court_xy - court_xy.mean(axis=0), compute_uv=False)[1] < MIN_COURT_SPREAD_M:
+    camera = physics3d.Camera(K.copy(), rotation, tvec, tuple(map(int, size)))
+    if camera.centre[2] <= 0 or not (camera.depth(xyz) > 0).all():
         return None
-    if np.linalg.svd(uv - uv.mean(axis=0), compute_uv=False)[1] < MIN_IMAGE_SPREAD_FRAC * np.linalg.norm(size):
+    error = np.linalg.norm(camera.project(xyz) - uv, axis=1)
+    if not np.isfinite(error).all():
+        return None
+    return camera, error
+
+
+def fit_court_pose(observations, *, intrinsics, image_size, t_s, max_reprojection_px=MAX_REPROJECTION_PX):
+    """Fit from landmark names mapped to undistorted (x, y) pixels or None.
+
+    Net-support labels name the point supporting the cord at 1.07 m. Both
+    support layouts share the doubles-alley court frame. Return None when
+    visible evidence or the reprojection check cannot support the pose.
+    """
+    K, size, xyz, uv = _fit_inputs(observations, intrinsics, image_size, t_s, max_reprojection_px)
+    if not (xyz[:, 2] > 0).any() or not _well_spread(xyz, uv, size):
         return None
 
     import cv2
 
     try:
         ok, rvec, tvec = cv2.solvePnP(xyz, uv, K, None, flags=cv2.SOLVEPNP_SQPNP)
-        if not ok:
-            return None
-        rotation, _ = cv2.Rodrigues(rvec)
+        candidate = _candidate_pose(K, size, xyz, uv, rvec, tvec) if ok else None
     except cv2.error:
         return None
-    if not np.isfinite(rotation).all() or not np.isfinite(tvec).all():
+    if candidate is None:
         return None
-    camera = physics3d.Camera(K.copy(), rotation, tvec, tuple(map(int, size)))
-    if camera.centre[2] <= 0 or not (camera.depth(xyz) > 0).all():
+    camera, errors = candidate
+    error = float(errors.max())
+    return CourtPose(camera, float(t_s), error) if error <= max_reprojection_px else None
+
+
+def refit_planar_court_pose(
+    observations, *, reference: CourtPose, t_s, max_reprojection_px=MAX_REPROJECTION_PX,
+    min_solution_gap_px=MIN_PLANAR_SOLUTION_GAP_PX,
+):
+    """Refit an already calibrated view from undistorted ground landmark pixels.
+
+    Use a support-backed reference pose for the same camera with unchanged
+    intrinsics and image size. The reference may be historical. A successful
+    refit carries the new t_s. Call fit_court_pose if supports are visible.
+    This opt-in fit needs a distinct IPPE solution. Its RMS pixel error must
+    beat the next physical solution by min_solution_gap_px, and its largest
+    residual must pass the same threshold as the initial fit. The reference
+    limits orientation changes to 45 degrees after ambiguity is ruled out.
+    """
+    K, size, xyz, uv = _fit_inputs(
+        observations, reference.camera.K, reference.camera.image_size, t_s, max_reprojection_px,
+    )
+    if not 0 < min_solution_gap_px < np.inf:
+        raise ValueError("min_solution_gap_px must be finite and positive")
+    if t_s < reference.fitted_at_s:
+        raise ValueError("refit timestamp must not precede its reference")
+    if (xyz[:, 2] != 0).any() or not _well_spread(xyz, uv, size):
         return None
-    error = float(np.linalg.norm(camera.project(xyz) - uv, axis=1).max())
-    if not error <= max_reprojection_px:
+
+    import cv2
+
+    try:
+        count, rvecs, tvecs, _ = cv2.solvePnPGeneric(xyz, uv, K, None, flags=cv2.SOLVEPNP_IPPE)
+        if not count:
+            return None
+        candidates = []
+        for rvec, tvec in zip(rvecs, tvecs):
+            if (candidate := _candidate_pose(K, size, xyz, uv, rvec, tvec)) is not None:
+                camera, errors = candidate
+                candidates.append((float(np.sqrt(np.mean(errors**2))), float(errors.max()), camera))
+    except cv2.error:
+        return None
+    if not candidates:
+        return None
+    candidates.sort(key=lambda row: row[0])
+    rms, error, camera = candidates[0]
+    if error > max_reprojection_px or (len(candidates) > 1 and candidates[1][0] - rms < min_solution_gap_px):
+        return None
+    # The trace of the relative rotation is 1 + 2 cos(angle). This also
+    # rejects a 180-degree relabeling of a symmetric court.
+    rotation_cosine = (np.trace(camera.R @ reference.camera.R.T) - 1.0) / 2.0
+    if rotation_cosine < np.cos(np.deg2rad(MAX_PLANAR_ROTATION_DEG)):
         return None
     return CourtPose(camera, float(t_s), error)
 
