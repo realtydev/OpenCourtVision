@@ -268,3 +268,33 @@ the excluded reference and prediction counts and the reviewed and masked
 durations. A prediction in a reviewed, event-free interval counts as a
 false positive. An unmatched, unmasked prediction near a confirmed event
 of the other type is also counted as a possible confusion.
+
+## Compare two frozen prediction sets
+
+Choose the split and view scope before scoring and produce both prediction
+exports using the same reviewed windows. Use the same model and settings
+except for the change under test. Record both configurations with the report.
+
+```sh
+python -m benchmarks.compare_amateur_holdout annotations.json baseline.json candidate.json \
+  --split test --seed 0 --resamples 10000 > comparison.json
+```
+
+The report records the three input SHA-256 digests and the selected match and
+window counts. Ball recall is split by prediction source, visibility, and
+side as in the single-arm scorer. It also reports the out-of-frame prediction
+rate. Bounce and contact report precision, recall, and F1 at both timing
+tolerances, with side-specific recall. All rates use fractions from 0 to 1.
+For the equivalent out-of-frame rate per 100 checked exposures, multiply by
+100. For each metric the report gives both arms' numerators and denominators
+and the candidate-minus-baseline difference. Recall also gives the difference
+when each match with a defined rate in both arms carries equal weight. The
+per-match summaries retain each arm's underlying counts.
+
+The 95% percentile intervals resample whole matches, with replacement, using
+the same draw for both arms. All windows in a drawn match contribute together.
+Each pooled draw recomputes both rates from the sampled counts. The report
+shows the number of matches with a denominator in both arms and the number
+of valid draws. A draw without a denominator is excluded. Intervals are null
+with fewer than two such matches or two valid draws. Treat intervals from a
+small pilot as descriptive. [Paired bootstrap documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html)
