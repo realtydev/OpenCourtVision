@@ -59,3 +59,21 @@ overlapping contacts, and reverberation can change the power ratio. The
 filter is available for evaluation only.
 
 [PadelTracker100 annotation methods](https://doi.org/10.1016/j.dib.2026.112546) · [SciPy peak distance](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.find_peaks.html)
+
+## Compare with the public CVPR Workshops rally dataset
+
+Place one rally and the authors' `metadata/hits.csv` in your local data directory.
+Keep the original rally basename so the evaluator can select its annotations.
+
+```sh
+python benchmarks/eval_padel_hit_windows.py "$OCV_DATA/20230528_VIGO_13.mp4" "$OCV_DATA/hits.csv"
+```
+
+This runs both modes on the same decoded audio. The reported coverage assigns
+onsets one-to-one to the authors' start-inclusive, end-exclusive hit windows.
+An onset can cover at most one window, including where the annotations overlap.
+An unmatched candidate may be a duplicate, a rebound, or another sound. The
+dataset's windows provide interval coverage. Use the reviewed-window evaluator
+above for exact-contact precision and source attribution.
+
+[Public rally files and hit annotations](https://cloud.ilabt.imec.be/index.php/s/TFimLDWno6W9ED3) · [Annotation method](https://doi.org/10.1109/CVPRW63382.2024.00335)
