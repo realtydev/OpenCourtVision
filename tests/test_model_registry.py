@@ -4,11 +4,40 @@ from pathlib import Path
 
 import pytest
 
-from opencourtvision.models.registry import RegistryError, load_registry, prepare
+from opencourtvision.models import registry
+from opencourtvision.models.registry import RegistryError, load_registry, prepare, registry_path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "models" / "registry.yaml"
 NOTICE = ROOT / "NOTICE"
+
+
+def test_registry_resolves_from_an_installed_package(tmp_path, monkeypatch):
+    package = tmp_path / "site-packages" / "opencourtvision" / "models"
+    package.mkdir(parents=True)
+    packaged_registry = package / "registry.yaml"
+    packaged_registry.write_bytes(REGISTRY.read_bytes())
+    monkeypatch.setattr(registry, "__file__", str(package / "registry.py"))
+    monkeypatch.delenv("OCV_MODEL_REGISTRY", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    assert registry_path() == packaged_registry.resolve()
+    assert load_registry() == load_registry(REGISTRY) | {"path": str(packaged_registry.resolve())}
+
+
+def test_registry_preserves_override_precedence_and_checkout_fallback(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OCV_MODEL_REGISTRY", "env.yaml")
+    cwd_registry = tmp_path / "models" / "registry.yaml"
+    cwd_registry.parent.mkdir()
+    cwd_registry.touch()
+
+    assert registry_path("explicit.yaml") == Path("explicit.yaml")
+    assert registry_path() == Path("env.yaml")
+    monkeypatch.delenv("OCV_MODEL_REGISTRY")
+    assert registry_path() == cwd_registry.resolve()
+    cwd_registry.unlink()
+    assert registry_path() == REGISTRY.resolve()
 
 
 def test_registry_loads_and_notice_names_every_model():
