@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -222,7 +223,7 @@ def test_decoded_player_boxes_reach_format_inference(tmp_path):
     size = (640, 360)
     camera = physics3d.Camera.look_at([5.485, -25, 14], [5.485, 11.885, 0], 425, size)
     labels = {name: camera.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
-    feet = camera.ground_to_image([(3, -1), (7, 24), (-2, 11)])
+    feet = camera.ground_to_image([(3, -1), (7, 24), (-2, 11), (4, 28.5)])
     boxes = np.column_stack((feet[:, 0] - 3, feet[:, 1] - 12, feet[:, 0] + 3, feet[:, 1]))
     gray = np.random.default_rng(112).integers(45, 100, size[::-1], dtype=np.uint8)
     for x1, y1, x2, y2 in boxes.astype(int):
@@ -248,9 +249,14 @@ def test_decoded_player_boxes_reach_format_inference(tmp_path):
         return CourtSample(t_s, landmarks=labels if t_s == 0 else None, ball_px=(4., 5.))
 
     view = court_view_from_video(path, intrinsics=camera.K, image_size=size, window_s=(0, 2.5),
-                                 offset_s=0, detect_players=detect_players, observe=observe)
+                                 offset_s=0, detect_players=detect_players, observe=observe, player_court_margin_m=3.0)
     assert [sample.player_boxes_px is not None for sample in view.samples] == [False, True, True, True, False]
     assert view.samples[0].ball_px == (4., 5.)
+    unmasked = replace(view, player_court_margin_m=None)
+    baseline = reconstruct_court(unmasked, unmasked, configured_format="doubles")
+    assert baseline.first.observed_format is None
+    assert baseline.tennis_format == "doubles"
+
     result = reconstruct_court(view, view, configured_format="doubles")
     assert result.first.observed_format == result.tennis_format == "singles"
 
