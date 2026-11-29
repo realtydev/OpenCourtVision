@@ -1,6 +1,7 @@
 """Story ranking from synthetic rally segments without video rendering."""
 
 import numpy as np
+import pytest
 
 from opencourtvision.story.ranking import build
 
@@ -52,3 +53,41 @@ def test_story_has_no_longest_rally_when_every_point_is_excluded():
 
 def test_empty_story_has_no_beats():
     assert build([], [], 0.0) == {}
+
+
+def test_difficult_story_signals_distinguish_isolated_contacts():
+    from opencourtvision.story.difficulty import fast_finish, isolated_reflex, long_gap_contact, reply_after_strong_contact
+
+    assert isolated_reflex([0.93, 0.47, 1.2], 2) == pytest.approx(1.39)
+    assert isolated_reflex([0.45, 0.47, 0.42], 2) == 0
+    assert isolated_reflex([1.2, 0.47, 0.42], 2) == 0
+    assert reply_after_strong_contact([1, 1, 1], [15, 30, 20, 15], 15, 2) == pytest.approx(1.65)
+    assert reply_after_strong_contact([0.45, 1, 1], [15, 30, 20, 15], 15, 2) == 0
+    assert reply_after_strong_contact([1, 1, 1], [15, 30, 10, 15], 15, 2) == 0
+    assert long_gap_contact([1, 2.3, 1], [15, 15, 10, 15], 2) == 0
+    assert long_gap_contact([1, 2.3, 1], [15, 15, 20, 15], 2) == 0.5
+    assert fast_finish([1, 1, 1, 1, 0.85], 5) == 0.6
+    assert fast_finish([1, 1, 1, 0.85], 4) == 0
+
+
+def test_contact_contrast_is_gain_invariant_and_discounts_sustained_noise():
+    from opencourtvision.story.difficulty import contact_strength
+
+    audio = np.full(400, -70.0)
+    audio[99:102] = -44.0
+    audio[185:216] = -35.0
+    expected = [0, 26, 0, 0]
+    times = [0.03, 1.0, 2.0, 3.95]
+    np.testing.assert_array_equal(contact_strength(times, audio), expected)
+    np.testing.assert_array_equal(contact_strength(times, audio + 12), expected)
+
+
+@pytest.mark.parametrize("seed", [None, 17, 41])
+def test_difficult_shots_recover_labelled_contacts_among_distractors(seed):
+    from benchmarks.story_difficulty_bench import evaluate
+
+    report = evaluate(seed)
+    assert report["precision_at_5"] >= 0.6
+    assert len(report["top"]) == 5
+    assert all(set(row) == {"point", "t", "score", "why"} for row in report["top"])
+    assert all(row["point"] != 8 for row in report["top"])
