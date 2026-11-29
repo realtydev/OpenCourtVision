@@ -32,11 +32,10 @@ def test_setup_needs_complete_lineup_and_colour_clears_at_match_end():
     with pytest.raises(ValueError, match="detections per side"):
         tracker.init_from_tap(absent, 0)
     frame["dets"][1]["colour_box"] = [float("nan")]
-    with pytest.raises(ValueError, match="histogram cue"):
-        tracker.init_from_tap(frame, 0)
-    tracker.init_from_tap(setup(2), 0)
+    tracker.init_from_tap(frame, 0)
+    assert not any(tracker.tmpl.values()) and tracker._recent_players
     tracker.end_match()
-    assert not tracker.anchor and not any(tracker.tmpl.values())
+    assert not tracker.anchor and not tracker._recent_players and not any(tracker.tmpl.values())
 
 
 def test_no_pre_serve_majority_withholds_the_clothing_cue():
@@ -82,3 +81,44 @@ def test_a_far_side_tap_assigns_a1_without_a_starting_team_label():
     predictions, _ = tracker.point(frames)
     assert predictions[5] == {0: "B1", 1: "A1"}
     assert frames[5]["dets"][1]["side"] == 0
+
+
+def test_matching_kits_keep_recent_tracks_and_withhold_after_a_gap():
+    tracker = IDTracker(cues=("court", "motion", "colour_box"), pre_serve_clothing=True)
+    seed = setup(2)
+    same = seed["dets"][0]["colour_box"]
+    for d in seed["dets"]:
+        d["colour_box"] = same
+    tracker.init_from_tap(seed, 0)
+    for point, start in ((1, 0.5), (2, 1.8), (3, 20)):
+        frames = clip(point, 0, 2, start, corrupt=False)
+        for frame in frames:
+            for d in frame["dets"]:
+                d["colour_box"] = same
+        predictions, _ = tracker.point(frames)
+        if point < 3:
+            assert correct_count(frames, predictions) == 48
+        else:
+            assert not any(predictions)
+
+
+def test_conflicting_serve_role_and_clothing_withhold_partner_ids():
+    tracker = IDTracker(cues=("court", "motion", "colour_box", "role_pos"), pre_serve_clothing=True)
+
+    def mark_role(frame):
+        frame.update(set=0, server="A", parity=0, rside=0)
+        frame["dets"][0].update(role_pos="srv", p_role_pos=1)
+        frame["dets"][2].update(role_pos="rcv", p_role_pos=1)
+
+    seed = setup(2)
+    seed["serve"] = True
+    mark_role(seed)
+    tracker.init_from_tap(seed, 0)
+    frames = clip(1, 0, 2, 20, corrupt=False)
+    for frame in frames:
+        for first, second in ((0, 1), (2, 3)):
+            a, b = frame["dets"][first], frame["dets"][second]
+            a["colour_box"], b["colour_box"] = b["colour_box"], a["colour_box"]
+    mark_role(frames[5])
+    predictions, _ = tracker.point(frames)
+    assert not any(predictions)
