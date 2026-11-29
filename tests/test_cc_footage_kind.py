@@ -41,3 +41,38 @@ def test_retag_existing_prelabels(cc, tmp_path):
     qa = json.load(open(d / "qa.json")); pl = json.load(open(d / "prelabels.json"))
     assert qa["video_kind"] == "full_match" and pl["label_mode"] == "match"
     assert "video_kind" in open(tmp_path / "prelabels" / "qa_summary.csv").read()
+
+
+@pytest.mark.parametrize(("license_text", "expected"), [
+    ("Creative Commons Attribution", "pending"),
+    ("Creative Commons Attribution license (reuse allowed)", "pending"),
+    ("Creative Commons Attribution-NonCommercial", "skipped"),
+    ("Creative Commons Attribution-ShareAlike", "skipped"),
+    ("Creative Commons Attribution-NoDerivatives", "skipped"),
+    ("Standard YouTube License", "skipped"),
+    (None, "skipped"),
+])
+def test_download_requires_attribution_only_metadata(cc, tmp_path, monkeypatch, license_text, expected):
+    calls = []
+
+    def metadata_only(command, **kwargs):
+        assert "--skip-download" in command
+        calls.append(command)
+        return cc.subprocess.CompletedProcess(command, 0, json.dumps({"license": license_text}), "")
+
+    state = cc.State(str(tmp_path))
+    source = next(row for row in cc.sources() if row["sport"] == "tennis")
+    monkeypatch.setattr(cc.subprocess, "run", metadata_only)
+    monkeypatch.setattr(cc, "disk_ok", lambda *args: False)
+    monkeypatch.setattr(cc, "DL_STOP", False)
+
+    assert cc.download(str(tmp_path), state, source, lambda: None) is None
+
+    row = state.man[source["id"]]
+    assert row["status"] == expected
+    if expected == "pending":
+        assert row["reason"] == "disk guard"
+    else:
+        assert row["reason"].startswith("licence not CC BY")
+    assert row["license_verified"] == (license_text or "")
+    assert len(calls) == 1
