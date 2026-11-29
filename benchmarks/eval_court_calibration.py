@@ -4,13 +4,14 @@
 import argparse
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, fit_view_timeline  # noqa: E402
+from opencourtvision.research.unconstrained.court_orientation import _opposite_camera  # noqa: E402
 from opencourtvision.robust import camera_motion  # noqa: E402
 
 
@@ -124,9 +125,9 @@ def _percentiles(indices, errors):
     return {"p50_px": float(p50), "p95_px": float(p95)}
 
 
-def summarize(samples, baseline, paint):
+def summarize(samples, baseline, paint, **additional_poses):
     """Report coverage and error on per-mode and common held-out samples."""
-    poses = {"without_paint": baseline, "with_paint": paint}
+    poses = {"without_paint": baseline, "with_paint": paint, **additional_poses}
     errors = {
         mode: [_errors(pose, sample.held_out) if sample.held_out else None for sample, pose in zip(samples, seq, strict=True)]
         for mode, seq in poses.items()
@@ -169,8 +170,8 @@ def summarize(samples, baseline, paint):
     return result
 
 
-def evaluate(manifest):
-    """Read a maintainer-local manifest and evaluate the two production timeline modes."""
+def evaluate(manifest, *, support_layout=None):
+    """Evaluate the production timeline with manual fits and optionally with no supplied landmarks."""
     import cv2
 
     doc = json.loads(manifest.read_text())
@@ -195,19 +196,33 @@ def evaluate(manifest):
     if not any(pose is not None for pose in baseline):
         raise ValueError("manual fit samples did not establish a support-backed pose")
     paint = fit_view_timeline(times, observed, motion, paint_frames=frames, motion_image_size=proxy_size, **kwargs)
+    automatic_modes = {}
+    if support_layout is not None:
+        automatic = fit_view_timeline(
+            times, [None] * len(times), motion, paint_frames=frames, motion_image_size=proxy_size,
+            support_layout=support_layout, auto_initialize=True, **kwargs,
+        )
+        automatic_modes = {
+            "automatic_local": automatic,
+            "automatic_half_turn": [
+                replace(pose, camera=_opposite_camera(pose.camera)) if pose is not None else None for pose in automatic
+            ],
+        }
     return {
         "image_size": image_size,
         "sample_count": len(samples),
-        "cohorts": summarize(samples, baseline, paint),
+        "cohorts": summarize(samples, baseline, paint, **automatic_modes),
     }
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path, help="local JSON describing one calibrated view and held-out landmarks")
+    parser.add_argument("--support-layout", choices=("singles", "doubles"),
+                        help="also evaluate automatic initialization using this visible net support layout")
     args = parser.parse_args(argv)
     try:
-        report = evaluate(args.manifest)
+        report = evaluate(args.manifest, support_layout=args.support_layout)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, allow_nan=False))
