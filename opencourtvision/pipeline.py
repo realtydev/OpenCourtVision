@@ -176,10 +176,12 @@ def run(A):
         from .story import build
         t0 = time.time()
         co_idx = set(c[0] - 1 for c in games["changeover_gaps"])
-        from .events import load as load_events
+        story_options = {}
+        if pose_paths := getattr(A, "story_pose", ()):
+            from .events import load as load_events
 
-        pose_events = [event for path in getattr(A, "story_pose", []) for event in load_events(path)[0]]
-        st = build(segs, lb, start, co_idx, pose_events=pose_events)
+            story_options["pose_events"] = [event for path in pose_paths for event in load_events(path)[0]]
+        st = build(segs, lb, start, co_idx, **story_options)
         json.dump(st, open(P("story.json"), "w"), indent=1, default=float)
         hl, why = story_highlights(segs, st, A.hl)
         T.times["6b story"] = round(time.time() - t0, 3)
