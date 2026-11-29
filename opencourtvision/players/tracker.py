@@ -382,6 +382,7 @@ class IDTracker:
         options = [{0: near, 1: other}] if use_court else [{0: near, 1: other}, {0: other, 1: near}]
         cache, charged = {}, set(); best = None
         costs = []
+        decision_margin = max(1e-9, self.upd_margin) if self.pre_serve_clothing else 0.0
         continuation = self._continuations(F[0]) if self.pre_serve_clothing and "motion" in self.cues else {}
         for side_team in options:
             total = 0.0; labs = []
@@ -401,7 +402,10 @@ class IDTracker:
                     if not self.pre_serve_clothing and self.tau is not None and abs(acc[0] - acc[1]) >= self.tau:
                         break
                 lab = int(acc[1] < acc[0])
-                conflict = self.pre_serve_clothing and not anchor.any() and role_delta * clothing_delta < -1e-9
+                conflict = (
+                    self.pre_serve_clothing and not anchor.any() and role_delta * clothing_delta < 0
+                    and min(abs(role_delta), abs(clothing_delta)) >= decision_margin
+                )
                 withheld = self.pre_serve_clothing and (anchor[lab] > 0 or conflict)
                 labs.append((lab, float(abs(acc[0] - acc[1])), used, withheld))
                 if not conflict:
@@ -416,11 +420,11 @@ class IDTracker:
             rows = [{c: self._comp_cost(F, tks, side_team, comp, c, {}, set()) for c in cues} for comp in comps]
             self.recorder(F, tks, comps, side_team, rows)
         preds = [{} for _ in F]; margins = [{} for _ in F]
-        if self.pre_serve_clothing and len(costs) == 2 and abs(costs[0] - costs[1]) <= 1e-9:
+        if self.pre_serve_clothing and len(costs) == 2 and abs(costs[0] - costs[1]) < decision_margin:
             # Neither end assignment has stronger evidence. Withhold IDs.
             comps, labs = [], []
         if self.pre_serve_clothing and self._players_per_side == 2:
-            labs = [(lab, mg, used, blocked or mg <= 1e-9) for lab, mg, used, blocked in labs]
+            labs = [(lab, mg, used, blocked or mg < decision_margin) for lab, mg, used, blocked in labs]
         for comp, (lab, mg, used, blocked) in zip(comps, labs):
             if blocked:
                 continue

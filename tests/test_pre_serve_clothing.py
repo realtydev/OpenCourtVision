@@ -102,7 +102,8 @@ def test_matching_kits_keep_recent_tracks_and_withhold_after_a_gap():
             assert not any(predictions)
 
 
-def test_conflicting_serve_role_and_clothing_withhold_partner_ids():
+@pytest.mark.parametrize("conflict", [False, True])
+def test_serve_role_can_disambiguate_kits_but_withholds_on_conflict(conflict):
     tracker = IDTracker(cues=("court", "motion", "colour_box", "role_pos"), pre_serve_clothing=True)
 
     def mark_role(frame):
@@ -116,9 +117,16 @@ def test_conflicting_serve_role_and_clothing_withhold_partner_ids():
     tracker.init_from_tap(seed, 0)
     frames = clip(1, 0, 2, 20, corrupt=False)
     for frame in frames:
+        if not conflict:
+            for d in frame["dets"]:
+                d["colour_box"] = seed["dets"][0]["colour_box"]
+            continue
         for first, second in ((0, 1), (2, 3)):
             a, b = frame["dets"][first], frame["dets"][second]
             a["colour_box"], b["colour_box"] = b["colour_box"], a["colour_box"]
     mark_role(frames[5])
     predictions, _ = tracker.point(frames)
-    assert not any(predictions)
+    if conflict:
+        assert not any(predictions)
+    else:
+        assert correct_count(frames, predictions) == 48
