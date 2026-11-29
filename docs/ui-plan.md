@@ -112,6 +112,8 @@ Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Later, low pr
 6. **Optional later:** a Tauri desktop wrapper around `ocv ui` (permissive licence only).
 7. **Later, low priority — more watches:** **Wear OS** (Samsung Galaxy Watch, Pixel Watch, OnePlus, Xiaomi — one Wear OS app covers them) as the next watch target after Apple Watch; **Garmin** (Fenix / Forerunner / Venu, via Connect IQ) for the sports crowd — Garmin works with both iPhone and Android. **Huawei** (HarmonyOS watches, popular in China): the Chinese market is in scope, but Huawei distribution and signing are a separate question to resolve later, not something to over-promise now.
 
+**Compute floor (constraint, not a decision):** local on-device processing implies a minimum compute level for supported devices — the same trade-off SwingVision hit, whose Android support waited until the compute was there (iPhone back to the 11). No exact floor is set here; it gets set when each platform is built.
+
 ## Phases
 
 1. **Foundation (`ocv ui`).** Drag-and-drop or file-picker import; auto-run the existing local pipeline with progress; point-review trainer (scrub, correct start/end, winner, score, labels); scoring mode per match — manual or AI-assisted — and favourite stars on points; save `ocv.point_labels.v1` and a `labels/` event-schema export for `ocv eval` and training; score timeline and points list; optional highlights hook. Clean APIs so AI features can slot in. A thin, stubbed, off-by-default AI hook (no model, no keys, no network required). Cheap gamification hooks (favourites; local match and label counts). Design tokens / theming. Responsive layout. Brand: OCV.
