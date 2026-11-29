@@ -6,6 +6,10 @@ plus a bad-footage condition column (clean + synthetic degradations from robust.
 
 Hit recall and timing use one-to-one matches on the rounded source-frame grid.
 Each hit prediction can contribute to at most one reference contact.
+Bounce reports have two blocks in ocv.event_harness.v2. Shot-window recall
+counts windows with a bounce prediction. Timing uses only explicit bounce_t
+labels and one-to-one matching on the source-frame grid within ±3 frames.
+The median uses matched offsets. Timing recall is null without timed labels.
 
 Private labels/footage stay on the Mac; this script writes SUMMARY numbers only (--out).
 
@@ -13,7 +17,7 @@ Private labels/footage stay on the Mac; this script writes SUMMARY numbers only 
       --data $BB/run1/data --cands $BB/run1/physball/cands_clips \\
       --tracks17 ... --labels17 ... --prelabels17 ... --sv17 ... \\
       --pw_stages ... --court_override ... --fix_court \\
-      --bounce_gt ... --arms base,base_audio,base_hardneg,base_audio_hardneg,p3,p3_top1 \\
+      --arms base,base_audio,base_hardneg,base_audio_hardneg,p3,p3_top1 \\
       --conditions clean,shake,blur,fence_mesh,glare,far_crop \\
       --out /tmp/event_harness_summary.json
 """
@@ -25,6 +29,7 @@ import os
 import sys
 import time
 import warnings
+from bisect import bisect_left
 
 import numpy as np
 
@@ -95,29 +100,47 @@ def score_hits(evs, shots, t0, fps, y_net, win=3):
     return row
 
 
-def score_bounces(evs, shots, t0, fps, cam, win=3):
-    row = event_row()
-    allsh = sorted(shots, key=lambda s: s["t"])
-    bo = [e for e in evs if e.get("kind") == "bounce" and np.isfinite(e.get("x", np.nan))]
-    for i, s in enumerate(allsh):
-        if s.get("result") not in ("In", "Out") or not s.get("bounce_xy"):
+def score_bounces(evs, shots, t0, fps, win=3):
+    """Measure shot-window coverage and timed bounce matches independently."""
+    predictions = sorted(
+        e["t"] for e in evs
+        if e.get("kind") == "bounce" and np.isfinite(e.get("x", np.nan)) and np.isfinite(e["t"])
+    )
+    source_times = [t0 + t for t in predictions]
+    pred_frames = [round(t * fps) for t in predictions]
+    all_shots = sorted(shots, key=lambda shot: shot["t"])
+    windows, timing = event_row(), event_row()
+    timed_frames, timed_depths = [], []
+    for i, shot in enumerate(all_shots):
+        if shot.get("result") not in ("In", "Out") or not shot.get("bounce_xy"):
             continue
-        t_lo = s["t"] + 0.05
-        t_hi = (allsh[i + 1]["t"] if i + 1 < len(allsh) else s["t"] + 2.5)
-        depth = "far" if s["bounce_xy"][1] > 11.885 else "near"
-        best = None
-        for e in bo:
-            tb = t0 + e["t"]
-            if not (t_lo <= tb <= t_hi):
-                continue
-            dk = int(round(e["t"] * fps)) - int(round((s.get("bounce_t") or tb) - t0) * fps)
-            # if SV has no bounce_t, compare to mid-window
-            if s.get("bounce_t") is None:
-                dk = int(round((tb - (t_lo + t_hi) / 2) * fps))
-            if best is None or abs(dk) < abs(best[0]):
-                best = (dk, e)
-        bump(row, depth, best is not None, best[0] if best else None)
-    return row
+        start = shot["t"] + 0.05
+        end = all_shots[i + 1]["t"] if i + 1 < len(all_shots) else shot["t"] + 2.5
+        depth = "far" if shot["bounce_xy"][1] > 11.885 else "near"
+        candidate = bisect_left(source_times, start)
+        covered = candidate < len(source_times) and source_times[candidate] <= end
+        bump(windows, depth, covered, None)
+        bounce_t = shot.get("bounce_t")
+        if bounce_t is not None and np.isfinite(bounce_t):
+            timed_frames.append(round((bounce_t - t0) * fps))
+            timed_depths.append(depth)
+
+    offsets = {j: pred_frames[i] - timed_frames[j] for i, j in pair_hits(pred_frames, timed_frames, win)}
+    for i, depth in enumerate(timed_depths):
+        offset = offsets.get(i)
+        bump(timing, depth, offset is not None, offset)
+    return windows, timing
+
+
+def summarise_bounces(windows, timing):
+    def coverage(row):
+        n = row["n"]
+        return dict(n=n, covered=row["found"], recall=round(row["found"] / n, 3) if n else None)
+
+    return dict(
+        shot_window=dict(**coverage(windows), by_depth={side: coverage(row) for side, row in windows["depth"].items()}),
+        timing=summarise_event(timing),
+    )
 
 
 def merge_event(a, b):
@@ -164,7 +187,8 @@ def main():
     ap.add_argument("--prelabels17", required=True); ap.add_argument("--sv17", required=True)
     ap.add_argument("--pw_stages", required=True); ap.add_argument("--court_override")
     ap.add_argument("--fix_court", action="store_true")
-    ap.add_argument("--audio"); ap.add_argument("--bounce_gt")
+    ap.add_argument("--audio")
+    ap.add_argument("--bounce_gt", help="legacy option for last-bounce labels used by physball_eval.py")
     ap.add_argument("--split", default="heldout")
     ap.add_argument("--arms", default="base,base_audio,base_hardneg,base_audio_hardneg,p3,p3_top1")
     ap.add_argument("--conditions", default=",".join(bad_footage_suite()))
@@ -173,6 +197,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--cfg", default="{}")
     a = ap.parse_args()
+    if a.bounce_gt:
+        print("For --bounce_gt last-bounce marker labels, use tools/ball_tracker/physball_eval.py.", file=sys.stderr)
     warnings.filterwarnings("ignore")
 
     EH = PE.load(os.path.join(HERE, "eval_heldout.py"), "eval_heldout")
@@ -209,7 +235,9 @@ def main():
     for cond in conditions:
         for arm in arms:
             key = f"{arm}|{cond}"
-            hits = event_row(); bounces = event_row(); ms = 0.0; nfr = 0
+            hits = event_row()
+            bounce_windows, bounce_timing = event_row(), event_row()
+            ms = 0.0; nfr = 0
             for idx, ctx, cam, cz in ctxs:
                 y_net = getattr(ctx, "y_net", 280.0)
                 deg = degrade_candidates(cz, cond, seed=idx * 17 + 3, y_net=y_net)
@@ -227,10 +255,12 @@ def main():
                 evs = phr["events"] if phr is not None else ctx.phys(pos)["events"]
                 shots = (SV.get(str(idx)) or {}).get("shots", [])
                 hits = merge_event(hits, score_hits(evs, shots, ctx.t0, C.AFPS, y_net))
-                bounces = merge_event(bounces, score_bounces(evs, shots, ctx.t0, C.AFPS, cam))
+                windows, timing = score_bounces(evs, shots, ctx.t0, C.AFPS)
+                bounce_windows = merge_event(bounce_windows, windows)
+                bounce_timing = merge_event(bounce_timing, timing)
             table[key] = dict(
                 arm=arm, condition=cond, surface=a.surface,
-                hits=summarise_event(hits), bounces=summarise_event(bounces),
+                hits=summarise_event(hits), bounces=summarise_bounces(bounce_windows, bounce_timing),
                 ms_per_frame=round(1000 * ms / max(1, nfr), 2),
             )
             latency[key] = table[key]["ms_per_frame"]
@@ -250,13 +280,18 @@ def main():
         a_ = table.get(f"{arm}|clean", {}).get("hits", {})
         if not b or not a_ or b.get("recall") is None or a_.get("recall") is None:
             return None
-        return dict(hit_recall_delta_pts=round(100 * (a_["recall"] - b["recall"]), 1),
-                    hit_pm1_delta_pts=round(100 * ((a_.get("recall_pm1") or 0) - (b.get("recall_pm1") or 0)), 1),
-                    bounce_recall_delta_pts=round(100 * ((table.get(f"{arm}|clean", {}).get("bounces", {}).get("recall") or 0)
-                                                         - (table.get("base|clean", {}).get("bounces", {}).get("recall") or 0)), 1))
+        base_window = table["base|clean"]["bounces"]["shot_window"]["recall"]
+        arm_window = table[f"{arm}|clean"]["bounces"]["shot_window"]["recall"]
+        return dict(
+            hit_recall_delta_pts=round(100 * (a_["recall"] - b["recall"]), 1),
+            hit_pm1_delta_pts=round(100 * ((a_.get("recall_pm1") or 0) - (b.get("recall_pm1") or 0)), 1),
+            bounce_shot_window_recall_delta_pts=(
+                round(100 * (arm_window - base_window), 1) if arm_window is not None and base_window is not None else None
+            ),
+        )
 
     summary = dict(
-        schema="ocv.event_harness.v1",
+        schema="ocv.event_harness.v2",
         split=a.split, n_clips=len(ctxs), surface=a.surface,
         arms=arms, conditions=conditions,
         table=table,
