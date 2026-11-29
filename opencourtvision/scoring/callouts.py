@@ -138,7 +138,8 @@ def transcribe_callouts(R, start, wav16k, workdir, model=DEFAULT_MODEL, run_stt=
         k = f"{a:.2f}"
         if b - a < 1 or k in C:
             continue
-        o = mlx_whisper.transcribe(x[int(a * sr):int(b * sr)], path_or_hf_repo=model, word_timestamps=True,
+        # The rally supplies the time anchor and the cache needs only text and language.
+        o = mlx_whisper.transcribe(x[int(a * sr):int(b * sr)], path_or_hf_repo=model, word_timestamps=False,
                                    condition_on_previous_text=False, temperature=0.0)
         C[k] = dict(a=a, b=b, first_hit=r["t0"], lang=o.get("language"), text=o["text"].strip())
     json.dump(C, open(cache, "w"))
