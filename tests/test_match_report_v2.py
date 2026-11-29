@@ -500,6 +500,28 @@ def test_court_fit_abstains_without_a_usable_projection(change, court_fit_payloa
     validator.validate(json.loads(json.dumps(report, allow_nan=False)))
 
 
+@pytest.mark.parametrize("sign, verdict", [(1, "in"), (-1, "out")])
+@pytest.mark.parametrize("distance_m, band", [
+    (0.00, "unsure_band"),
+    (0.02, "unsure_band"),
+    (0.03, "unsure_band"),
+    (math.nextafter(0.03, math.inf), "close"),
+    (0.05, "close"),
+    (0.10, "close"),
+    (math.nextafter(0.10, math.inf), "clear"),
+    (0.11, "clear"),
+])
+def test_signed_line_distance_uses_exact_band_limits(sign, verdict, distance_m, band):
+    call, actual_band = match_report.classify_line_distance(sign * distance_m)
+    assert call == ("unsure" if band == "unsure_band" else verdict)
+    assert actual_band == band
+
+
+@pytest.mark.parametrize("distance_m", [None, math.nan, math.inf, -math.inf])
+def test_line_distance_abstains_without_measurement(distance_m):
+    assert match_report.classify_line_distance(distance_m) == ("abstain", "unobserved")
+
+
 def test_line_calls_use_the_honesty_bands_and_speeds_stay_under_the_caps(reports):
     for name in EU_NAMES:
         report = reports[name]

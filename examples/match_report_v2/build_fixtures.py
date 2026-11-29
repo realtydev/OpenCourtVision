@@ -60,6 +60,16 @@ def image_of(x_m, y_m, length_m, width_m):
     return r4(x_px), r4(y_px)
 
 
+def line_call_row(call_id, point_id, bounce_id, line, distance, image=None, court=None):
+    call, band = match_report.classify_line_distance(distance)
+    return {
+        "id": call_id, "point_id": point_id, "bounce_id": bounce_id,
+        "call": call, "band": band, "line": line, "distance_to_line_m": distance,
+        "image": image, "court": court, "state": {"in": "measured", "out": "measured", "unsure": "unsure", "abstain": "abstain"}[call],
+        "confidence": {"in": 0.94, "out": 0.91, "unsure": 0.4, "abstain": 0.0}[call], "source": "physics",
+    }
+
+
 def obs(value, state="measured", confidence=0.9, source="model"):
     if state != "measured":
         value = None
@@ -280,20 +290,9 @@ def build_eu(spec):
         })
         return bid
 
-    def add_call(point_id, bounce_id, call, band, line, distance, x_px=None, y_px=None):
-        image = court = None
-        if call in ("in", "out"):
-            image, court = plane_from(matrix_for(point_id), x_px, y_px)
-        elif call == "unsure" and x_px is not None:
-            image, court = plane_from(matrix_for(point_id), x_px, y_px)
-        calls.append({
-            "id": f"call-{len(calls)+1:02d}", "point_id": point_id, "bounce_id": bounce_id,
-            "call": call, "band": band, "line": line,
-            "distance_to_line_m": None if distance is None else r4(distance),
-            "image": image, "court": court, "state": {"in": "measured", "out": "measured", "unsure": "unsure", "abstain": "abstain"}[call],
-            "confidence": {"in": 0.94, "out": 0.91, "unsure": 0.4, "abstain": 0.0}[call],
-            "source": "physics",
-        })
+    def add_call(point_id, bounce_id, line, distance, x_px=None, y_px=None):
+        image, court = plane_from(matrix_for(point_id), x_px, y_px) if x_px is not None else (None, None)
+        calls.append(line_call_row(f"call-{len(calls)+1:02d}", point_id, bounce_id, line, distance, image, court))
 
     # Vocabulary shots. Point 1 carries the serve; the rest are spread across measured points.
     p1 = measured_ids[0]
@@ -317,24 +316,24 @@ def build_eu(spec):
     # Bounces and line calls. Coordinates are chosen so the homography lands near a line, then the
     # distance field states the call. The geometry test checks image <-> court, not the distance.
     floor = [
-        ("in", "clear", "baseline", 0.42, 700, 860),
-        ("out", "clear", "sideline", -0.28, 220, 500),
-        ("in", "close", "service", 0.05, 960, 700),
-        ("unsure", "unsure_band", "center_service", 0.02, 1000, 640),
+        ("baseline", 0.42, 700, 860),
+        ("sideline", -0.28, 220, 500),
+        ("service", 0.05, 960, 700),
+        ("center_service", 0.02, 1000, 640),
     ]
-    for call, band, line, dist, x_px, y_px in floor:
+    for line, dist, x_px, y_px in floor:
         bid = add_bounce(p1, "court", x_px, y_px)
-        add_call(p1, bid, call, band, line, dist, x_px, y_px)
+        add_call(p1, bid, line, dist, x_px, y_px)
     if spec["sport"] == "padel":
         add_bounce(p1, "wall", 180, 400)
         add_bounce(p1, "glass", 200, 360)
         bid = add_bounce(measured_ids[min(3, len(measured_ids) - 1)], "court", 360, 800)
-        add_call(measured_ids[min(3, len(measured_ids) - 1)], bid, "in", "clear", "wall", 0.35, 360, 800)
+        add_call(measured_ids[min(3, len(measured_ids) - 1)], bid, "wall", 0.35, 360, 800)
     else:
         bid = add_bounce(measured_ids[min(2, len(measured_ids) - 1)], "net", 960, 520)
-        add_call(measured_ids[min(2, len(measured_ids) - 1)], bid, "unsure", "unsure_band", "net", 0.02, 960, 520)
+        add_call(measured_ids[min(2, len(measured_ids) - 1)], bid, "net", 0.02, 960, 520)
     add_bounce(abstain_id, "court", 0, 0, "abstain")
-    add_call(abstain_id, None, "abstain", "unobserved", "baseline", None)
+    add_call(abstain_id, None, "baseline", None)
 
     # Ball samples: in the air (no court point), on the plane, unsure, abstain.
     samples = []
@@ -651,12 +650,9 @@ def build_us():
             {"id": "bnc-abstain", "t_s": None, "frame": None, "point_id": None, "surface": None, "image": None, "court": None, "state": "abstain", "confidence": 0.0, "source": "physics"},
         ]},
         "line_calls": {"status": "enabled", "calls": [
-            {"id": "call-01", "point_id": "pt-01", "bounce_id": "bnc-01", "call": "in", "band": "clear", "line": "baseline",
-             "distance_to_line_m": 0.42, "image": in_image, "court": in_court, "state": "measured", "confidence": 0.94, "source": "physics"},
-            {"id": "call-02", "point_id": "pt-03", "bounce_id": None, "call": "unsure", "band": "unsure_band", "line": "center_service",
-             "distance_to_line_m": 0.02, "image": unsure_image, "court": unsure_court, "state": "unsure", "confidence": 0.4, "source": "physics"},
-            {"id": "call-03", "point_id": "pt-02", "bounce_id": None, "call": "abstain", "band": "unobserved", "line": "baseline",
-             "distance_to_line_m": None, "image": None, "court": None, "state": "abstain", "confidence": 0.0, "source": "physics"},
+            line_call_row("call-01", "pt-01", "bnc-01", "baseline", 0.42, in_image, in_court),
+            line_call_row("call-02", "pt-03", None, "center_service", 0.02, unsure_image, unsure_court),
+            line_call_row("call-03", "pt-02", None, "baseline", None),
         ]},
         "shots": {"status": "enabled", "items": [
             {"id": "sh-01", "point_id": "pt-01", "hit_id": "hit-01", "player_id": "A", "stroke": obs("forehand", "measured", 0.8, "model"), "side": obs("forehand", "measured", 0.8, "model"), "direction": obs("cross_court", "measured", 0.7, "model"), "image": img(700, 640), "court": None},

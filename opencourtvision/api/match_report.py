@@ -38,6 +38,20 @@ def load_schema():
     return json.loads(SCHEMA_PATH.read_text())
 
 
+def classify_line_distance(distance_m):
+    """Return the MatchReport call and band from a signed distance in metres.
+
+    Positive means inside. A distance within 3 cm of the line carries no
+    in/out verdict; a close call extends through 10 cm on either side.
+    """
+    if distance_m is None or isinstance(distance_m, (bool, np.bool_)) or not math.isfinite(distance_m):
+        return "abstain", "unobserved"
+    magnitude = abs(distance_m)
+    if magnitude <= 0.03:
+        return "unsure", "unsure_band"
+    return ("in" if distance_m > 0 else "out"), ("close" if magnitude <= 0.10 else "clear")
+
+
 def make_court_fit(*, fit_id, point_id, t_s, reason, homography, reprojection_error_px, frame_diagonal_px, confidence, source):
     """Build one court fit from a pixel-to-metre homography and pixel reprojection error.
 
