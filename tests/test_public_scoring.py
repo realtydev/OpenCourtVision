@@ -123,6 +123,22 @@ def test_rejects_manifest_score_disagreement_and_nonpublic_fields(dataset):
         load_public_matches(manifest)
 
 
+def test_serve_field_survives_public_prepare(dataset):
+    manifest = dataset()
+    export = local_export()
+    export["points"][0]["serve"] = "ace"
+    export["points"][1]["serve"] = "first_in"
+    document = prepare_public_labels(manifest, VIDEO_ID, export)
+    assert document["points"][0]["serve"] == "ace"
+    assert document["points"][1]["serve"] == "first_in"
+    publish(manifest, document)
+    assert load_public_matches(manifest)[VIDEO_ID].segments[0].serve == "ace"
+
+    export["points"][0]["serve"] = "third_serve"
+    with pytest.raises(ValueError, match="bad serve"):
+        prepare_public_labels(manifest, VIDEO_ID, export)
+
+
 def test_deciding_match_tiebreak_uses_its_point_tally(dataset):
     sequence = ("A",) * 24 + ("B",) * 24 + ("A",) * 10
     partial = parse_point_labels(local_export(sequence[:-1], tiebreak="super_tiebreak"))

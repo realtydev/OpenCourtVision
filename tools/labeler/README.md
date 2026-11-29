@@ -44,6 +44,10 @@ Per segment: `start`, `end`, `kind` (`point` / `non_point` / null), `winner` (`A
 `server_src` (`rules` / `user`), `side`, `score_before` {sets, games, pts, tiebreak, call}, `notes`, `favorite`, `fav_seen`, plus the seed hints.
 Plus `match` (teams, `mine`, `first_server`, preset) and `decoded` (score, winner sequence, counts).
 
+Optional per-point `serve` (Serve dropdown in the bar; cleared by X): `first_in` (1st serve landed in),
+`second_in` (2nd serve landed in, after a first-serve fault), `double_fault`, `ace`, `unreturned`. It records
+how the point's serve went so the serve bar can be graded later. Labels without the field still load (`serve` is null).
+
 ```python
 from opencourtvision.labels.points import load_point_labels
 L = load_point_labels("match.labels.json")

@@ -3,7 +3,11 @@
 A labels file has one entry per video segment, in time order:
   {idx, start, end, kind: "point" | "non_point" | null (unlabeled), winner: "A" | "B" | null,
    winner_src: "user" | "user_accepted_suggestion" | null, server, server_src: "rules" | "user", side: "deuce" | "ad" | null,
-   score_before: {sets, games, pts, tiebreak, call}, notes, server_override, sugg_* / sv_* (seed hints, NOT ground truth)}
+   score_before: {sets, games, pts, tiebreak, call}, notes, server_override, sugg_* / sv_* (seed hints, NOT ground truth),
+   serve: "first_in" | "second_in" | "double_fault" | "ace" | "unreturned" | null (optional, backward compatible)}
+`serve` records how the point's serve went, so the serve bar can be graded later: the first serve landed
+in, the second serve landed in (after a first-serve fault), the point ended on a double fault, the serve
+was an ace, or the serve went unreturned. Labels without the field still load (serve is None).
 plus match settings (teams, mine, first_server, preset) and `decoded` (score from the labels by the rules).
 Teams are "A" / "B" as in scoring/decoder.py. Only `kind` and `winner` are ground truth; server/side/score are derived
 from them by the rules (plus user server overrides) and re-checked here by `verify()`.
@@ -15,6 +19,10 @@ from ..scoring.formats import format_from_settings
 from ..scoring.rules import Obs, PointEvidence, advance, initial_state, score_call, serve_side
 
 SCHEMA = "ocv.point_labels.v1"
+
+# Structured serve outcome per point (optional). Values are the labeler's vocabulary; the engine's
+# serve classifier (scoring/serve.py) uses fault/double_fault/ace/unreturned for serve-only segments.
+SERVE_VALUES = ("first_in", "second_in", "double_fault", "ace", "unreturned")
 
 
 @dataclass
@@ -29,6 +37,7 @@ class LabeledSegment:
     notes: str = ""
     server: str = None
     side: str = None
+    serve: str = None
     score_before: dict = None
     favorite: bool = False
     fav_seen: bool = False           # shown in the favourites pass (or starred): a non-favourite is a negative only if seen
@@ -133,7 +142,7 @@ class PointLabels:
                              is_point=s.kind == "point", winner=s.winner, winner_is_mine=(s.winner == mine) if s.winner else None,
                              server=st.server, side=serve_side(st, self.fmt), call=score_call(st, self.fmt),
                              sets=list(st.sets), games=list(st.games), pts=list(st.pts), tiebreak=bool(st.tb),
-                             label_src=s.winner_src, server_src="user" if s.server_override else "rules", notes=s.notes))
+                             serve=s.serve, label_src=s.winner_src, server_src="user" if s.server_override else "rules", notes=s.notes))
         return rows
 
 
@@ -234,8 +243,8 @@ def ranker_vs_favorites(rows, ns=(5, 10, 20)):
     return out
 
 
-_KNOWN = {"idx", "start", "end", "kind", "winner", "winner_src", "server_override", "notes", "server", "side", "score_before",
-          "favorite", "fav_seen"}
+_KNOWN = {"idx", "start", "end", "kind", "winner", "winner_src", "server_override", "notes", "server", "side", "serve",
+          "score_before", "favorite", "fav_seen"}
 
 
 def parse_point_labels(obj):
@@ -248,10 +257,13 @@ def parse_point_labels(obj):
             raise ValueError(f"segment {i + 1}: bad kind {kind!r}")
         if kind == "point" and p.get("winner") not in ("A", "B"):
             raise ValueError(f"segment {i + 1}: point without winner A/B")
+        if p.get("serve") is not None and p["serve"] not in SERVE_VALUES:
+            raise ValueError(f"segment {i + 1}: bad serve {p['serve']!r} (want one of {', '.join(SERVE_VALUES)})")
         segs.append(LabeledSegment(idx=p.get("idx", i + 1), start=float(p["start"]), end=float(p["end"]), kind=kind,
                                    winner=p.get("winner") if kind == "point" else None, winner_src=p.get("winner_src"),
                                    server_override=p.get("server_override"), notes=p.get("notes") or "",
-                                   server=p.get("server"), side=p.get("side"), score_before=p.get("score_before"),
+                                   server=p.get("server"), side=p.get("side"), serve=p.get("serve"),
+                                   score_before=p.get("score_before"),
                                    favorite=bool(p.get("favorite")), fav_seen=bool(p.get("fav_seen") or p.get("favorite")),
                                    extra={k: v for k, v in p.items() if k not in _KNOWN}))
     for a, b in zip(segs, segs[1:]):

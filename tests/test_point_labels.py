@@ -57,6 +57,22 @@ def test_training_rows(raw):
     assert {"start", "end", "winner", "winner_is_mine", "server", "side", "call", "games", "sets", "label_src"} <= set(r)
 
 
+def test_serve_field_is_optional_and_validated(raw):
+    # labels without the field still load, with serve None
+    L = parse_point_labels(raw)
+    assert all(s.serve is None for s in L.segments)
+    # every value loads and survives into training rows
+    o = copy.deepcopy(raw)
+    for p, v in zip(o["points"][:5], ("first_in", "second_in", "double_fault", "ace", "unreturned")):
+        p["serve"] = v
+    L = parse_point_labels(o)
+    assert [s.serve for s in L.segments[:5]] == ["first_in", "second_in", "double_fault", "ace", "unreturned"]
+    assert [r["serve"] for r in L.training_rows()[:5]] == ["first_in", "second_in", "double_fault", "ace", "unreturned"]
+    bad = copy.deepcopy(raw); bad["points"][0]["serve"] = "third_serve"
+    with pytest.raises(ValueError, match="bad serve"):
+        parse_point_labels(bad)
+
+
 def test_partial_and_invalid_files(raw, tmp_path):
     part = copy.deepcopy(raw)
     for p in part["points"][50:]:
