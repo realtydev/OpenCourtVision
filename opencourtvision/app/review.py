@@ -24,12 +24,30 @@ def prioritise(items, struggle_tags=()):
     return sorted(items, key=key)
 
 
-def build_queue(session, n=12):
-    """Build / refresh the fix-screen queue from session points + any engine uncertainty flags."""
+def _decoder_priorities(points, decoded, point_ids):
+    if decoded is None and point_ids is None:
+        return {}, set()
+    if decoded is None or point_ids is None:
+        raise ValueError("a decoder result and its point IDs must be supplied together")
+    ids = tuple(point_ids)
+    unique_ids = set(ids)
+    if len(ids) != len(decoded.confidence) or len(unique_ids) != len(ids):
+        raise ValueError("provide one distinct point ID per decoded segment")
+    if not unique_ids <= {point["id"] for point in points}:
+        raise ValueError("decoded point IDs must belong to the current match")
+    confirmed = {ids[index] for index in decoded.confirmed_indices}
+    order = decoded.ask_order(exclude=decoded.confirmed_indices)
+    return {ids[index]: rank for rank, index in enumerate(order)}, confirmed
+
+
+def build_queue(session, n=12, *, decoded=None, decoded_point_ids=None):
+    """Refresh review, optionally using a decoder result mapped by stable point IDs."""
     items = []
     struggle = (session.get("quality") or {}).get("struggle_tags") or []
-    for p in session.get("points") or []:
-        if p.get("winner_src") not in USER_WINNER_SOURCES:
+    points = session.get("points") or []
+    ranks, confirmed = _decoder_priorities(points, decoded, decoded_point_ids)
+    for p in points:
+        if p.get("winner_src") not in USER_WINNER_SOURCES and p["id"] not in confirmed:
             items.append(dict(id=f"pw-{p['id']}", kind="point_winner", point=p["id"], t=p.get("first_hit", 0),
                               confidence=float(p.get("winner_confidence", 0.5)),
                               prompt="Who won this point?", options=["A", "B", "skip"],
@@ -45,7 +63,13 @@ def build_queue(session, n=12):
                               confidence=float(p.get("player_id_confidence", 0.5)),
                               prompt="Confirm who is who (court side / role, never a face).",
                               current=p.get("player_id"), struggle_tags=struggle, hard_condition=bool(struggle)))
-    queue = prioritise(items, struggle)[:n]
+    ordered = prioritise(items, struggle)
+    if ranks:
+        slots = [i for i, item in enumerate(ordered) if item["kind"] == "point_winner" and item["point"] in ranks]
+        ranked = sorted((ordered[i] for i in slots), key=lambda item: ranks[item["point"]])
+        for index, item in zip(slots, ranked, strict=True):
+            ordered[index] = item
+    queue = ordered[:n]
     session["review"] = queue
     return queue
 

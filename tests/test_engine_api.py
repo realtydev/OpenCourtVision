@@ -163,3 +163,41 @@ def test_real_engine_on_synthetic_clip(clips, tmp_path):
         val = {"point_winner": "A", "bounce": "none", "player_id": {"near": "A"}}[it["kind"]]
         m2 = api.reinfer(m, [{"item_id": it["id"], "value": val}])
         assert it["id"] not in {x["id"] for x in m2.uncertain_queue}
+
+
+def test_reinfer_uses_current_decoder_order_and_preserves_non_winner_slots():
+    def point(id_, confidence, source="engine", **kwargs):
+        return dict(id=id_, winner="A", winner_src=source, winner_confidence=confidence,
+                    first_hit=float(id_), last_hit=float(id_) + 0.5, hits=2, **kwargs)
+
+    match = api.MatchResult(points=[
+        point(10, 0.30),
+        point(20, 0.90),
+        point(30, 0.15, "user", bounce_confidence=0.50),
+        point(40, 0.99),
+    ])
+    fmt = get_format("tennis", "advantage")
+    decoded = decode([PointEvidence(p_a=0.56), PointEvidence(confirmed="A"), PointEvidence(p_a=0.95)], fmt)
+    ids = [20, 40, 10]
+    assert decoded.confirmed_indices == (1,)
+    assert decoded.ask_order(exclude=(i for i in decoded.confirmed_indices)) == [0, 2]
+    baseline = api.reinfer(match, [])
+    ranked = api.reinfer(match, [], decoded=decoded, decoded_point_ids=ids)
+    assert [x["id"] for x in baseline.uncertain_queue] == ["pw-10", "bc-30", "pw-20", "pw-40"]
+    assert [x["id"] for x in ranked.uncertain_queue] == ["pw-20", "bc-30", "pw-10"]
+    assert ranked.score_timeline == baseline.score_timeline
+    assert ranked.points == baseline.points
+    assert json.dumps(ranked.to_dict())
+
+    locked = api.reinfer(ranked, [{"item_id": "pw-20", "value": "B"}], decoded=decoded, decoded_point_ids=ids)
+    assert "pw-20" not in {item["id"] for item in locked.uncertain_queue}
+    assert locked.points[1]["winner_src"] == "user"
+
+
+def test_reinfer_rejects_unaligned_instead_of_applying_ranks_to_the_wrong_points(stub):
+    decoded = decode([PointEvidence(p_a=0.8), PointEvidence(p_a=0.55)], get_format("tennis", "advantage"))
+    real_id = stub.points[0]["id"]
+    inputs = (None, [real_id], [real_id, real_id], [real_id, "absent"])
+    for ids in inputs:
+        with pytest.raises(ValueError, match="decoder result|distinct point ID|current match"):
+            api.reinfer(stub, [], decoded=decoded, decoded_point_ids=ids)
