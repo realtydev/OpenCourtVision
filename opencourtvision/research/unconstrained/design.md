@@ -427,3 +427,22 @@ Pass successful windows as `VisualSyncEvent` inputs to `bound_visual_sync` only 
 independently identifying the same physical edge in both cameras. The caller still supplies
 exposure timing, event correspondence and the drift bound. If those windows are too wide
 for stereo pairing, per-view calibration can still run without 3D reconstruction.
+
+### Source-clock minimap
+
+The research review panel uses the same per-exposure calibration as the court
+reconstruction. Pass a decoded `CourtView` and its `ViewCalibration` to
+`court_minimap.minimap_samples`. Player positions are projected box feet.
+If you have calibrated ball XY, pass a `ball_at` mapping keyed by exact
+source presentation seconds. Supply a `MinimapBall` with `measured=True`
+for observed positions and `False` for model interpolation. Stereo point
+timestamps use the match clock and may lie between the two source exposures.
+Use the originating exposure time when associating that evidence with a panel.
+
+Render one BGR panel for a source exposure with
+`court_minimap.render_court_minimap(samples, exposure_t_s)`. The result can
+be saved with OpenCV or composed into a review frame. Use separate sample
+windows at cuts. Missing or stale calibration leaves an empty court, and
+the ball trail stops at a missing exposure or a source-time gap. Filled ball
+markers and solid segments indicate measured evidence. Hollow markers and
+dashed segments indicate interpolation.
