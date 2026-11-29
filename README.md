@@ -176,6 +176,8 @@ ocv-pose compare "spring/*.json:spring" "autumn/*.json:autumn" --kind forehand  
 contact `events` (verified only when audio and pose agree and the label passes the schema rules), `footwork`, and
 `syllables` (movement pieces with a 2-D map position). On macOS you can use `--backend apple-vision` instead. Details,
 assumptions and sources are in [docs/pose.md](docs/pose.md).
+Use the optional stroke labelling command to write audio-aligned `hits.json` from
+keypoints and supplied point context. See [stroke inputs and evaluation](docs/stroke_labels.md).
 
 ### `ocv eval`: score predictions against labelled ground truth
 

@@ -1,0 +1,63 @@
+"""Opt-in audio-anchored stroke labels from one player's pose and point context."""
+
+from math import isfinite
+
+import numpy as np
+
+from ..pose.skeleton import JOINTS
+from ..pose.strokes import strokes
+
+STROKE_LABELS = frozenset({"serve", "forehand", "backhand", "volley", "overhead", "unknown"})
+
+
+def label_hits(keypoints, fps, contacts, *, player_side, hand="right"):
+    """Return one label per supplied contact, on the source video clock.
+
+    Each contact has a `time` in seconds and an optional `phase` of
+    `service` or `rally`. Supply phase from independent point context.
+    An optional `airborne` flag means the ball had not bounced after the
+    previous opponent contact. It can support a volley during live play.
+    The pose must be from the same clock and track the named near/far player.
+    """
+    keypoints = np.asarray(keypoints, dtype=float)
+    if keypoints.ndim != 3 or keypoints.shape[1:] != (len(JOINTS), 2):
+        raise ValueError("keypoints must have shape (frames, joints, 2)")
+    if not isfinite(fps) or fps <= 0:
+        raise ValueError("fps must be finite and positive")
+    if player_side not in ("near", "far") or hand not in ("left", "right"):
+        raise ValueError("expected a near/far player and a left/right hitting hand")
+
+    rows = []
+    previous = -1.0
+    for contact in contacts:
+        if not isinstance(contact, dict):
+            raise ValueError("each contact must be an object")
+        time = contact.get("time")
+        if isinstance(time, bool) or not isinstance(time, (int, float)) or not isfinite(time) or time < 0 or time <= previous:
+            raise ValueError("contact times must be finite, nonnegative, and strictly increasing")
+        phase, airborne = contact.get("phase"), contact.get("airborne")
+        if phase not in (None, "service", "rally") or (airborne is not None and type(airborne) is not bool):
+            raise ValueError("expected service/rally phase and an optional boolean airborne flag")
+        rows.append((float(time), phase, airborne))
+        previous = time
+
+    times = [time for time, phase, _ in rows if phase is not None and time < len(keypoints) / fps]
+    detected = {hit["t"]: hit for hit in strokes(keypoints, fps, times, hand)} if times else {}
+    labels = []
+    for time, phase, airborne in rows:
+        hit = detected.get(time)
+        label = "unknown"
+        if hit is not None:
+            kind = hit["kind"]
+            if phase == "service" and kind == "serve":
+                label = "serve"
+            elif phase == "rally":
+                label = {"serve": "overhead"}.get(kind, kind)
+                if airborne and label in ("forehand", "backhand"):
+                    label = "volley"
+        labelled = label != "unknown"
+        labels.append({
+            "time": time, "label": label, "confidence": hit["confidence"] if labelled else 0.0,
+            "player_side": player_side if labelled else None,
+        })
+    return labels

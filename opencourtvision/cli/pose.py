@@ -3,6 +3,7 @@
 Subcommands:
   extract  VIDEO --out kp.npz      run a pose backend (mediapipe | apple-vision) over the video, optionally only near hits
   analyze  KP.npz --out pose.json  strokes (serve/forehand/backhand) + mechanics + footwork + syllables + verified events
+  label-hits KP.npz --contacts contacts.json --out hits.json  label contacts from supplied point context
   compare  POSE.json ...           era/group comparison of stroke mechanics (Welch t-test, Holm, effect-size gate)
   demo     --out-dir DIR           synthetic player (no footage) through analyze, to try it without a video
 
@@ -90,6 +91,21 @@ def cmd_analyze(A):
     print(json.dumps(summary, indent=1))
 
 
+def cmd_label_hits(args):
+    from ..detection.strokes import label_hits
+    from ..pose.estimate import load_keypoints
+
+    pose = load_keypoints(args.keypoints)
+    with open(args.contacts, encoding="utf-8") as source:
+        contacts = json.load(source)
+    if not isinstance(contacts, list):
+        raise ValueError("contacts JSON must be an array of contact records")
+    labels = label_hits(pose["kp"], pose["fps"], contacts, player_side=args.player, hand=args.hand)
+    with open(args.out, "w", encoding="utf-8") as output:
+        json.dump(labels, output, indent=2, allow_nan=False)
+        output.write("\n")
+
+
 def cmd_compare(A):
     from ..pose.compare import compare
     from ..pose.metrics import STROKE_METRICS
@@ -146,6 +162,13 @@ def main(argv=None):
     a.add_argument("--no-syllables", action="store_true")
     a.add_argument("--work", help="work dir for the content-hash stage cache")
     a.set_defaults(fn=cmd_analyze)
+    label = sub.add_parser("label-hits", help="keypoints and point context -> audio-aligned stroke labels")
+    label.add_argument("keypoints")
+    label.add_argument("--contacts", required=True, help="JSON array of audio contacts with service/rally context")
+    label.add_argument("--player", choices=("near", "far"), default="near")
+    label.add_argument("--hand", choices=("right", "left"), default="right")
+    label.add_argument("--out", required=True)
+    label.set_defaults(fn=cmd_label_hits)
     c = sub.add_parser("compare", help="compare stroke mechanics between two groups of sessions")
     c.add_argument("inputs", nargs="+", help="pose JSON globs, each optionally suffixed :GROUP")
     c.add_argument("--metrics", nargs="*"); c.add_argument("--kind", choices=("forehand", "backhand", "serve"))
