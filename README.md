@@ -124,6 +124,20 @@ review and correct points. Corrections save as `ocv.point_labels.v1`
 for the full flow, options (`--port`, `--data`, `--engine`, `--allow-root`),
 and keyboard shortcuts.
 
+Screenshots below use the stub engine and a generated test video.
+
+![Import a match](docs/media/ui/ocv-ui-import.png)
+*Import: drop a video in or register a local path — nothing leaves the machine.*
+
+![Review a point](docs/media/ui/ocv-ui-review.png)
+*Review: video, live score strip, and the point under review — winner, kind, notes, favourites.*
+
+![Score timeline](docs/media/ui/ocv-ui-score-timeline.png)
+*Score timeline: every point's score before and after, with a verified/unverified badge.*
+
+![Highlights](docs/media/ui/ocv-ui-highlights.png)
+*Highlights: your favourites first, then the engine's suggested clips — click any clip to jump to it.*
+
 ### `ocv-swingcut`: full match pipeline
 
 ```bash
