@@ -858,3 +858,59 @@ def test_local_seed_reconstruction_withholds_stereo_when_either_end_is_plausible
     for result in (either_end, unknown_clock):
         assert result.orientation is None and result.points == ()
         assert result.first.poses[-1] is not None and result.second.poses[-1] is not None
+
+
+def test_decoded_stereo_withholds_points_at_bump_until_fresh_paint(tmp_path):
+    import shutil
+    import subprocess
+
+    from opencourtvision.ffmpeg import ffmpeg_bin
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+    from opencourtvision.research.unconstrained.court_video import court_view_from_video
+
+    if not shutil.which(ffmpeg_bin()):
+        pytest.skip("requires FFmpeg")
+    lead = physics3d.Camera.look_at([2, -12, 6], TARGET, 900, SIZE)
+    side = physics3d.Camera.look_at([22, 4, 7], TARGET, 900, SIZE)
+    moved = physics3d.Camera.look_at(side.centre, np.array(TARGET) + [0, 1.5, 0], 900, SIZE)
+    fixed_frame, moved_frame = (render_cord_scene(camera, "doubles") for camera in (side, moved))
+    path = tmp_path / "camera bump.mkv"
+    frames = fixed_frame.tobytes() * 60 + moved_frame.tobytes() * 60
+    subprocess.run([
+        ffmpeg_bin(), "-nostdin", "-v", "error",
+        "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono:d=23",
+        "-itsoffset", "3", "-f", "rawvideo", "-pixel_format", "gray",
+        "-video_size", "1280x720", "-framerate", "6", "-i", "pipe:0",
+        "-map", "1:v", "-map", "0:a", "-c:v", "libx264", "-preset", "ultrafast",
+        "-qp", "0", "-c:a", "pcm_s16le", str(path),
+    ], check=True, input=frames)
+    del frames
+
+    ball = [5., 8., 2.]
+    selected = {59, 60, 84, 90, 99}
+
+    def observe(t_s, gray):
+        i = round((t_s - 3) * 6)
+        camera = side if i < 60 else moved
+        seed = camera.P[:, (0, 1, 3)] if i in (0, 30, 60, 90) else None
+        return CourtSample(
+            t_s, tuple(camera.project(ball)) if i in selected else None,
+            paint_frame=gray if seed is not None else None, local_court_seed=seed,
+        )
+
+    guest = court_view_from_video(path, intrinsics=side.K, image_size=SIZE, window_s=(3., 23.),
+                                  offset_s=-3., support_layout="doubles", observe=observe)
+    assert len(guest.samples) == 120
+    np.testing.assert_allclose([s.t_s for s in guest.samples], np.arange(120) / 6 + 3, atol=.0005)
+    lead_proxy = cv2.resize(render_markings(lead), (160, 90), interpolation=cv2.INTER_AREA)
+    lead_labels = {name: tuple(lead.project(xyz)) for name, xyz in COURT_LANDMARKS.items()}
+    host = CourtView(
+        [CourtSample(i / 6, tuple(lead.project(ball)) if i in selected else None,
+                     landmarks=lead_labels if i % 24 == 0 else None) for i in range(120)],
+        np.repeat(lead_proxy[None], 120, axis=0), lead.K, SIZE, 0.,
+    )
+    result = reconstruct_court(host, guest, sync_error_bound_s=.001)
+    assert all(pose is None for pose in result.second.poses[60:90])
+    assert result.second.poses[90].fitted_at_s == 18.
+    np.testing.assert_allclose([point.t_s for point in result.points], np.array([59, 90, 99]) / 6, atol=.0005)
+    np.testing.assert_allclose([point.xyz_m for point in result.points], [ball] * 3, atol=.04)
