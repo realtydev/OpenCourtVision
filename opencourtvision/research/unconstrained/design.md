@@ -87,10 +87,13 @@ absent but the cord is visible. It measures height on the known centre vertical 
 timestamped height and reprojection residual. A missing or unobservable cord yields no measurement.
 Keep this observation separate from the 1.07 m support reference used by the pose solver.
 
-Use an established in-play player count of two or four for tennis singles/doubles. Use the
-configured format when a reliable count is unavailable or ambiguous. Three players alone do
-not distinguish an informal rally from another format. Posts and sticks supply geometry and
-can coexist. Padel uses a separate court model.
+Use an established in-play player count of two or four for tennis singles/doubles.
+`infer_tennis_format` also accepts deduplicated player boxes and fresh poses from a caller-selected
+active-play window. It reuses the framing check to discard people outside the play zone and
+near the benches. It requires the ground play zone to be in view and three distinct agreeing
+timestamps spanning at least one second, with one or two detected players on each side.
+Ambiguous or conflicting counts and insufficient evidence fall back to the configured format.
+Posts and sticks supply geometry and can coexist. Padel uses a separate court model.
 
 For a supplied calibrated grayscale frame, `net_tape.detect_centre_tape` can also look for an
 observable centre band directly. It compares a thin bright band against its nearby upper and

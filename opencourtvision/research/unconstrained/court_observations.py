@@ -1,15 +1,19 @@
 """Opt-in observations in the shared tennis court frame."""
 
 from dataclasses import dataclass
+from itertools import product
 from math import isfinite
 
 import numpy as np
 
+from ...framing.check import CHECK, players_by_side
 from . import physics3d
 from .court_calibration import MAX_FIT_AGE_S, MAX_REPROJECTION_PX, CourtPose
 
 MIN_VIEW_ANGLE_DEG = 3.0
 MAX_SYNC_ERROR_S = 0.005
+
+_PLAYER_ZONE_CORNERS = np.array(list(product(CHECK["ZONE_X"], CHECK["ZONE_Y"], (0.0,))))
 
 
 @dataclass(frozen=True)
@@ -19,6 +23,15 @@ class ViewObservation:
     t_s: float
     xy_px: tuple[float, float] | None
     pose: CourtPose | None
+
+
+@dataclass(frozen=True)
+class PlayerBoxFrame:
+    """Deduplicated player boxes in the undistorted frame of a match-clock pose."""
+
+    t_s: float
+    pose: CourtPose | None
+    boxes_px: np.ndarray | None
 
 
 @dataclass(frozen=True)
@@ -53,16 +66,53 @@ def tennis_format(reliable_player_count, *, configured=None):
     return configured
 
 
+def _fresh_pose(t_s, pose, max_fit_age_s, max_reprojection_px):
+    return (
+        pose is not None and isfinite(t_s)
+        and 0 <= t_s - pose.fitted_at_s <= max_fit_age_s
+        and 0 <= pose.max_reprojection_px <= max_reprojection_px
+    )
+
+
+def infer_tennis_format(frames, *, configured=None):
+    """Infer a format from one active-play window, or use the configured fallback.
+
+    Supply distinct sample times on the match clock and post-NMS xyxy boxes
+    from the same undistorted frame. Use no pose for an invalidated sample and
+    no boxes if the detector did not run. The full ground play zone must be
+    visible. Require three agreeing timestamps across at least one second.
+    One-person and empty detections supply no evidence. An unbalanced count
+    of two or more, or conflicting balanced counts, leaves the window unresolved.
+    """
+    fallback = tennis_format(None, configured=configured)
+    supporting_times = set()
+    players_per_side = None
+    for frame in frames:
+        if frame.boxes_px is None or not _fresh_pose(frame.t_s, frame.pose, MAX_FIT_AGE_S, MAX_REPROJECTION_PX):
+            continue
+        camera = frame.pose.camera
+        if not np.all(camera.depth(_PLAYER_ZONE_CORNERS) > 0):
+            continue
+        if not np.all(camera.in_image(camera.project(_PLAYER_ZONE_CORNERS))):
+            continue
+        counts = players_by_side(camera.P[:, (0, 1, 3)], frame.boxes_px)
+        near, far = counts["near"], counts["far"]
+        if near + far < 2:
+            continue
+        if near != far or near not in (1, 2) or players_per_side not in (None, near):
+            return fallback
+        players_per_side = near
+        supporting_times.add(frame.t_s)
+    if len(supporting_times) >= 3 and max(supporting_times) - min(supporting_times) >= 1.0:
+        return tennis_format(2 * players_per_side, configured=configured)
+    return fallback
+
+
 def _usable(view, max_fit_age_s, max_reprojection_px):
-    if view.pose is None or view.xy_px is None or not isfinite(view.t_s):
-        return False
-    if not 0 <= view.t_s - view.pose.fitted_at_s <= max_fit_age_s:
-        return False
-    if not 0 <= view.pose.max_reprojection_px <= max_reprojection_px:
+    if view.xy_px is None or not _fresh_pose(view.t_s, view.pose, max_fit_age_s, max_reprojection_px):
         return False
     uv = np.asarray(view.xy_px, dtype=float)
     return uv.shape == (2,) and bool(view.pose.camera.in_image(uv))
-
 
 def _limits(max_fit_age_s, max_reprojection_px, min_view_angle_deg):
     if not (0 < max_fit_age_s < np.inf and 0 < max_reprojection_px < np.inf and 0 < min_view_angle_deg <= 90):
