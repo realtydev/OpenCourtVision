@@ -45,6 +45,7 @@ def _nearest_stable(times, other, error_bound):
     upper = (closest == len(other) - 1) | (times + error_bound < centres + (after - centres) / 2)
     return closest, lower & upper
 
+
 def triangulate_tracks(
     first, second, *, first_offset_s, second_offset_s, sync_error_bound_s, max_sync_error_s=MAX_SYNC_ERROR_S,
 ):

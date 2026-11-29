@@ -75,12 +75,12 @@ def test_ambiguous_counterpart_cannot_be_reused_or_disambiguated_by_a_bad_pose(c
 
 
 def test_negative_media_offset_and_exposure_order(cameras):
-    a, b = [sample(camera, time) for camera, time in zip(cameras, (1.0, 2.0))]
-    got = triangulate_tracks([a], [b], first_offset_s=0, second_offset_s=-1, sync_error_bound_s=0)
-    assert got[0].t_s == pytest.approx(1.0)
+    a, b = [sample(camera, time) for camera, time in zip(cameras, (1.0, 5.0))]
+    got = triangulate_tracks([a], [b], first_offset_s=3, second_offset_s=-1, sync_error_bound_s=0)
+    assert got[0].t_s == pytest.approx(4.0)
     assert got[0].xyz_m == pytest.approx((5, 9, 2))
     with pytest.raises(ValueError, match="strictly increasing"):
-        triangulate_tracks([a, a], [b], first_offset_s=0, second_offset_s=-1, sync_error_bound_s=0)
+        triangulate_tracks([a, a], [b], first_offset_s=3, second_offset_s=-1, sync_error_bound_s=0)
 
 
 def test_dense_tracks_keep_unique_matches_within_contiguous_time_windows(cameras):
