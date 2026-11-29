@@ -6,6 +6,10 @@ The GitHub repository name remains OpenCourtVision. Historical mentions of the o
 
 ## Vision
 
+**Exceed professional sports broadcasters' editing and production for the individual, with minimal input from users — as easy as pressing record and uploading the videos, and it does the rest.** Create sustainable hosting with BYO cloud storage and also offer a paid cloud storage option for those who don't care. Gamify training to create a positive feedback loop on training. Have a fun way for people to get fun clips from their matches for the memories and to share with friends and the world. Eventually work in technical and strategy coaching. Eventually host big time leagues and tournaments. Lots of marketing potential if we grow a network.
+
+That is the path the phases below trace: accurate scoring and video segmentation first, exceeding professional quality; then the fun clips and sharing; then coaching; then leagues and tournaments — with the network effect as the growth engine.
+
 OCV should feel like a modern coaching partner, not a research tool with a form around it.
 
 - A **coach-style assistant** you can ask about your match. Answers are grounded in that match's events and stats, and they cite points with timestamps so you can jump to the rally.
@@ -114,7 +118,7 @@ Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Later, low pr
 5. **Native Apple rebrand, then iPhone.** OCV naming on Mac and Watch; then a native iPhone target. Signing is still being arranged.
 6. **Privacy and optional sharing** (later). Consent, delete-my-data, and any hosted collector stay out of the early phases.
 7. **Android wrap** (Capacitor or TWA, MIT/Apache only) unless native is justified; optional Tauri wrapper.
-8. **Later social layer.** Clip of the Week voting, leaderboards, and prizes (no purchase required, no paid entitlements), if and when that is a product decision.
+8. **Later social layer.** Clip of the Week voting, leaderboards, and prizes (no purchase required, no paid entitlements), if and when that is a product decision. The eventual direction beyond that is hosting big-time leagues and tournaments on the same network.
 
 Each implementation phase should land as its own reviewable pull request with tests. Synthetic or already-committed fixtures only in CI. Real match footage and real-match labels stay out of the repository.
 
