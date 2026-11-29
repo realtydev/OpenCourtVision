@@ -114,6 +114,21 @@ The selected layout describes which posts or sticks to look for. Match format is
 separately. A side-on view where tape and shaft nearly overlap can abstain. The orientation
 still comes from the supplied seed because the two court ends look alike from the paint alone.
 
+`court_oblique.initialize_court_pose_from_oblique_frame` can initialize a local pose
+without a seed from a reliable undistorted frame with known intrinsics and support
+layout. It estimates two calibrated, orthogonal directions from visible paint.
+Candidate line assignments must imply a consistent camera height. A bounded
+shortlist is ranked by support along the finite painted segments. The existing
+paint-junction, cord and post-foot checks verify each pose. Incompatible verified
+poses cause the fit to be withheld. Equivalent solutions use a common local end
+up to a half turn, which stereo still has to resolve.
+
+Use the global search on selected initialization exposures. Side-on views where
+the cord and shaft overlap, heavy occlusion, or closely competing court markings
+can still leave insufficient evidence for a fit.
+[Calibrated orthogonal vanishing points](https://www-users.cse.umn.edu/~stergios/papers/ICCV-11-DLS-VanishingPoints.pdf) ·
+[Court registration and paint tracking](https://dirk-farin.net/publications/data/Farin2005d.pdf)
+
 For motion handling, pass the optional `oriented_seeds` sequence and `support_layout` to
 `fit_view_timeline`. Each seed needs the matching image in `paint_frames`. Samples with explicit
 landmarks or labelled net support pixels keep their existing priority. A requested fit that

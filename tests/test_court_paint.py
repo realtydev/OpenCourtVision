@@ -65,6 +65,90 @@ def test_unrelated_stripes_outside_the_reference_court_do_not_complete_a_pose():
     assert observe_court_paint(gray, camera.P[:, (0, 1, 3)]) == {}
 
 
+def _check_oblique_projection(frame, camera, layout):
+    from opencourtvision.research.unconstrained.court_oblique import initialize_court_pose_from_oblique_frame
+    from opencourtvision.research.unconstrained.court_orientation import _opposite_camera
+
+    pose = initialize_court_pose_from_oblique_frame(frame, intrinsics=camera.K, t_s=2.5, support_layout=layout)
+    assert pose is not None and pose.fitted_at_s == 2.5
+    probes = np.array([[2, 4, .5], [4, 12, 2], [8, 19, 2.5]])
+    expected = camera.project(probes)
+    err = min(np.linalg.norm(fitted.project(probes) - expected, axis=1).max()
+              for fitted in (pose.camera, _opposite_camera(pose.camera)))
+    assert err < 0.8
+    return pose
+
+
+@pytest.mark.parametrize("eye", [(-9, 13.4, 7), (22, 4, 7), (-12, 3, 7)])
+@pytest.mark.parametrize("layout", ["singles", "doubles"])
+def test_oblique_court_initializes_from_both_line_families_and_net_support(eye, layout):
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    _check_oblique_projection(render_cord_scene(camera, layout), camera, layout)
+
+
+@pytest.mark.parametrize("scene", ["no tape", "paint only", "wrong layout", "side on"])
+def test_oblique_court_withholds_without_verified_net_evidence(scene):
+    from opencourtvision.research.unconstrained.court_oblique import initialize_court_pose_from_oblique_frame
+
+    eye = (19.5, 12, 6.5) if scene == "side on" else (-9, 13.4, 7)
+    camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+    frame = render_cord_scene(camera, "doubles", tape=scene not in ("no tape", "paint only"),
+                              posts=() if scene == "paint only" else (0, 1))
+    assert initialize_court_pose_from_oblique_frame(
+        frame, intrinsics=camera.K, t_s=0, support_layout="singles" if scene == "wrong layout" else "doubles",
+    ) is None
+
+
+def test_oblique_court_handles_roll_and_crop_with_matching_intrinsics():
+    camera = physics3d.Camera.look_at((22, 4, 7), TARGET, 900, SIZE)
+    frame = render_cord_scene(camera, "doubles")[30:-100, 180:-180].copy()
+    intrinsics = camera.K.copy()
+    intrinsics[:2, 2] -= (180, 30)
+    cropped = physics3d.Camera(intrinsics, camera.R, camera.t, frame.shape[::-1])
+    _check_oblique_projection(frame, cropped, "doubles")
+
+    angle = np.deg2rad(-20)
+    c, s = np.cos(angle), np.sin(angle)
+    roll = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    rolled = physics3d.Camera(camera.K, roll @ camera.R, roll @ camera.t, SIZE)
+    _check_oblique_projection(render_cord_scene(rolled, "doubles"), rolled, "doubles")
+
+
+@pytest.mark.parametrize("focal", [700, 850])
+def test_oblique_court_withholds_two_distinct_supported_courts(focal):
+    from opencourtvision.research.unconstrained.court_oblique import initialize_court_pose_from_oblique_frame
+
+    primary = physics3d.Camera.look_at((11, -22, 9), (11, 10, 0), focal, SIZE)
+    alternate = physics3d.Camera(primary.K, primary.R, primary.t + primary.R @ [13.5, 0, 0], SIZE)
+    court = render_cord_scene(primary, "doubles")
+    other_court = render_cord_scene(alternate, "doubles")
+    background = render_markings(alternate, [])
+    frame = np.where(other_court != background, other_court, court)
+    _check_oblique_projection(court, primary, "doubles")
+    _check_oblique_projection(other_court, alternate, "doubles")
+    assert initialize_court_pose_from_oblique_frame(frame, intrinsics=primary.K, t_s=0, support_layout="doubles") is None
+
+
+def test_oblique_initial_pose_supports_stereo_without_clicked_pixels():
+    from opencourtvision.research.unconstrained.court_observations import ViewObservation
+    from opencourtvision.research.unconstrained.court_orientation import resolve_court_orientation
+
+    times = np.arange(30) / 30
+    truth = np.column_stack((3 + 3 * times, 6 + 8 * times, 2 + .4 * np.sin(times)))
+    tracks = []
+    for eye, delay in (((2, -12, 6), 2.5), ((22, 4, 7), 3.5)):
+        camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        pose = _check_oblique_projection(render_cord_scene(camera, "doubles"), camera, "doubles")
+        # Shift both the fitted pose and observations to this camera's source clock.
+        pose = replace(pose, fitted_at_s=delay)
+        tracks.append([ViewObservation(t + delay, tuple(camera.project(xyz)), pose) for t, xyz in zip(times, truth)])
+    result = resolve_court_orientation(*tracks, first_offset_s=-2.5, second_offset_s=-3.5, sync_error_bound_s=.001)
+    assert result is not None and len(result.points) == len(times)
+    half_turn = np.array([physics3d.COURT_W, physics3d.COURT_L, 0]) + truth * [-1, -1, 1]
+    points = np.array([point.xyz_m for point in result.points])
+    assert min(np.linalg.norm(points - expected, axis=1).max() for expected in (truth, half_turn)) < 0.03
+
+
 def test_competing_near_baseline_removes_only_ambiguous_junctions():
     camera = physics3d.Camera.look_at([2, -15, 6], TARGET, 900, SIZE)
     extra_baseline = ((0.0, 0.30), (10.97, 0.30))
