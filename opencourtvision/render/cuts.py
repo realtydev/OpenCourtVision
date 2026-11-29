@@ -10,7 +10,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from ..ffmpeg import ffmpeg_bin, video_codec
+from ..ffmpeg import ffmpeg_bin, require_distinct_media_paths, video_codec
 
 MIN_TAIL_S = 2.0          # no clip ends sooner than last contact + this (SwingVision cuts ~1 s after it; too short); reel beats excepted
 DEAD_BALL_BUFFER_S = 1.5  # point clips keep this long after the decisive bounce / miss (editorial spec §2.1)
@@ -99,6 +99,7 @@ def _tag(video):
 
 
 def cut_segment(video, s, out, tag=None):
+    require_distinct_media_paths(video, out)
     d = s["B"] - s["A"]
     tag = _tag(video) if tag is None else tag
     subprocess.run([ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-y", "-ss", f"{s['A']:.6f}", "-i", video, "-t", f"{d:.6f}",
@@ -125,6 +126,10 @@ def concat(files, listfile, out, tag=()):
 
 def render(video, segs, hl, workdir, outdir, name="Match", threads=3):
     """Cut every segment (cached in workdir/segs) and write '<name> - points only 4K.mp4' and '<name> - highlights 4K.mp4'."""
+    points_out = os.path.join(outdir, f"{name} - points only 4K.mp4")
+    highlights_out = os.path.join(outdir, f"{name} - highlights 4K.mp4")
+    for output in (points_out, highlights_out):
+        require_distinct_media_paths(video, output)
     sd = os.path.join(workdir, "segs")
     os.makedirs(sd, exist_ok=True)
     os.makedirs(outdir, exist_ok=True)
@@ -145,6 +150,6 @@ def render(video, segs, hl, workdir, outdir, name="Match", threads=3):
 
     with ThreadPoolExecutor(threads) as ex:
         files = list(ex.map(cut, range(len(segs))))
-    for title, idx in ((f"{name} - points only 4K.mp4", range(len(segs))), (f"{name} - highlights 4K.mp4", hl)):
-        concat([files[i] for i in idx], os.path.join(workdir, "concat.txt"), os.path.join(outdir, title), tag)
+    for output, idx in ((points_out, range(len(segs))), (highlights_out, hl)):
+        concat([files[i] for i in idx], os.path.join(workdir, "concat.txt"), output, tag)
     return round(time.time() - t0, 1)

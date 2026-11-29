@@ -31,16 +31,21 @@ FLANK_MAX_RESIDUAL_PX = 2
 def decode(src, a, b, aw=1280, ah=720, fps=60, hwaccel=None):
     """Yield BGR frames of src[a:b] scaled to aw x ah at fps."""
     hw = ["-hwaccel", hwaccel] if hwaccel else []
-    cmd = [ffmpeg_bin(), "-nostdin", "-loglevel", "error", *hw, "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src,
-           "-vf", f"scale={aw}:{ah}", "-r", str(fps), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
-    n = aw * ah * 3
-    while True:
-        buf = p.stdout.read(n)
-        if len(buf) < n:
-            break
-        yield np.frombuffer(buf, np.uint8).reshape(ah, aw, 3)
-    p.wait()
+    cmd = [ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-xerror", *hw,
+           "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src, "-vf", f"scale={aw}:{ah}",
+           "-r", str(fps), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    frame_bytes = aw * ah * 3
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as process:
+        try:
+            while len(buf := process.stdout.read(frame_bytes)) == frame_bytes:
+                yield np.frombuffer(buf, np.uint8).reshape(ah, aw, 3)
+            if returncode := process.wait():
+                raise subprocess.CalledProcessError(returncode, cmd)
+            if buf:
+                raise OSError("FFmpeg returned a partial raw video frame")
+        finally:
+            if process.poll() is None:
+                process.terminate()
 
 
 def _streak_axis(component):

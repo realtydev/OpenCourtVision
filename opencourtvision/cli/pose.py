@@ -69,49 +69,57 @@ def _pose_crop(value):
 def cmd_extract(A):
     import cv2
 
+    from ..ffmpeg import require_distinct_media_paths
     from ..pose.estimate import BACKENDS, extract, save_keypoints
     from ..windows import windows
 
+    output_path = A.out if A.out.endswith(".npz") else A.out + ".npz"
+    require_distinct_media_paths(A.video, output_path)
     offset = _video_offset(A.video) if A.use_pts else 0.0
     cap = cv2.VideoCapture(A.video, cv2.CAP_FFMPEG) if A.use_pts else cv2.VideoCapture(A.video)
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    if A.use_pts and (not isfinite(fps) or fps <= 0):
-        raise ValueError("--use-pts needs a positive nominal video FPS")
-    fps = fps or 30.0
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
-    wins = windows(_hits(A.rallies)) if A.rallies else None
-    starts = [int(a * fps) for a, _ in wins] if wins is not None else []
-    ends = [int(b * fps) for _, b in wins] if wins is not None else []
-    est = BACKENDS[A.backend]() if A.backend != "mediapipe" else BACKENDS["mediapipe"](A.variant)
-    region = tuple(float(v) for v in A.region.split(",")) if A.region else None
+    try:
+        if not cap.isOpened():
+            raise ValueError("pose extraction could not open the source video")
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        if A.use_pts and (not isfinite(fps) or fps <= 0):
+            raise ValueError("--use-pts needs a positive nominal video FPS")
+        fps = fps or 30.0
+        n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+        wins = windows(_hits(A.rallies)) if A.rallies else None
+        starts = [int(a * fps) for a, _ in wins] if wins is not None else []
+        ends = [int(b * fps) for _, b in wins] if wins is not None else []
+        est = BACKENDS[A.backend]() if A.backend != "mediapipe" else BACKENDS["mediapipe"](A.variant)
+        region = tuple(float(v) for v in A.region.split(",")) if A.region else None
 
-    def frames():
-        index = -1
-        last_timestamp = -float("inf")
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            target = index + 1
-            if A.use_pts:
-                timestamp = cap.get(cv2.CAP_PROP_POS_MSEC)
-                if not isfinite(timestamp) or timestamp <= last_timestamp:
-                    raise ValueError("--use-pts needs increasing decoded presentation timestamps")
-                last_timestamp = timestamp
-                time = timestamp / 1000 + offset
-                if time < 0:
-                    continue
-                target = round(time * fps)
-                if target == index:
-                    continue
-                yield from repeat(None, target - index - 1)
-            index = target
-            window = bisect_right(starts, index) - 1
-            inside = window >= 0 and index <= ends[window] and (A.use_pts or index < n)
-            yield frame if wins is None or inside else None
+        def frames():
+            index = -1
+            last_timestamp = -float("inf")
+            while True:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                target = index + 1
+                if A.use_pts:
+                    timestamp = cap.get(cv2.CAP_PROP_POS_MSEC)
+                    if not isfinite(timestamp) or timestamp <= last_timestamp:
+                        raise ValueError("--use-pts needs increasing decoded presentation timestamps")
+                    last_timestamp = timestamp
+                    time = timestamp / 1000 + offset
+                    if time < 0:
+                        continue
+                    target = round(time * fps)
+                    if target == index:
+                        continue
+                    yield from repeat(None, target - index - 1)
+                index = target
+                window = bisect_right(starts, index) - 1
+                inside = window >= 0 and index <= ends[window] and (A.use_pts or index < n)
+                yield frame if wins is None or inside else None
 
-    kp, conf, fps_out = extract(frames(), est, fps, A.stride, region, crop=A.crop)
+        kp, conf, fps_out = extract(frames(), est, fps, A.stride, region, crop=A.crop)
+    finally:
+        cap.release()
     meta = dict(backend=A.backend, stride=A.stride)
     if A.crop is not None:
         meta["crop"] = A.crop

@@ -226,6 +226,7 @@ def render_broadcast_clip(src, clip, preset, aspect, work, SW=3840, SH=2160, fps
 def render_reel(src, plan, preset, out_path, work=None, SW=3840, SH=2160, fps=30, probe=None):
     """Validate the plan, render each whole-point clip, hard-cut concat, burn overlays on the output timeline.
     Returns dict(out, duration_s, slow_mo_count, captions, grade)."""
+    ffmpeg.require_distinct_media_paths(src, out_path)
     # points stub for re-validation: reconstruct minimal point records from the plan + original times
     points = [dict(id=c["id"], first_hit=c["first_hit"], last_hit=c["last_hit"], A=c["a"], B=c["b"],
                    favorite=c["slow"], kind="point", sources=["audio", "user"], state_verified=False)

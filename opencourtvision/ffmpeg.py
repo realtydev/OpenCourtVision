@@ -65,6 +65,19 @@ def fontfile_opt(font):
     return f"fontfile={filter_path(font)}:" if font else ""
 
 
+def require_distinct_media_paths(source, output):
+    """Reject direct paths, symlinks and hard links to the input."""
+    source, output = Path(source), Path(output)
+    same = source.resolve() == output.resolve()
+    if not same:
+        try:
+            same = source.samefile(output)
+        except FileNotFoundError:
+            pass
+    if same:
+        raise ValueError("media output must differ from its source")
+
+
 def duration(path):
     out = subprocess.run([ffprobe_bin(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
                          capture_output=True, text=True).stdout
