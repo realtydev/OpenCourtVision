@@ -85,17 +85,35 @@ def clip_bounds(points, KF=None, dur=None, lead=4.0, min_lead=1.5, tail=None):
     return out
 
 
-FAULT = dict(max_gap=15.0, max_hits=2)
+FAULT = dict(max_gap=20.0, max_hits=1)
 
 
-def attach_faults(points, p=None):
-    """A short audio point (<= max_hits onsets) followed by the next serve within max_gap s is a first-serve fault: it is
-    shown as the start of the next point rather than as its own clip (audio rhythm only)."""
+def changeover_spans(points, sets):
+    """(t0, t1) spans of the expected changeover gaps between consecutive points, from the final score: the
+    len(changeover_games(sets)) longest inter-point gaps. Empty when sets is None -- changeovers are unknown,
+    not guessed."""
+    if not sets or len(points) < 2:
+        return []
+    pts = sorted(points, key=lambda x: x["t0"])
+    nco = len(changeover_games(sets))
+    gaps = sorted(((pts[i + 1]["t0"] - pts[i]["t1"], pts[i]["t1"], pts[i + 1]["t0"]) for i in range(len(pts) - 1)),
+                  reverse=True)
+    return [(a, b) for _, a, b in gaps[:nco]]
+
+
+def attach_faults(points, p=None, changeover_spans=None):
+    """A serve-only audio point followed by the next serve within max_gap s is a first-serve fault: a fault, a
+    5-15 s pause and the second serve are ONE point, so it is shown as the start of the next point rather than
+    as its own clip (audio rhythm only). A merge never crosses a changeover: if a known changeover span lies
+    between the fault and the next serve, the two belong to different games and stay separate. (A <= 20 s gap
+    cannot span a real changeover pause anyway; the spans make the rule explicit where the final score is known.)"""
     p = {**FAULT, **(p or {})}
+    spans = sorted(changeover_spans or ())
     pts = sorted(points, key=lambda x: x["t0"]); out = []; k = 0
     while k < len(pts):
         q = pts[k]
-        if q["hits"] <= p["max_hits"] and k + 1 < len(pts) and pts[k + 1]["t0"] - q["t1"] <= p["max_gap"]:
+        if q["hits"] <= p["max_hits"] and k + 1 < len(pts) and pts[k + 1]["t0"] - q["t1"] <= p["max_gap"] \
+                and not any(q["t1"] <= a and b <= pts[k + 1]["t0"] for a, b in spans):
             n = pts[k + 1]
             out.append({**n, "t0": q["t0"], "hits": q["hits"] + n["hits"], "times": q["times"] + n["times"],
                         "amax": max(q["amax"], n["amax"]), "sources": set(q["sources"]) | set(n["sources"]), "fault_first": True})
@@ -122,6 +140,7 @@ def segment_match(le, bg, start, sets, flags, KF=None, dur=None, cues=None, lead
     if flags.gap_fill:
         P, _ = gap_fill(P, R, start, sets)
         if steps is not None: steps["E1+E3"] = P
+    spans = changeover_spans(P, sets)
     if smart:
         if lb is None: raise ValueError("smart boundaries need the broadband loudness lb")
         from .smart import finish, smart_points
@@ -129,7 +148,7 @@ def segment_match(le, bg, start, sets, flags, KF=None, dur=None, cues=None, lead
             from .motion import admit_candidates
             P = admit_candidates(P, cues, R, start, sets)
             if steps is not None: steps["+motion_admit"] = P
-        S, rej = smart_points(P, le, bg, lb, sets)
+        S, rej = smart_points(P, le, bg, lb, sets, changeover_spans=spans)
         if (flags.vision_rally_cues or getattr(flags, "live_gate", False)) and cues is not None \
                 and not getattr(flags, "motion_boundaries", False):
             from .motion import live_gate
@@ -142,9 +161,9 @@ def segment_match(le, bg, start, sets, flags, KF=None, dur=None, cues=None, lead
         if steps is not None: steps["+motion"] = P
     elif flags.vision_rally_cues and cues is not None:        # US: motion gates live play only, never boundaries
         from .motion import live_gate
-        P = live_gate(attach_faults(P), cues)
+        P = live_gate(attach_faults(P, changeover_spans=spans), cues)
         if steps is not None: steps["+live_gate"] = P
     else:
-        P = attach_faults(P)
+        P = attach_faults(P, changeover_spans=spans)
         if steps is not None: steps["+fault_attach"] = P
     return check(_with_serve_outcomes(clip_bounds(P, KF, dur, lead)), flags.allowed_sources)

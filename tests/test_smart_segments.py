@@ -56,6 +56,14 @@ def test_first_serve_fault_merged_into_point_not_its_own_clip():
     assert [w for _, w in rej] == ["fault->next"]
 
 
+def test_first_serve_fault_merged_at_eighteen_second_gap():
+    # Smart path FAULT_NEXT is ~20 s: a fault 18 s before the next serve still merges (was 16 s).
+    le, bg, lb = env(100, [20.0] + rally(38.0, 6))
+    out, rej = smart_points([cand([20.0]), cand(rally(38.0, 6))], le, bg, lb)
+    assert len(out) == 1 and out[0]["fault_first"] and len(out[0]["parts"]) == 2
+    assert [w for _, w in rej] == ["fault->next"]
+
+
 def test_pickup_after_point_and_break_hits_dropped():
     pts = [rally(100.0, 6), [109.0, 110.0], rally(140.0, 5), [250.0], rally(330.0, 5)]
     le, bg, lb = env(400, [t for r in pts for t in r])

@@ -29,7 +29,7 @@ import numpy as np
 from ..detection.audio import detect_hits
 
 SMART = dict(RUN_GAP=3.0, EXT_GAP=3.5, FAULT_SEP=5.5, QUIET_TH=9.0, QUIET_RISE=3.0, BACK=2.2, LEAD_LOUD=1.6, LEAD_QUIET=0.7,
-             TAIL=2.8, REACT_DB=6.0, REACT_WIN=5.0, CAP=4.0, FAULT_HITS=3, FAULT_DUR=2.0, FAULT_NEXT=16.0,
+             TAIL=2.8, REACT_DB=6.0, REACT_WIN=5.0, CAP=4.0, FAULT_HITS=3, FAULT_DUR=2.0, FAULT_NEXT=20.0,
              PICKUP_GAP=7.0, PICKUP_HITS=2, BREAK_HITS=3, BREAK_GAP=40.0, FAULT_PART=(0.55, 1.5), MIN_GAP=0.2,
              LEAD_NOSERVE=1.6, FAULT_MAX=0.8, POINT_GAP=None, KEEP_HITS=4, CHAIN_MAX=6.0, PAUSE_PAD=(1.0, 1.0))
 # 18 Oct: FAULT_PART/FAULT_MAX = the fault lead-in is a 0.8 s jump cut (toss, serve, call) instead of 2.7+ s.
@@ -119,10 +119,16 @@ class Audio:
         return (i0 + on[-1]) / FRAME, float(s.max())
 
 
-def smart_points(points, le, bg, lb, sets=None, p=None):
+def smart_points(points, le, bg, lb, sets=None, p=None, changeover_spans=None):
     """Candidate points (dicts with `times`, from E1/E3) -> points with evidence-based clip bounds A/B (+ optional
-    leading fault part) and non-points removed. Returns (clips, rejected)."""
+    leading fault part) and non-points removed. Returns (clips, rejected). A short candidate followed by the next
+    candidate's serve within FAULT_NEXT s is a first-serve fault merged into that point -- unless a known
+    changeover span lies between them, in which case they belong to different games and stay separate."""
     p = {**SMART, **(p or {})}
+    if changeover_spans is None and sets is not None:
+        from .segment import changeover_spans as _spans
+        changeover_spans = _spans(points, sets)
+    spans = sorted(changeover_spans or ())
     au = Audio(le, bg, lb, p)
     C = []
     pts = []
@@ -142,7 +148,8 @@ def smart_points(points, le, bg, lb, sets=None, p=None):
     for i, c in enumerate(C):
         nxt = C[i + 1] if i + 1 < len(C) else None
         prv = keep[-1] if keep else None
-        if short(c, p["FAULT_HITS"]) and nxt is not None and nxt["first"] - c["last"] <= p["FAULT_NEXT"] and nxt["fault"] is None:
+        if short(c, p["FAULT_HITS"]) and nxt is not None and nxt["first"] - c["last"] <= p["FAULT_NEXT"] and nxt["fault"] is None \
+                and not any(c["last"] <= a and b <= nxt["first"] for a, b in spans):
             nxt["fault"] = c["run"]; rej.append((c, "fault->next")); continue
         if prv is not None and short(c, p["PICKUP_HITS"]) and c["first"] - prv["last"] <= p["PICKUP_GAP"]:
             rej.append((c, "pickup")); continue

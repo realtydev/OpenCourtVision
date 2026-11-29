@@ -2,7 +2,9 @@
 
 Two detectors:
 * `warmup_cutoff` (used by the main pipeline): find the warmup core (near-continuous hitting), then the first
-  strong rally after a reset pause with rally rhythm, stepping back to a first-serve fault if present.
+  serve that opens a run of >= 4 straight match-spaced points (rally rhythm, ~20-25 s apart, the first after
+  a reset pause), stepping back to a first-serve fault if present. A single slow/long rally is never a start
+  on its own, so warmup rallies and practice serves cannot be mistaken for the first point.
 * `estimate_match_start` (standalone CLI): rolling 5-minute rhythm table plus, optionally, the first cluster of
   spoken score callouts in a whisper transcript.
 
@@ -31,6 +33,16 @@ SLOW_RALLY_MIN_HITS = 5
 SLOW_RALLY_MED_IH_S = 3.5
 RESET_PAUSE_S = 20.0
 FAULT_LOOKBACK_S = 15.0
+# Match-start run rule: the start opens >= RUN_POINTS straight points from the same server.
+# Consecutive rallies with rally rhythm, starting RUN_SPACING_MIN_S..RUN_SPACING_MAX_S apart
+# (a between-point pause of >= RUN_MIN_PAUSE_S after each short rally), the first after the
+# reset pause that ends the warmup. Warmup rallies are near-continuous hitting (a few seconds
+# between long rallies), so they can never open or extend a run; neither can practice serves.
+RUN_POINTS = 4
+RUN_MIN_PAUSE_S = 10.0
+RUN_SPACING_MIN_S = 10.0
+RUN_SPACING_MAX_S = 60.0
+CHANGEOVER_GAP_S = 60.0
 WARMUP_COVERAGE = 0.45
 WARMUP_WINDOW_S = 120.0
 
@@ -51,9 +63,12 @@ def warmup_cutoff(R, override=None):
        hitting). The core ends at the first reset pause (>= 20 s with no rally) after it: later high-coverage
        windows belong to the match (back-to-back early points), not to the warmup, so they must not drag the
        core -- and the start -- minutes late.
-    2) after the core, the first strong rally (>= 3 hits) that follows a reset pause >= 20 s and has rally rhythm
-       (median inter-hit <= 2.5 s; a long rally with median <= 3.5 s is accepted at lower confidence). Practice
-       serves are spaced 3-6 s apart and are rejected.
+    2) after the core, the first serve that opens a run of >= 4 straight points from the same server:
+       consecutive rallies (>= 3 hits) with rally rhythm (median inter-hit <= 2.5 s; the first may be a slow
+       long rally, >= 5 hits at <= 3.5 s, at lower confidence), starting 10-60 s apart with a >= 10 s pause
+       before each, the first after the reset pause. Practice serves are spaced 3-6 s apart and are rejected;
+       warmup rallies are near-continuous (a few seconds between long rallies) and can neither open nor extend
+       a run, so a single slow/long rally during warmup is never taken as the start.
     3) step back to a serve-only hit <= 15 s before it (first-serve fault), if any.
     Returns (start_s, evidence) where evidence carries a numeric `confidence` (0-1) and a `confidence_label`.
     Does not rely on changeover gaps (early games are often quick)."""
@@ -86,6 +101,10 @@ def warmup_cutoff(R, override=None):
             elif core is not None and t0 > core + 180:
                 break  # warmup = the opening run of near-continuous hitting
     lo = core if core is not None else 0
+    # Search floor: the first reset pause after the warmup began. A rally before it is warmup, however slow or
+    # long -- the old floor (the core window start) let a warmup rally minutes before the match count as the
+    # start when the warmup was sparse enough that no core was found, or when the window started early.
+    floor_t = reset_t0 if reset_t0 is not None else lo
 
     def med_ih(r):
         d = np.diff(r["times"])
@@ -100,28 +119,64 @@ def warmup_cutoff(R, override=None):
         prev_multi = [q for q in S[:i] if q["hits"] >= 2]
         r["pb_eff"] = r["t0"] - prev_multi[-1]["t1"] if prev_multi else r["t0"]
 
-    rejected, start, why, tier = [], None, None, None
-    for r in S:
-        if r["t0"] <= lo or r["hits"] < 3:
-            continue
-        if core is None:
-            # No warmup core was found: the recording starts with the match, so the first rally is the start.
-            start, why, tier = r["t0"], r, 0
-            break
-        if eff_pb(r) < RESET_PAUSE_S:
-            continue
+    def member_tier(r, first):
+        """Rally-rhythm tier of a run member (None = not a point): 1 = rally rhythm, 2 = slow opening rally."""
+        if r["hits"] < 3:
+            return None
         if med_ih(r) <= RHYTHM_MED_IH_S:
-            start, why, tier = r["t0"], r, 1
-            break
-        if r["hits"] >= SLOW_RALLY_MIN_HITS and med_ih(r) <= SLOW_RALLY_MED_IH_S:
-            start, why, tier = r["t0"], r, 2
-            break
-        rejected.append((round(r["t0"], 1), f"median inter-hit {med_ih(r):.1f}s (practice serves?)"))
-    if start is None:
-        # No rally had rally rhythm: take the first rally after a reset pause anyway, at low confidence,
-        # rather than dropping the opening points of the match.
+            return 1
+        if first and r["hits"] >= SLOW_RALLY_MIN_HITS and med_ih(r) <= SLOW_RALLY_MED_IH_S:
+            return 2
+        return None
+
+    def find_run():
+        """First run of >= RUN_POINTS consecutive rallies, each with rally rhythm, starting 10-60 s apart with
+        a >= 10 s pause before each, the first after the reset pause. A serve-only hit between members is a
+        first-serve fault, not a run breaker. Returns (members, tier, rejected) or (None, None, rejected)."""
+        rejected = []
+        for i, r0 in enumerate(S):
+            if r0["t0"] < floor_t or r0["hits"] < 3:
+                continue
+            if core is not None:
+                if eff_pb(r0) < RESET_PAUSE_S:
+                    continue
+            elif r0 is not S[0] and eff_pb(r0) < RUN_MIN_PAUSE_S:
+                continue
+            tier = member_tier(r0, first=True)
+            if tier is None:
+                rejected.append((round(r0["t0"], 1), f"median inter-hit {med_ih(r0):.1f}s (practice serves?)"))
+                continue
+            members = [r0]
+            for j in range(i + 1, len(S)):
+                rj = S[j]
+                if rj["hits"] < 3:
+                    continue  # serve-only hit between points: a first-serve fault, not a run breaker
+                if not (RUN_SPACING_MIN_S <= rj["t0"] - members[-1]["t0"] <= RUN_SPACING_MAX_S):
+                    break
+                if eff_pb(rj) < RUN_MIN_PAUSE_S or member_tier(rj, first=False) is None:
+                    break
+                members.append(rj)
+                if len(members) >= RUN_POINTS:
+                    break
+            if len(members) >= RUN_POINTS:
+                return members, tier, rejected
+        return None, None, rejected
+
+    members, tier, rejected = find_run()
+    start = why = None
+    if members is not None:
+        start, why = members[0]["t0"], members[0]
+    elif core is None:
+        # No warmup core was found: the recording starts with the match, so the first rally is the start.
         for r in S:
-            if r["t0"] > lo and r["hits"] >= 3 and eff_pb(r) >= RESET_PAUSE_S:
+            if r["hits"] >= 3:
+                start, why, tier = r["t0"], r, 0
+                break
+    if start is None and core is not None:
+        # No run of match-spaced points was found: take the first rally after the reset pause anyway, at low
+        # confidence, rather than dropping the opening points of the match.
+        for r in S:
+            if r["t0"] >= floor_t and r["hits"] >= 3 and eff_pb(r) >= RESET_PAUSE_S:
                 start, why, tier = r["t0"], r, 3
                 break
     if start is None:
@@ -137,10 +192,17 @@ def warmup_cutoff(R, override=None):
     if tier == 1 and eff_pb(why) >= 30:
         conf = 0.95
     label = "high" if conf >= 0.85 else ("medium" if conf >= 0.6 else "low")
+    changeover = False
+    if members is not None:
+        nxt = next((r for r in S if r["t0"] > members[RUN_POINTS - 1]["t1"]), None)
+        changeover = nxt is not None and nxt["t0"] - members[RUN_POINTS - 1]["t1"] >= CHANGEOVER_GAP_S
     ev = {"warmup_core_window_start_s": core, "first_rally_s": why["t0"], "pause_before_s": round(eff_pb(why), 1),
           "median_interhit_s": round(med_ih(why), 2), "hits": why["hits"], "rejected_before": rejected,
           "confidence": conf, "confidence_label": label, "tier": tier, "reset_pause_s": reset_t0,
-          "stepped_back_to_fault": stepped_back}
+          "stepped_back_to_fault": stepped_back,
+          "run_points": len(members) if members is not None else 0,
+          "run_spacing_s": [round(members[k + 1]["t0"] - members[k]["t0"], 1) for k in range(len(members) - 1)] if members else [],
+          "changeover_after_game1": changeover}
     return start, ev
 
 

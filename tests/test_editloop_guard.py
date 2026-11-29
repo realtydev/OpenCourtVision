@@ -104,6 +104,64 @@ def test_e1_never_merges_two_points_and_attaches_faults():
     assert S[0]["B"] <= 20.6 - 0.5
 
 
+def _pt(t0, times, amax=22.0):
+    times = [float(t) for t in times]
+    return dict(t0=times[0], t1=times[-1], hits=len(times), amax=amax, times=times, sources={"audio"},
+                pause_before=99.0, pause_after=99.0)
+
+
+def test_attach_faults_merges_serve_only_within_twenty_seconds():
+    # First-serve fault (1 hit) + second serve 18 s later: one point, not two (the old 15 s cap split it).
+    P = [_pt(100, [100]), _pt(118, [118, 119.5, 121, 122.5, 124]), _pt(200, [200, 201.5, 203, 204.5, 206])]
+    out = attach_faults(P)
+    assert len(out) == 2 and out[0]["fault_first"] and out[0]["t0"] == 100.0 and out[0]["hits"] == 6
+
+
+def test_attach_faults_keeps_fault_beyond_twenty_seconds():
+    P = [_pt(100, [100]), _pt(125, [125, 126.5, 128, 129.5, 131])]
+    assert len(attach_faults(P)) == 2
+
+
+def test_attach_faults_never_merges_across_changeover():
+    # Same 12 s gap as a mergeable fault, but a known changeover lies between the serves: different games.
+    P = [_pt(100, [100]), _pt(112, [112, 113.5, 115, 116.5, 118])]
+    out = attach_faults(P, changeover_spans=[(100.0, 112.0)])
+    assert len(out) == 2 and not any(p.get("fault_first") for p in out)
+
+
+def test_segmentation_precision_split_faults_not_counted_as_points():
+    # Synthetic match, 3 true points; the 2nd opens with a first-serve fault 8 s before the second serve.
+    # Precision (proposals matched to a point / proposals): the split fault must not be a proposal of its own.
+    P = [_pt(10, [10, 11.5, 13, 14.5, 16]),
+         _pt(40, [40]),
+         _pt(48, [48, 49.5, 51, 52.5, 54]),
+         _pt(90, [90, 91.5, 93, 94.5, 96])]
+    segs = clip_bounds(attach_faults(P), None, 120.0)
+    assert [round(s["t0"]) for s in segs] == [10, 40, 90]
+    assert segs[1]["fault_first"] and not segs[1]["serve_only"]
+    assert sum(1 for s in segs if s.get("fault_first")) == 1
+
+
+def test_build_segments_merges_first_serve_fault():
+    # Legacy segmenter (pipeline default): a serve-only rally 8 s before the next serve is the same point.
+    from opencourtvision.render.cuts import build_segments
+
+    def _r(t0, times, amax=22.0):
+        times = [float(t) for t in times]
+        return dict(t0=times[0], t1=times[-1], hits=len(times), amax=amax, times=times,
+                    pause_before=25.0, pause_after=25.0)
+
+    R = [_r(10, [10, 11.5, 13, 14.5, 16]),
+         _r(40, [40]),                                     # first-serve fault, single hit
+         _r(48, [48, 49.5, 51, 52.5, 54]),                 # second serve 8 s later: same point
+         _r(90, [90, 91.5, 93, 94.5, 96])]
+    KF = [float(k) for k in range(0, 200, 2)]
+    segs = build_segments(R, 0.0, KF, 120.0)
+    assert len(segs) == 3
+    assert [round(s["rallies"][0]["t0"]) for s in segs] == [10, 40, 90]
+    assert segs[1]["fault_first"] and segs[1]["hits"] == 6
+
+
 def test_e3_gap_fill_admits_isolated_serve_in_game_gap_only():
     hits = [(10, 20), (11.2, 20), (12.4, 20), (40, 19), (70, 20), (71.2, 20), (72.4, 20)]   # 40 s: lone serve (ace?)
     le, bg = _env(hits)

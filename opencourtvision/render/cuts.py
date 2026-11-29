@@ -67,12 +67,38 @@ def point_end(last_contact, ball_dead=None, tail=None, buffer=None, clip_type="p
     return max(b, t + MIN_TAIL_S)
 
 
+def merge_first_serve_faults(G, max_gap=20.0):
+    """Serve-only rallies followed by another serve within max_gap s are first-serve faults: a fault, a 5-15 s
+    pause and the second serve are ONE point, so merge each into the next rally (tagged fault_first) instead of
+    letting it become its own segment. A merge never crosses a changeover: a <= 20 s gap cannot span one."""
+    out = []
+    i = 0
+    while i < len(G):
+        r = G[i]
+        if r["hits"] == 1 and i + 1 < len(G) and G[i + 1]["t0"] - r["t1"] <= max_gap:
+            n = G[i + 1]
+            m = dict(n)
+            m["t0"] = r["t0"]
+            m["times"] = list(r["times"]) + list(n["times"])
+            m["hits"] = r["hits"] + n["hits"]
+            m["amax"] = max(r["amax"], n["amax"])
+            m["fault_first"] = True
+            out.append(m)
+            i += 2
+        else:
+            out.append(r)
+            i += 1
+    return out
+
+
 def build_segments(R, start, KF, dur, lead=4.0, tail=None, merge_gap=1.0):
     """Rallies (>= 2 hits) plus isolated loud single hits (possible aces / serve winners, flagged serve_only).
-    Segment end = point_end(last hit, rally "t_dead", clip_type="point", reaction=rally "reaction") (default last hit + 2.5 s,
-    never < + 2 s), snapped forward to a keyframe (never earlier);
-    only the end of the file can cut it shorter."""
+    First-serve faults are merged into the next point (see merge_first_serve_faults) so split faults do not
+    count as their own points. Segment end = point_end(last hit, rally "t_dead", clip_type="point",
+    reaction=rally "reaction") (default last hit + 2.5 s, never < + 2 s), snapped forward to a keyframe
+    (never earlier); only the end of the file can cut it shorter."""
     G = [r for r in R if r["t0"] >= start - 0.01 and r["amax"] >= 16 and (r["hits"] >= 2 or (r["amax"] >= 20 and r["pause_before"] >= 8))]
+    G = merge_first_serve_faults(G)
     segs = []
     for r in G:
         a, b = r["t0"] - lead, point_end(r["t1"], r.get("t_dead"), tail, clip_type="point", reaction=r.get("reaction"))
@@ -88,6 +114,7 @@ def build_segments(R, start, KF, dur, lead=4.0, tail=None, merge_gap=1.0):
         s["hits"] = sum(r["hits"] for r in s["rallies"])
         s["fault_like"] = s["hits"] <= 2 and s["rallies"][-1]["pause_after"] < 20
         s["serve_only"] = s["hits"] == 1
+        s["fault_first"] = any(r.get("fault_first") for r in s["rallies"])
     for i, s in enumerate(segs):
         s["gap_after"] = segs[i + 1]["A"] - s["B"] if i + 1 < len(segs) else 0
     return segs
