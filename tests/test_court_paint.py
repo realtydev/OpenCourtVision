@@ -1,5 +1,7 @@
 """Court paint observations from rendered tennis frames."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -589,3 +591,89 @@ def test_stereo_analysis_records_only_measured_net_height_and_in_play_format():
     assert result.first.observed_format == result.tennis_format == "singles"
     assert result.second.observed_format is None
     assert result.points == ()
+
+
+def test_stereo_recovers_local_court_seeds_after_motion_and_resolves_second_end():
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    image_size = (160, 90)
+    times = np.arange(120) / 6
+    lead = physics3d.Camera.look_at([2, -12, 6], TARGET, 900, SIZE)
+    side = physics3d.Camera.look_at([22, 4, 7], TARGET, 900, SIZE)
+    moved = physics3d.Camera.look_at(side.centre, np.array(TARGET) + [0, 1.5, 0], 900, SIZE)
+    half_turn = np.array([[-1., 0., physics3d.COURT_W], [0., -1., physics3d.COURT_L], [0., 0., 1.]])
+    seed_shift = np.array([[1., 0., 2.], [0., 1., -1.], [0., 0., 1.]])
+    fixtures = [render_cord_scene(camera, "doubles") for camera in (lead, side, moved)]
+    first_frame, fixed_frame, moved_frame = fixtures
+    a, b, c = (cv2.resize(frame, image_size, interpolation=cv2.INTER_AREA) for frame in fixtures)
+    phase = (np.arange(len(times)) % 30) / 6
+    truth = np.column_stack((3 + 0.45 * phase, 6 + 3.0 * phase, 2 + 0.4 * np.sin(phase)))
+    selected = [*range(34, 46), 60, 84, *range(90, 105)]
+    just_paint = render_markings(moved)
+    seed_frames = {0: fixed_frame, 30: fixed_frame, 60: moved_frame, 84: just_paint, 90: moved_frame}
+    first = []
+    second = []
+    for i, (t, point) in enumerate(zip(times, truth)):
+        current = side if i < 60 else moved
+        first_seed = seed_shift @ lead.P[:, (0, 1, 3)] if i % 24 == 0 else None
+        second_frame = seed_frames.get(i)
+        second_seed = seed_shift @ current.P[:, (0, 1, 3)] @ half_turn if second_frame is not None else None
+        first.append(CourtSample(
+            float(t + 1.25), tuple(lead.project(point)) if i in selected else None,
+            paint_frame=first_frame if first_seed is not None else None, local_court_seed=first_seed,
+        ))
+        second.append(CourtSample(
+            float(t + 3), tuple(current.project(point)) if i in selected else None,
+            paint_frame=second_frame, local_court_seed=second_seed,
+        ))
+
+    host = CourtView(first, np.repeat(a[None], len(times), axis=0), lead.K, SIZE, -1.25, support_layout="doubles")
+    guest = CourtView(second, np.array([b] * 60 + [c] * 60), side.K, SIZE, -3.0, support_layout="doubles")
+    result = reconstruct_court(host, guest, sync_error_bound_s=0.001, resolve_orientation=True)
+
+    assert result.first.poses[0] is not None
+    assert result.second.poses[0] is not None
+    assert all(pose is None for pose in result.second.poses[60:90])
+    assert result.second.poses[90].fitted_at_s == pytest.approx(times[90] + 3)
+    assert result.orientation is not None and result.orientation.second_rotated
+    assert result.second.observed_format is result.tennis_format is None  # Supports identify geometry only.
+    wanted = [i for i in selected if i not in (60, 84)]
+    assert result.orientation.eligible_pairs == len(wanted)
+    np.testing.assert_allclose([point.t_s for point in result.points], times[wanted], atol=1e-12)
+    np.testing.assert_allclose([point.xyz_m for point in result.points], truth[wanted], atol=0.04)
+
+    # Per-view poses stay in their input-local convention, even after the relative end is resolved.
+    test_point = truth[90]
+    turned = (physics3d.COURT_W - test_point[0], physics3d.COURT_L - test_point[1], test_point[2])
+    np.testing.assert_allclose(result.second.poses[90].camera.project(turned), moved.project(test_point), atol=0.8)
+
+
+def test_local_seed_reconstruction_withholds_stereo_when_either_end_is_plausible():
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    times = np.arange(9) / 30
+    truth = np.column_stack((np.full(len(times), TARGET[0]), np.full(len(times), TARGET[1]), 1.0 + times))
+    views = []
+    for eye, delay in (((2, -12, 6), 1.25), ((22, 4, 7), 3.0)):
+        camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        frame = render_cord_scene(camera, "doubles")
+        proxy = cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
+        samples = [
+            CourtSample(float(t + delay), tuple(camera.project(point)),
+                        paint_frame=frame if i == 0 else None,
+                        local_court_seed=camera.P[:, (0, 1, 3)] if i == 0 else None)
+            for i, (t, point) in enumerate(zip(times, truth))
+        ]
+        views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, -delay,
+                               support_layout="doubles"))
+
+    shared = reconstruct_court(*views, sync_error_bound_s=0.001)
+    assert shared.orientation is None and len(shared.points) == len(times)
+    with pytest.raises(ValueError, match="support layout"):
+        reconstruct_court(views[0], replace(views[1], support_layout=None), sync_error_bound_s=0.001)
+
+    either_end = reconstruct_court(*views, sync_error_bound_s=0.001, resolve_orientation=True)
+    unknown_clock = reconstruct_court(*views, sync_error_bound_s=None, resolve_orientation=True)
+    for result in (either_end, unknown_clock):
+        assert result.orientation is None and result.points == ()
+        assert result.first.poses[-1] is not None and result.second.poses[-1] is not None
