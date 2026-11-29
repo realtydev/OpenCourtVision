@@ -12,3 +12,4 @@ clip,frame,t,x,y,visibility,status
   to `ocv-bench-ball`), `visibility` 1/0, `status` `ok` (checked), `pred` (unchecked pre-fill) or `skip`.
 - Only `status=ok` rows are ground truth.
 - Real match labels are private: `labels/ball/*.csv` is git-ignored. Keep them here locally or in your work dir.
+- Ball-position labels the maintainer publishes are CC BY-NC 4.0 ([LICENSE-MODELS-DATA](../../LICENSE-MODELS-DATA)). Files you keep for your own footage are not covered.

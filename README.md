@@ -1,6 +1,6 @@
 # OpenCourtVision
 
-OpenCourtVision turns a tennis match you film from the fence into three things: the points, with the dead time cut out; a score; and a highlight reel. It is public under the MIT licence, copyright Antony Vo, and runs locally on your computer today. Importing from Google Drive, Dropbox, and other cloud storage is planned. Padel is next.
+OpenCourtVision turns a tennis match you film from the fence into three things: the points, with the dead time cut out; a score; and a highlight reel. The source code is public under the MIT licence, copyright Antony Vo, and runs locally on your computer today. Importing from Google Drive, Dropbox, and other cloud storage is planned. Padel is next.
 
 An older public mirror (`voantony/opencourtvision-oss`) is still AGPL and is not this licence. The audit and the exclude list are in [docs/OPEN-SOURCE-CHECKLIST.md](docs/OPEN-SOURCE-CHECKLIST.md).
 
@@ -67,7 +67,7 @@ Everything runs locally. The primary target is Apple Silicon (developed on an M2
 ## Quickstart
 
 ```bash
-git clone https://github.com/voantony/OpenCourtVision   # public under MIT
+git clone https://github.com/voantony/OpenCourtVision   # source code is MIT
 cd OpenCourtVision
 make dev                               # venv, install, synthetic MatchReport v2 tests only
 python benchmarks/run_eval.py          # optional: synthetic audio clips, needs ffmpeg
@@ -308,8 +308,12 @@ Sign off commits with `Signed-off-by`. Do not add an AGPL dependency. Do not com
 
 Antony Vo, antonyvo@mail.grokbot.com
 
-## License
+## Licensing
 
-MIT. Copyright (c) 2026 Antony Vo. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+The source code is MIT, copyright Antony Vo. See [LICENSE](LICENSE).
 
-Third-party code keeps its own licence. The SIL OFL fonts are not relicensed as MIT. AGPL models are refused by the registry. The public mirror at `voantony/opencourtvision-oss` is still AGPL and is not this licence.
+Weights and checkpoints trained and published by OpenCourtVision, and labelled datasets and annotations published by the maintainer, are Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0), copyright Antony Vo. The full text is [LICENSE-MODELS-DATA](LICENSE-MODELS-DATA). You may share and adapt them for non-commercial use if you credit Antony Vo. A commercial licence for those weights and datasets is available by contacting the maintainer on GitHub: https://github.com/voantony/OpenCourtVision
+
+Third-party models listed in `models/registry.yaml` keep their own licences. Footage you film is not covered by either licence.
+
+Third-party code keeps its own licence. The SIL OFL fonts are not relicensed as MIT. AGPL models are refused by the registry. The public mirror at `voantony/opencourtvision-oss` is still AGPL and is not this licence. See [NOTICE](NOTICE).

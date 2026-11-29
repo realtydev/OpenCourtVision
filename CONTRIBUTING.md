@@ -31,6 +31,12 @@ You need Python 3.10+. The full suite (`python -m pytest -q`) also wants ffmpeg.
 - Do not commit face crops, face embeddings, biometric templates, real names of people on court, or a personal home path (`/Users/...`, `~/AI`, `~/VamosFootage` as a committed default for a new file). Use `$OCV_DATA` or a relative path.
 - Do not commit a secret. Tokens, keys, and `.env` files stay out. `deploy/.env.example` style placeholders belong in a private deploy repo.
 
+## Licence of what you send
+
+Code contributions stay under the MIT licence. The Developer Certificate of Origin below is unchanged: sign off the commit, and you confirm you can submit that code under MIT.
+
+Labels and annotations you contribute to an official OpenCourtVision dataset are licensed under CC BY-NC 4.0. See [LICENSE-MODELS-DATA](LICENSE-MODELS-DATA). Sending them means you can license them that way. Footage you film is not part of that dataset and is not covered.
+
 ## Developer Certificate of Origin
 
 Every commit must end with a `Signed-off-by` line:
@@ -39,7 +45,7 @@ Every commit must end with a `Signed-off-by` line:
 Signed-off-by: Your Name <you@example.com>
 ```
 
-That is the [Developer Certificate of Origin](https://developercertificate.org/) version 1.1. You certify that you wrote the change, or that you have the right to submit it under the MIT licence, and that you are allowed to send it. A pull request without the trailer is not merged.
+That is the [Developer Certificate of Origin](https://developercertificate.org/) version 1.1. For code, you certify that you wrote the change, or that you have the right to submit it under the MIT licence, and that you are allowed to send it. A pull request without the trailer is not merged.
 
 Git can add the line for you:
 
