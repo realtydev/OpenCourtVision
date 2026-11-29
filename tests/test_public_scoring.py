@@ -1,9 +1,12 @@
 """Published scoring intake uses invented labels and reads no media."""
 
 import json
+from pathlib import Path
 
 import pytest
 
+from benchmarks.eval_public_scoring import main
+from opencourtvision import api
 from opencourtvision.labels.points import parse_point_labels
 from opencourtvision.labels.public_scoring import SCHEMA, load_public_matches, prepare_public_labels
 from opencourtvision.scoring.rules import score_call, serve_side
@@ -129,3 +132,54 @@ def test_deciding_match_tiebreak_uses_its_point_tally(dataset):
     document = prepare_public_labels(manifest, VIDEO_ID, local_export(sequence, tiebreak="super_tiebreak"))
     publish(manifest, document)
     assert load_public_matches(manifest)[VIDEO_ID].final_score() == "6-0 0-6 10-0"
+
+
+def test_video_evaluation_only_grades_unambiguous_predictions(dataset, tmp_path, monkeypatch, capsys):
+    manifest = dataset()
+    export = local_export()
+    export["points"][0]["end"] = 2.75
+    publish(manifest, prepare_public_labels(manifest, VIDEO_ID, export))
+    video = tmp_path / "local.mp4"
+    video.touch()
+    workdirs = []
+
+    def analyze(path, opts):
+        assert path == str(video)
+        assert opts["engine"] == "real"
+        assert "final" not in opts and "labels" not in opts
+        workdirs.append(Path(opts["work"]))
+        assert workdirs[-1].is_dir()
+        points = [
+            {"first_hit": 0.5, "winner": "A"},   # ambiguous exposure could also belong to this window
+            {"first_hit": 2.25, "winner": "A"},  # inside windows 1 and 2
+            {"first_hit": 3.5, "winner": "A"},   # outside every window
+            {"first_hit": 4.2, "winner": "A"},   # two detections for window 3
+            {"first_hit": 4.3, "winner": "B"},
+            {"first_hit": 6.1, "winner": "A"},
+            {"first_hit": 8.4, "winner": None},
+        ]
+        return api.MatchResult(points=points, meta={"mode": "rallies"})
+
+    monkeypatch.setattr(api, "analyze", analyze)
+    main([str(manifest), "--video-id", VIDEO_ID, "--video", str(video)])
+
+    result = json.loads(capsys.readouterr().out)["videos"][VIDEO_ID]
+    assert workdirs and not workdirs[0].exists()
+    assert result["video_analysis"] == {
+        "engine_mode": "rallies", "detections": 7, "matched_segments": 2,
+        "detections_outside_label_windows": 1, "detections_in_multiple_label_windows": 1,
+        "label_windows_with_multiple_detections": 1,
+    }
+    evaluation = result["evaluation"]
+    assert evaluation["winner_coverage"] == pytest.approx(1 / 48)
+    assert evaluation["winner_accuracy"] == 1.0
+    assert evaluation["abstained_indices"][:4] == [1, 2, 3, 5]
+    assert evaluation["replay"]["status"] == "insufficient_decisions"
+
+
+def test_verify_committed_public_scoring_corpus():
+    corpus = Path(__file__).resolve().parents[1] / "labels" / "cc_footage"
+    manifest = corpus / "manifest.json"
+    if manifest.exists() or any(corpus.glob("*.json")):
+        matches = load_public_matches(manifest)
+        assert {path.stem for path in corpus.glob("*.json")} == {"manifest", *matches}

@@ -8,9 +8,12 @@ abstains. Winner accuracy only grades A/B decisions on labeled true points.
 
 import argparse
 import json
+import math
 import sys
+from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from opencourtvision.labels.points import LabeledSegment  # noqa: E402
@@ -85,11 +88,51 @@ def evaluate_predictions(labels, rows):
     )
 
 
+def analyze_local_video(path, labels):
+    """Run the real engine blind and associate unambiguous detections by time."""
+    from opencourtvision import api
+
+    if not path.is_file():
+        raise ValueError("the selected video must be a local file")
+    with TemporaryDirectory(prefix="ocv-public-score-") as work:
+        match = api.analyze(str(path), {"engine": "real", "work": work, "sport": labels.match["sport"],
+                                       "format_preset": labels.match["preset"], "first_server": labels.match["first_server"]})
+    by_segment = defaultdict(list)
+    outside = ambiguous = 0
+    ambiguous_segments = set()
+    for point in match.points:
+        onset = point["first_hit"]
+        segment_ids = [s.idx for s in labels.segments if s.start <= onset < s.end] if math.isfinite(onset) else []
+        if not segment_ids:
+            outside += 1
+        elif len(segment_ids) > 1:
+            ambiguous += 1
+            ambiguous_segments.update(segment_ids)
+        else:
+            by_segment[segment_ids[0]].append("skip" if point.get("kind") == "non_point" else point.get("winner"))
+
+    rows = [
+        {"idx": idx, "winner": choices[0]}
+        for idx, choices in by_segment.items()
+        if len(choices) == 1 and idx not in ambiguous_segments
+    ]
+    return rows, {
+        "engine_mode": match.meta.get("mode"),
+        "detections": len(match.points),
+        "matched_segments": len(rows),
+        "detections_outside_label_windows": outside,
+        "detections_in_multiple_label_windows": ambiguous,
+        "label_windows_with_multiple_detections": sum(len(choices) > 1 for choices in by_segment.values()),
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path, help="public scoring manifest")
     parser.add_argument("--video-id", help="evaluate one video from the manifest")
-    parser.add_argument("--predictions", type=Path, help="winner predictions for the selected video")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--predictions", type=Path, help="independent winner predictions for the selected video")
+    source.add_argument("--video", type=Path, help="run the real engine on the selected local video")
     args = parser.parse_args(argv)
 
     from opencourtvision.labels.public_scoring import load_public_matches
@@ -100,9 +143,9 @@ def main(argv=None):
             if args.video_id not in matches:
                 raise ValueError(f"unknown video ID {args.video_id!r}")
             matches = {args.video_id: matches[args.video_id]}
-        if args.predictions is not None and len(matches) != 1:
-            raise ValueError("--predictions requires --video-id when the manifest contains multiple videos")
-        rows = json.loads(args.predictions.read_text(encoding="utf-8")) if args.predictions is not None else None
+        if (args.predictions is not None or args.video is not None) and len(matches) != 1:
+            mode = "--predictions" if args.predictions is not None else "--video"
+            raise ValueError(f"{mode} requires --video-id when the manifest contains multiple videos")
 
         videos = {}
         for video_id, labels in matches.items():
@@ -114,8 +157,13 @@ def main(argv=None):
                 "reference_final_score": labels.final_score(),
             }
             if args.predictions is not None:
+                rows = json.loads(args.predictions.read_text(encoding="utf-8"))
                 videos[video_id]["evaluation"] = evaluate_predictions(labels, rows)
-    except (OSError, ValueError) as exc:
+            elif args.video is not None:
+                rows, analysis = analyze_local_video(args.video, labels)
+                videos[video_id]["video_analysis"] = analysis
+                videos[video_id]["evaluation"] = evaluate_predictions(labels, rows)
+    except (OSError, RuntimeError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps({"videos": videos}, indent=2, allow_nan=False))
 
