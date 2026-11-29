@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from math import isfinite
 
 import numpy as np
 
@@ -61,6 +62,44 @@ def probe(video):
     return dict(width=int(v.get("width") or 1920), height=int(v.get("height") or 1080), fps=fps,
                 duration=float((meta.get("format") or {}).get("duration") or 0.0), has_audio=a is not None,
                 channels=int((a or {}).get("channels") or 2))
+
+
+def _detect_video_pickleball(video, duration):
+    """Require pickleball paint in at least two of three bounded thumbnail seeks."""
+    if not isfinite(duration) or duration <= 0:
+        return False
+    try:
+        import cv2
+    except ImportError:
+        return False
+
+    from ..framing.court_fit import detect_pickleball
+
+    matches = misses = 0
+    for fraction in (0.25, 0.75, 0.50):
+        try:
+            frame = subprocess.run(
+                [ffmpeg_bin(), "-nostdin", "-v", "error", "-ss", f"{duration * fraction:.9f}", "-i", video,
+                 "-map", "0:V:0", "-frames:v", "1",
+                 "-vf", "scale='min(640,iw)':'min(640,ih)':force_original_aspect_ratio=decrease",
+                 "-c:v", "png", "-threads:v", "1", "-f", "image2pipe", "-"],
+                capture_output=True, timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+        image = None
+        if frame.returncode == 0 and frame.stdout:
+            image = cv2.imdecode(np.frombuffer(frame.stdout, np.uint8), cv2.IMREAD_COLOR)
+        if image is not None and detect_pickleball(image):
+            matches += 1
+            if matches == 2:
+                return True
+        else:
+            misses += 1
+            if misses == 2:
+                return False
+    return False
 
 
 # ---------------------------------------------------------------- 1. audio -> rallies
@@ -456,7 +495,7 @@ def render_recruiting(video, meta, secs, out, work, preset_name, profile, mute, 
 SCORE_DEFAULT = dict(social=True, recruiting=False)   # score overlay per preset (shown only when confirmed / >= 0.9)
 
 
-def run(video, out=None, sport="tennis", preset="social", style="vamos_clean_v1", focus=None, title=None,
+def run(video, out=None, sport="auto", preset="social", style="vamos_clean_v1", focus=None, title=None,
         aspects=("9:16", "16:9"), motion=True, region=None, profile=None, mute=False, work=None, camera="broadcast",
         star=(), long_shot="cut", score=None):
     from ..editloop.build import flags
@@ -469,6 +508,14 @@ def run(video, out=None, sport="tennis", preset="social", style="vamos_clean_v1"
     meta = probe(video)
     if not meta["has_audio"]:
         raise RuntimeError("this video has no audio track; Highlights only finds rallies from the sound of the hits")
+    sport_source = "explicit"
+    if sport == "auto":
+        sport, sport_source = "tennis", "fallback"
+        if motion:
+            t = time.perf_counter()
+            if _detect_video_pickleball(video, meta["duration"]):
+                sport, sport_source = "pickleball", "court"
+            T["sport (court thumbnails)"] = round(time.perf_counter() - t, 2)
     t = time.time()
     wav = os.path.join(work, "audio_16k.wav")
     if not os.path.exists(wav): extract_wav(video, wav)
@@ -503,7 +550,7 @@ def run(video, out=None, sport="tennis", preset="social", style="vamos_clean_v1"
         T["motion (top-K, low-res)"] = round(time.time() - t, 1)
     for r in cands: r["cx_frac"] = focus_cx(r, focus)
     for r in cands: r.pop("maps", None)
-    result = dict(schema="vamos.highlights.v1", footage=("match (warm-up skipped from %.0f s)" % start) if kind == "match" else "practice / drills / partial", camera=camera if preset == "social" else "wide", video=video, out=out, sport=sport, preset=preset, score_overlay=("on (confirmed or >= 90 % confidence only)" if score else "off"), focus=focus or "center",
+    result = dict(schema="vamos.highlights.v1", footage=("match (warm-up skipped from %.0f s)" % start) if kind == "match" else "practice / drills / partial", camera=camera if preset == "social" else "wide", video=video, out=out, sport=sport, sport_source=sport_source, preset=preset, score_overlay=("on (confirmed or >= 90 % confidence only)" if score else "off"), focus=focus or "center",
                   duration_s=round(meta["duration"], 1), source=f"{meta['width']}x{meta['height']}@{meta['fps']:.0f}",
                   hits=n_hits, rallies=len(cands), motion_checked=n_checked, dropped_idle=n_drop,
                   ranked=[dict(start_s=round(r["t0"], 1), end_s=round(r["t1"], 1), hits=r["hits"], score=r["rank_score"],

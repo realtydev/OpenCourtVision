@@ -102,6 +102,19 @@ ocv-swingcut match.mp4 --final "6-4 6-3" --start 512.3    # override a wrong mat
 Every stage caches in `--work`; delete a cache file (e.g. `rallies.json`) to recompute that stage.
 `--model` takes an mlx-whisper model dir or Hugging Face repo (default `mlx-community/whisper-large-v3-turbo`, or `$OCV_WHISPER_MODEL`).
 
+### `ocv-app highlights`: rallies and a reel
+
+```bash
+ocv-app highlights match.mp4
+ocv-app highlights match.mp4 --sport pickleball
+```
+
+By default, Highlights samples up to three video frames with OpenCV to look for pickleball court
+markings. It uses tennis settings when those markings are inconclusive or OpenCV is unavailable.
+Use `--sport tennis`, `--sport padel`, or `--sport pickleball` to choose the sport explicitly.
+`--no-motion` skips automatic sport detection and the live-play check. The report records the
+selected sport and its source in `highlights.json`.
+
 ### `ocv-match-start`: standalone warmup → match detector
 
 ```bash

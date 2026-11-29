@@ -3,6 +3,8 @@ recruiting sections, and end-to-end social + recruiting exports on the synthetic
 import json
 import os
 import shutil
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -16,6 +18,112 @@ def _r(times, amp=20.0, pause=30.0):
     assert len(g) == 1
     g[0]["pause_before"] = pause
     return g[0]
+
+
+@pytest.mark.parametrize(("flags", "court_detected", "sport", "source", "scout_calls"), [
+    ([], True, "pickleball", "court", 1),
+    ([], False, "tennis", "fallback", 1),
+    (["--sport", "padel"], True, "padel", "explicit", 0),
+    (["--no-motion"], True, "tennis", "fallback", 0),
+    (["--no-motion", "--sport", "pickleball"], False, "pickleball", "explicit", 0),
+])
+def test_highlights_cli_uses_resolved_sport_for_audio_and_report(
+    flags, court_detected, sport, source, scout_calls, tmp_path, monkeypatch, capsys,
+):
+    from opencourtvision.app.__main__ import main
+
+    meta = dict(duration=20., width=640, height=360, fps=30., has_audio=True)
+    monkeypatch.setattr(H, "probe", lambda _: meta)
+    monkeypatch.setattr(H, "extract_wav", lambda *_: None)
+    monkeypatch.setattr(H, "read_wav", lambda _: (16000, np.empty(0)))
+    monkeypatch.setattr(H, "loudness", lambda *_: (None, None, np.full(2000, -40.)))
+    monkeypatch.setattr(H, "detect_hits", lambda *_, **__: (np.empty(0), np.empty(0)))
+    monkeypatch.setattr(H, "motion_pass", lambda *_, **__: 0)
+    monkeypatch.setattr(H, "render_recruiting", lambda *_, **__: {})
+    calls, settings = [], []
+
+    def scout(video, duration):
+        calls.append((video, duration))
+        return court_detected
+
+    def rallies(_le, _bg, gap, th):
+        settings.append(dict(gap=gap, th=th))
+        return [_r([5, 6, 7])], 3
+
+    monkeypatch.setattr(H, "_detect_video_pickleball", scout)
+    monkeypatch.setattr(H, "rallies_from_audio", rallies)
+    video = str(tmp_path / "match.mp4")
+    out = tmp_path / "highlights"
+    assert main(["highlights", video, "--out", str(out), "--preset", "recruiting", *flags]) == 0
+
+    result = json.loads(capsys.readouterr().out)
+    assert (result["sport"], result["sport_source"]) == (sport, source)
+    assert json.loads((out / "highlights.json").read_text())["sport_source"] == source
+    assert settings == [H.SPORT[sport]]
+    assert calls == [(video, 20.)] * scout_calls
+
+
+def test_scout_skips_decode_without_opencv(monkeypatch):
+    monkeypatch.setitem(sys.modules, "cv2", None)
+    monkeypatch.setattr(H.subprocess, "run", lambda *_, **__: pytest.fail("unexpected thumbnail decode"))
+    assert not H._detect_video_pickleball("match.mp4", 20.)
+
+
+@pytest.mark.parametrize(("votes", "expected", "num_seeks"), [
+    ([True, True], True, 2),
+    ([False, False], False, 2),
+    ([True, False, True], True, 3),
+    ([False, True, False], False, 3),
+])
+def test_scout_requires_two_matches_with_bounded_seeks(votes, expected, num_seeks, monkeypatch):
+    cv2 = pytest.importorskip("cv2")
+    from opencourtvision.framing import court_fit
+
+    image = np.zeros((64, 96, 3), dtype=np.uint8)
+    ok, png = cv2.imencode(".png", image)
+    assert ok
+    seen, seeks = [], []
+
+    def ffmpeg(command, *, capture_output, timeout):
+        assert capture_output and timeout > 0
+        assert command.index("-ss") < command.index("-i")
+        assert command[command.index("-frames:v") + 1] == "1"
+        seeks.append(float(command[command.index("-ss") + 1]))
+        return subprocess.CompletedProcess(command, 0, stdout=png.tobytes())
+
+    def detect(frame):
+        np.testing.assert_array_equal(frame, image)
+        seen.append(frame)
+        return votes[len(seen) - 1]
+
+    monkeypatch.setattr(H.subprocess, "run", ffmpeg)
+    monkeypatch.setattr(court_fit, "detect_pickleball", detect)
+    assert H._detect_video_pickleball("match.mp4", 20.) is expected
+    assert seeks == [5., 15., 10.][:num_seeks]
+    assert len(seen) == num_seeks
+
+
+def test_scout_decodes_portrait_thumbnails_with_ffmpeg(tmp_path, monkeypatch):
+    pytest.importorskip("cv2")
+    from opencourtvision.framing import court_fit
+
+    ffmpeg = shutil.which(H.ffmpeg_bin())
+    if ffmpeg is None:
+        pytest.skip("ffmpeg")
+    video = str(tmp_path / "portrait match.mp4")
+    subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                    "color=c=red:s=360x800:r=1:d=6", "-c:v", "mpeg4", video], check=True)
+
+    seen = []
+
+    def detect(image):
+        seen.append(image.shape)
+        assert image[..., 2].mean() > 200
+        return True
+
+    monkeypatch.setattr(court_fit, "detect_pickleball", detect)
+    assert H._detect_video_pickleball(video, 6.)
+    assert seen == [(640, 288, 3)] * 2
 
 
 def test_group_hits_splits_on_gap():
