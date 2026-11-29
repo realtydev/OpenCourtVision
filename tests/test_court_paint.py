@@ -150,6 +150,24 @@ def test_visible_posts_propose_a_foot_for_oblique_calibration(eye, tones):
     np.testing.assert_allclose(pose.camera.project(held_out), camera.project(held_out), atol=1.25)
 
 
+def test_visible_post_edges_can_be_traced_below_connected_net_tape():
+    camera = physics3d.Camera.look_at([22, 4, 7], TARGET, 900, SIZE)
+    names = ("net_left_doubles_support", "net_right_doubles_support")
+    world = np.array([COURT_LANDMARKS[name] for name in names])
+    tops, feet = camera.project(world), camera.project(world * [1, 1, 0])
+    gray = render_markings(camera)
+    tape = np.linspace(world[0], world[1], 40)
+    tape[:, 2] -= 0.16 * (1 - np.linspace(-1, 1, len(tape))**2)
+    cv2.polylines(gray, [np.rint(camera.project(tape)).astype(np.int32)], False, 221, 3, cv2.LINE_AA)
+    render_support_posts(gray, tops, feet, [30, 220])
+
+    pose = net_posts.initialize_court_pose_from_visible_posts(gray, dict(zip(names, tops)), intrinsics=camera.K, t_s=0)
+
+    assert pose is not None
+    point = [5, 10, 1]
+    np.testing.assert_allclose(pose.camera.project(point), camera.project(point), atol=1.25)
+
+
 @pytest.mark.parametrize("case", ["truncated", "tape_only", "cropped"])
 def test_visible_posts_abstain_when_the_shaft_cannot_support_a_pose(case):
     camera = physics3d.Camera.look_at([19.5, 12, 6.5], TARGET, 900, SIZE)
