@@ -83,3 +83,24 @@ the physics fit.
 The native pass is experimental. The synthetic trajectory tests establish
 coordinate and arbitration behavior. Real-match accuracy requires paired
 validation on independently licensed inputs.
+
+### Prepare an annotation template
+
+Generate one row per native exposure from a local clip and a JSON file with
+the pinhole camera fields above.
+
+```sh
+python -m benchmarks.prepare_far_court_labels VIDEO CAMERA_JSON \
+  --fps 30000/1001 --start 12.0 --end 15.0 > labels.json
+```
+
+The command checks calibrated image size and source cadence. It reads
+FFmpeg presentation timestamps without sending raw frames to Python or
+loading model weights. It defaults to at most 120 samples per window.
+Adjust the window or use `--max-samples` for a longer review.
+
+Edit visible positions and reviewed visibility reasons in the generated
+rows. Leave other rows marked `unreviewed`. The template starts with
+`"far_bounces_s": null`, which the evaluator rejects. Replace it with the
+independently reviewed bounce times, using `[]` when the interval has no
+far-side bounces.

@@ -34,6 +34,63 @@ def _player_boxes(row):
     return boxes[valid]
 
 
+def _decode_presentation(path, image_size, window_s, stride, max_samples, pixel_format):
+    start, end = map(float, window_s)
+    if not (isfinite(start) and isfinite(end) and 0 <= start < end):
+        raise ValueError("video window must be finite, increasing and nonnegative")
+    width, height = image_size
+    if type(stride) is not int or type(max_samples) is not int or min(stride, max_samples) < 1:
+        raise ValueError("stride and max_samples must be positive integers")
+
+    # Parse showinfo's integer PTS and filter time base before muxer conversion.
+    # Seek to an earlier whole second and allow for trim's tick rounding.
+    format_filter = f",format={pixel_format}" if pixel_format else ""
+    filters = (
+        f"trim=end={ceil(end) + 1},select='gte(t,{start})*lt(t,{end})',"
+        f"select='not(mod(n,{stride}))'{format_filter},showinfo=checksum=0"
+    )
+    seek = ["-ss", str(floor(start))] if start >= 1 else []
+    protocols = [] if pixel_format else ["-protocol_whitelist", "file"]
+    output = (["-c:v", "rawvideo", "-threads:v", "1", "-f", "rawvideo", "pipe:1"]
+              if pixel_format else ["-f", "null", "-"])
+    decoded = subprocess.run([
+        ffmpeg_bin(), "-nostdin", "-hide_banner", "-loglevel", "info", "-xerror",
+        "-copyts", "-start_at_zero", "-noautorotate", *seek, *protocols, "-i", os.fspath(path),
+        "-map", "0:v:0",
+        "-vf", filters, "-fps_mode", "passthrough", "-frames:v", str(max_samples + 1), *output,
+    ], check=True, capture_output=True)
+    log = decoded.stderr.decode(errors="replace")
+    bases = _TIME_BASE.findall(log)
+    records = _FRAME.findall(log)
+    if len(bases) != 1 or bases[0].endswith("/0"):
+        raise ValueError("video samples must share a single presentation time base")
+    count = len(records)
+    if count > max_samples:
+        raise ValueError("video window exceeds max_samples")
+    if not count:
+        raise ValueError("video window contains no presentation samples")
+    bytes_per_pixel = {"bgr24": 3, "gray": 1, None: 0}[pixel_format]
+    if len(decoded.stdout) != count * width * height * bytes_per_pixel or any(
+        (int(index), int(w), int(h)) != (i, width, height) or (pixel_format is not None and fmt != pixel_format)
+        for i, (index, _, fmt, w, h) in enumerate(records)
+    ):
+        raise ValueError("decoded video pixels and presentation samples must match the calibrated image size")
+    # Match the select filter's conversion from ticks to seconds.
+    seconds_per_tick = float(Fraction(bases[0]))
+    times = tuple(int(pts) * seconds_per_tick for _, pts, _, _, _ in records)
+    if not (start <= times[0] <= times[-1] < end) or any(a >= b for a, b in zip(times, times[1:])):
+        raise ValueError("video presentation times must be strictly increasing within the source window")
+    return times, decoded.stdout
+
+
+def video_presentation_times(path, *, image_size, window_s, max_samples=120):
+    """Return native exposure times in a half-open source window without exporting pixels."""
+    if len(image_size) != 2 or any(type(value) is not int or value < 2 for value in image_size):
+        raise ValueError("image size must contain two integer dimensions")
+    times, _ = _decode_presentation(path, image_size, window_s, 1, max_samples, None)
+    return times
+
+
 def court_view_from_video(
     path, *, intrinsics, image_size, window_s, offset_s, motion_size=(160, 90), stride=1,
     max_samples=120, support_layout=None, auto_initialize=False,
@@ -70,9 +127,6 @@ def court_view_from_video(
     """
     import cv2
 
-    start, end = map(float, window_s)
-    if not (isfinite(start) and isfinite(end) and 0 <= start < end):
-        raise ValueError("video window must be finite, increasing and nonnegative")
     width, height = image_size
     proxy_width, proxy_height = motion_size
     if (
@@ -80,50 +134,13 @@ def court_view_from_video(
         or proxy_width > width or proxy_height > height
     ):
         raise ValueError("image and motion sizes must be integer dimensions with no proxy upscaling")
-    if type(stride) is not int or type(max_samples) is not int or min(stride, max_samples) < 1:
-        raise ValueError("stride and max_samples must be positive integers")
-
-    # showinfo runs on the very frames sent to rawvideo, before any muxer time
-    # conversion. Parse ticks plus the filter time base, not rounded pts_time.
-    # Seek to an earlier whole second. Leave room for trim's rounding to
-    # decoder ticks, and apply the exact window before counting the stride.
     color = detect_balls is not None or detect_players is not None
     pixel_format = "bgr24" if color else "gray"
-    bytes_per_pixel = 3 if color else 1
-    filters = (
-        f"trim=end={ceil(end) + 1},select='gte(t,{start})*lt(t,{end})',"
-        f"select='not(mod(n,{stride}))',format={pixel_format},showinfo=checksum=0"
-    )
-    seek = ["-ss", str(floor(start))] if start >= 1 else []
-    decoded = subprocess.run([
-        ffmpeg_bin(), "-nostdin", "-hide_banner", "-loglevel", "info", "-xerror",
-        "-copyts", "-start_at_zero", "-noautorotate", *seek, "-i", os.fspath(path), "-map", "0:v:0",
-        "-vf", filters, "-fps_mode", "passthrough", "-frames:v", str(max_samples + 1),
-        "-c:v", "rawvideo", "-threads:v", "1", "-f", "rawvideo", "pipe:1",
-    ], check=True, capture_output=True)
-    log = decoded.stderr.decode(errors="replace")
-    bases = _TIME_BASE.findall(log)
-    records = _FRAME.findall(log)
-    if len(bases) != 1 or bases[0].endswith("/0"):
-        raise ValueError("video samples must share a single presentation time base")
-    count = len(records)
-    if count > max_samples:
-        raise ValueError("video window exceeds max_samples")
-    if count == 0:
-        raise ValueError("video window contains no presentation samples")
-    if len(decoded.stdout) != count * width * height * bytes_per_pixel or any(
-        (int(index), fmt, int(w), int(h)) != (i, pixel_format, width, height)
-        for i, (index, _, fmt, w, h) in enumerate(records)
-    ):
-        raise ValueError("decoded video pixels and presentation samples must match the calibrated image size")
-    # Match the select filter's conversion from ticks to seconds.
-    seconds_per_tick = float(Fraction(bases[0]))
-    times = tuple(int(pts) * seconds_per_tick for _, pts, _, _, _ in records)
-    if not (start <= times[0] <= times[-1] < end) or any(a >= b for a, b in zip(times, times[1:])):
-        raise ValueError("video presentation times must be strictly increasing within the source window")
+    times, pixels = _decode_presentation(path, image_size, window_s, stride, max_samples, pixel_format)
+    count = len(times)
 
     shape = (count, height, width, 3) if color else (count, height, width)
-    frames = np.frombuffer(decoded.stdout, dtype=np.uint8).reshape(shape)
+    frames = np.frombuffer(pixels, dtype=np.uint8).reshape(shape)
     frames.flags.writeable = False
     detections = detect_balls(times, frames) if detect_balls is not None else (None,) * count
     if len(detections) != count:

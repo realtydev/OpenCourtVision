@@ -253,3 +253,19 @@ def test_decoded_player_boxes_reach_format_inference(tmp_path):
     assert view.samples[0].ball_px == (4., 5.)
     result = reconstruct_court(view, view, configured_format="doubles")
     assert result.first.observed_format == result.tennis_format == "singles"
+
+
+def test_presentation_times_without_raw_pixels_match_delayed_native_decode(delayed_video):
+    from opencourtvision.research.unconstrained.court_video import video_presentation_times
+
+    path, _ = delayed_video
+    window = (1.40001, 2.01)
+    expected = tuple(s.t_s for s in _view(path, window_s=window).samples)
+    times = video_presentation_times(path, image_size=SIZE, window_s=window)
+
+    assert times == expected
+    assert times == pytest.approx([1.6, 1.7, 1.9, 2.])
+    with pytest.raises(ValueError, match="max_samples"):
+        video_presentation_times(path, image_size=SIZE, window_s=window, max_samples=3)
+    with pytest.raises(ValueError, match="image size"):
+        video_presentation_times(path, image_size=SIZE[::-1], window_s=window)

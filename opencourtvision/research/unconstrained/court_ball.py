@@ -40,6 +40,18 @@ def ball_engine_positions(engine, times, frames, *, min_confidence=0.6, cadence_
     return [tuple(map(float, xy)) if use else None for xy, use in zip(positions, valid)]
 
 
+def _validate_native_cadence(times_s, fps, frame_count):
+    times = np.asarray(times_s, dtype=float)
+    if not np.isfinite(fps) or fps <= 0:
+        raise ValueError("source fps must be finite and positive")
+    if times.shape != (frame_count,) or not len(times) or not np.isfinite(times).all():
+        raise ValueError("provide one finite presentation time per frame")
+    expected = times[0] + np.arange(len(times)) / fps
+    if (np.diff(times) <= 0).any() or (np.abs(times - expected) > min(0.001, 0.49 / fps)).any():
+        raise ValueError("presentation times must match the configured source cadence")
+    return times
+
+
 def track_native(tracker, frames, times_s, camera, config, *, far_pass=False, batch=8):
     """Fit checked flights to HeatNet candidates on one fixed-camera source window.
 
@@ -53,15 +65,7 @@ def track_native(tracker, frames, times_s, camera, config, *, far_pass=False, ba
     fit. Both arms return the normal physics3d result and original exposure
     times. See conf for measured inliers versus model-filled positions.
     """
-    times = np.asarray(times_s, dtype=float)
-    fps = config.fps
-    if not np.isfinite(fps) or fps <= 0:
-        raise ValueError("source fps must be finite and positive")
-    if times.shape != (len(frames),) or not len(times) or not np.isfinite(times).all():
-        raise ValueError("provide one finite presentation time per frame")
-    expected = times[0] + np.arange(len(times)) / fps
-    if (np.diff(times) <= 0).any() or (np.abs(times - expected) > min(0.001, 0.49 / fps)).any():
-        raise ValueError("presentation times must match the configured source cadence")
+    times = _validate_native_cadence(times_s, config.fps, len(frames))
     width, height = camera.image_size
     if any(frame.shape != (height, width, 3) or frame.dtype != np.uint8 for frame in frames):
         raise ValueError("frames must be native BGR pixels matching the calibrated image size")
