@@ -4,6 +4,7 @@ import json
 import math
 import os
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -141,6 +142,57 @@ def test_next_server_fixes_a_wrong_point_guess():
     assert independent_guess(ev)[3] == "B"
     d = decode(ev, TENNIS, first_server="A", ends0=0)
     assert d.winners[3] == "A" and d.confidence[3] > 0.9
+
+
+@pytest.mark.parametrize(("field", "value", "unknown_prior"), [("server", "B", "first_server"), ("ends", 0, "ends0")])
+def test_soft_cue_after_third_game_can_flip_a_weak_point(field, value, unknown_prior):
+    # Two completed games establish 1-1. A leads the third 40-0, but the ball evidence leans B on game point.
+    evidence = [PointEvidence(confirmed=w) for w in "AAAABBBB"] + [PointEvidence(p_a=0.98)] * 3
+    evidence += [PointEvidence(p_a=0.45), PointEvidence(p_a=0.30), PointEvidence(p_a=0.20)]
+    game_point = 11
+    following = game_point + 1
+    start = dict(first_server="A", ends0=0)
+    before_game_point = ScoreState(games=(1, 1), pts=(3, 0), server="A", ends=1)
+    if_b_won = ScoreState(games=(1, 1), pts=(3, 1), server="A", ends=1)
+    if_a_won = ScoreState(games=(2, 1), server="B", ends=0)
+
+    no_cue = decode(evidence, TENNIS, **start)
+    assert independent_guess(evidence)[game_point] == no_cue.winners[game_point] == "B"
+    assert no_cue.p_a[game_point] == pytest.approx(0.45)
+    assert no_cue.states[game_point:following + 1] == [before_game_point, if_b_won]
+
+    def with_cue(acc, p_src=1.0):
+        case = evidence.copy()
+        case[following] = replace(case[following], **{field: Obs(value, acc, p_src=p_src)})
+        return case
+
+    neutral = decode(with_cue(0.5), TENNIS, **start)
+    assert neutral.winners == no_cue.winners
+    assert neutral.p_a == pytest.approx(no_cue.p_a)
+
+    unanchored = decode(with_cue(0.65), TENNIS, **{**start, unknown_prior: None})
+    assert unanchored.winners[game_point] == "B"
+    assert unanchored.p_a[game_point] == pytest.approx(no_cue.p_a[game_point])
+
+    low_source = decode(with_cue(0.65, p_src=0.05), TENNIS, **start)
+    assert low_source.winners[game_point] == "B"
+    assert no_cue.p_a[game_point] < low_source.p_a[game_point] < 0.5
+
+    corrected = decode(with_cue(0.65), TENNIS, **start)
+    assert corrected.winners == list("AAAABBBBAAAABB")
+    assert corrected.p_a[game_point] > 0.55
+    assert corrected.states[8] == ScoreState(games=(1, 1), server="A", ends=1)
+    assert corrected.states[game_point:following + 2] == [before_game_point, if_a_won, replace(if_a_won, pts=(0, 1))]
+    assert corrected.states == replay(corrected.winners, TENNIS, **start)
+
+    locked_evidence = with_cue(0.99)
+    locked_evidence[game_point] = replace(locked_evidence[game_point], confirmed="B")
+    locked = decode(locked_evidence, TENNIS, **start)
+    assert locked.winners[game_point] == "B"
+    assert locked.confidence[game_point] == pytest.approx(1.0)
+    assert locked.p_a[game_point] == pytest.approx(0.0)
+    assert locked.states[game_point:following + 1] == [before_game_point, if_b_won]
+    assert locked.states == replay(locked.winners, TENNIS, **start)
 
 
 def test_spoken_call_fixes_a_wrong_point_guess():
