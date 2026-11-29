@@ -8,13 +8,8 @@ already has, and they are never bundled.
 import os
 from pathlib import Path
 
-BLOCKED_WEIGHTS = frozenset({
-    "AGPL-3.0",
-    "GPL-3.0",
-    "no-license",
-    "research-only",
-    "non-commercial",
-})
+# SPDX identifiers used for the MIT, Apache-2.0 and BSD policy in CONTRIBUTING.md.
+_PERMISSIVE_LICENSES = frozenset({"MIT", "Apache-2.0", "0BSD", "BSD-2-Clause", "BSD-3-Clause"})
 _SCALAR = {"true": True, "false": False, "null": None, "~": None, "": None}
 
 
@@ -111,10 +106,15 @@ def prepare(model_id, weights_path=None, registry=None):
         raise RegistryError(
             f"{model_id} is not loaded by the public engine ({row.get('code_license')})"
         )
-    if row.get("weights_license") in BLOCKED_WEIGHTS:
-        raise RegistryError(
-            f"{model_id} weights ({row.get('weights_license')}) cannot be loaded by the public engine"
-        )
+    code_license = row.get("code_license")
+    if code_license not in _PERMISSIVE_LICENSES:
+        raise RegistryError(f"{model_id} code licence ({code_license}) is outside the public engine policy")
+    weights_license = row.get("weights_license")
+    if weights_license == "unclear":
+        if row.get("public_bundle"):
+            raise RegistryError(f"{model_id} unclear weights cannot be bundled")
+    elif weights_license not in _PERMISSIVE_LICENSES:
+        raise RegistryError(f"{model_id} weights licence ({weights_license}) is outside the public engine policy")
     path = weights_path or (os.environ.get(row["byo_env"]) if row.get("byo_env") else None)
     if not path:
         return {"id": model_id, "weights": None, "code_license": row["code_license"],
