@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from opencourtvision.api.match_report import classify_line_distance  # noqa: E402
+from opencourtvision.api import match_report  # noqa: E402
 from opencourtvision.scoring.formats import game_point_state, get_format  # noqa: E402
 from opencourtvision.scoring.rules import ScoreState, advance, initial_state, score_call, serve_side  # noqa: E402
 
@@ -60,7 +60,7 @@ def image_of(x_m, y_m, length_m, width_m):
 
 
 def line_call_row(call_id, point_id, bounce_id, line, distance, image=None, court=None):
-    call, band = classify_line_distance(distance)
+    call, band = match_report.classify_line_distance(distance)
     return {
         "id": call_id, "point_id": point_id, "bounce_id": bounce_id,
         "call": call, "band": band, "line": line, "distance_to_line_m": distance,
