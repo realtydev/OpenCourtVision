@@ -1,4 +1,4 @@
-"""Score tracking from spoken callouts (English + Spanish keywords).
+"""Score tracking from spoken callouts (English, Spanish, and mixed phrases).
 
 Players call the score before serving. We transcribe the quiet window before each rally (mlx-whisper on
 Apple Silicon), parse the callout, and follow the score point by point, flagging callouts that are not
@@ -8,62 +8,69 @@ import json
 import os
 import re
 import subprocess
+import unicodedata
+from functools import lru_cache
 
 from .. import privacy
 from ..detection.audio import read_wav
 from ..ffmpeg import ffmpeg_bin
 from ..utils import hms
+from .formats import get_format
+from .rules import ScoreState, advance, canonical_call
 
 DEFAULT_MODEL = os.environ.get("OCV_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 
 NUM = {"love": 0, "nada": 0, "zero": 0, "cero": 0, "fifteen": 15, "quince": 15, "thirty": 30, "treinta": 30,
        "forty": 40, "cuarenta": 40}
 PIDX = {0: 0, 15: 1, 30: 2, 40: 3}
-DIGITS = {"0", "00", "15", "30", "40"}
-
+NUM.update({token: int(token) for token in ("0", "00", "15", "30", "40")})
 
 ORD = {"1": 1, "one": 1, "uno": 1, "una": 1, "first": 1, "primera": 1, "primer": 1, "2": 2, "two": 2, "dos": 2, "second": 2,
        "segunda": 2, "segundo": 2, "3": 3, "three": 3, "tres": 3, "third": 3, "tercera": 3, "tercer": 3}
 _ORDW = "|".join(sorted(ORD, key=len, reverse=True))
+_NUMW = "|".join(sorted(NUM, key=len, reverse=True))
+_SIDE = "in|out|server|receiver|resto|saque|restador|servidor"
+_SIDE_ALIASES = {"restador": "resto", "servidor": "saque"}
+_DECIDING = {"star point": "star", "punto estrella": "star", "punto de estrella": "star",
+             "golden point": "golden", "punto de oro": "golden", "punto oro": "golden"}
+_ANNOUNCEMENT = re.compile(r"^(?:(?:the )?score(?: is)?|(?:el )?marcador(?: es)?)[ :]+")
+_SEPARATOR = r" +| *[-‐‑‒–—−,] *|\. +"
+_PAIR = re.compile(rf"({_NUMW})(?:{_SEPARATOR}| +(?:a|to) +)({_NUMW})")
+_EQUAL = re.compile(rf"({_NUMW})(?:{_SEPARATOR})(?:all|iguales|todas|todos)")
+_DEUCE_AFTER = re.compile(rf"(?:deuce|iguales|cuarenta iguales|40 iguales) +(?:(?:no\.?|nº|número|numero|number|n\.?) *)?({_ORDW})")
+_DEUCE_BEFORE = re.compile(rf"({_ORDW}) (?:deuce|iguales)")
+_ADVANTAGE = re.compile(rf"(?:ad|advantage|ventaja)(?: ({_ORDW}))?(?:(?: +| *, *)(?:al |del )?({_SIDE}))?")
+_TENNIS = get_format("tennis", "advantage")
 
 
 def parse_callout(text):
-    """Spoken score call -> one of
-      ('deciding', 'golden' | 'star')       "punto de oro", "golden point" | "star point", "punto estrella", "punto de estrella"
-      ('deuce_n', n)                        padel Star Point deuces: "deuce 1/2/3", "iguales dos", "deuce three"
-      ('ad_n', (n, side or None))           "ventaja 1", "advantage two receiver", "ventaja dos resto"
-      ('deuce', None) | ('ad', side)        unnumbered deuce / advantage ("deuce", "iguales", "cuarenta iguales", "ad in", "ventaja resto")
-      ('pts', (server, receiver))           "thirty fifteen", "quince iguales" (= 15-15), "thirty all"
-      None"""
-    t = text.lower()
-    if re.search(r"\b(star point|punto (de )?estrella)\b", t):
-        return ("deciding", "star")
-    if re.search(r"\b(punto de oro|golden point|punto oro)\b", t):
-        return ("deciding", "golden")
-    m = re.search(rf"\b(deuce|iguales|cuarenta iguales)\b\s*(?:n(?:o|º|umber|úmero)?\.?\s*)?({_ORDW})\b", t) or \
-        re.search(rf"\b({_ORDW})\s+(deuce|iguales)\b", t)
+    """Parse a single adjacent score phrase in server-first order.
+
+    Return pts, deuce, ad, or a numbered/deciding padel call in the existing
+    tuple format. Ignore score-like fragments embedded in ordinary speech.
+    Numeric scores and either language can be combined within one phrase.
+    """
+    t = " ".join(unicodedata.normalize("NFC", text).casefold().split())
+    t = _ANNOUNCEMENT.sub("", t.strip(" .!?…¡¿,;:\"'()[]“”‘’"))
+    if t in _DECIDING:
+        return ("deciding", _DECIDING[t])
+    m = _DEUCE_AFTER.fullmatch(t) or _DEUCE_BEFORE.fullmatch(t)
     if m:
-        n = ORD[m.group(2)] if m.group(2) in ORD else ORD[m.group(1)]
-        return ("deuce_n", n)
-    m = re.search(rf"\b(ad(?:vantage)?|ventaja)\b\s*({_ORDW})\b\s*(in|out|server|receiver|resto|saque)?", t)
+        return ("deuce_n", ORD[m[1]])
+    m = _ADVANTAGE.fullmatch(t)
     if m:
-        return ("ad_n", (ORD[m.group(2)], m.group(3)))
-    # Whisper usually writes tennis scores as digits ("30-15", "15 all", "15-0"): accept 0/15/30/40 as numerals too.
-    ws = [NUM[w] if w in NUM else int(w) for w in re.findall(r"[a-záéíóúñ]+|\d+", t) if w in NUM or w in DIGITS]
-    if len(ws) == 1 and ws[0] != 40 and re.search(r"\b(all|iguales|todas)\b", t):
-        return ("pts", (ws[0], ws[0]))                       # "quince iguales", "treinta todas", "thirty all"
-    if re.search(r"\b(deuce|iguales|cuarenta iguales)\b", t):
+        side = _SIDE_ALIASES.get(m[2], m[2])
+        return ("ad_n", (ORD[m[1]], side)) if m[1] else ("ad", side)
+    if t in ("deuce", "iguales"):
         return ("deuce", None)
-    m = re.search(r"\b(ad(vantage)?|ventaja)\b\s*(in|out|server|receiver|resto|saque)?", t)
+    m = _PAIR.fullmatch(t)
     if m:
-        return ("ad", m.group(3))
-    if len(ws) >= 2 and ws[0] == ws[1] == 40:
-        return ("deuce", None)                              # "forty forty", "40-40"
-    if len(ws) >= 2:
-        return ("pts", (ws[0], ws[1]))
-    if len(ws) == 1 and ws[0] == 40 and re.search(r"\b(all|todas)\b", t):
-        return ("deuce", None)                              # "forty all", "cuarenta todas"
-    return None
+        score = (NUM[m[1]], NUM[m[2]])
+    elif m := _EQUAL.fullmatch(t):
+        score = (NUM[m[1]], NUM[m[1]])
+    else:
+        return None
+    return ("deuce", None) if score == (40, 40) else ("pts", score)
 
 
 def describe_call(p):
@@ -138,34 +145,89 @@ def transcribe_callouts(R, start, wav16k, workdir, model=DEFAULT_MODEL, run_stt=
     return C
 
 
+def _assign_calls(segs, C, start):
+    """Assign each cached call once, preferring the actual rally onset over padding."""
+    anchors = [[r["t0"] for r in (s.get("rallies") or ())] or [s["A"]] for s in segs]
+    windows = iter(sorted((s["A"] - 0.5, i) for i, s in enumerate(segs)))
+    opening = next(windows, None)
+    active, assigned = [], {}
+    for v in sorted(C.values(), key=lambda call: call["first_hit"]):
+        t = v["first_hit"]
+        if t < start - 1 or (parsed := parse_callout(v["text"])) is None:
+            continue
+        while opening is not None and opening[0] <= t:
+            active.append(opening[1])
+            opening = next(windows, None)
+        active = [i for i in active if t <= segs[i]["B"]]
+        owner = min(((abs(t - anchor), i, r) for i in active for r, anchor in enumerate(anchors[i])), default=None)
+        if owner is None:
+            continue
+        distance, i, rally = owner
+        # A call before a later rally in a merged clip is not its starting score.
+        if rally == 0 and (i not in assigned or distance < assigned[i][0]):
+            assigned[i] = (distance, v["text"], parsed)
+    return assigned
+
+
+def _regular_points(parsed):
+    kind, value = parsed
+    if kind == "pts":
+        return {(PIDX[value[0]], PIDX[value[1]])}
+    if kind == "deuce":
+        return {(3, 3)}
+    if kind == "ad":
+        direction = canonical_call(parsed)
+        if direction is None:
+            return {(4, 3), (3, 4)}
+        return {(4, 3) if direction == "ad in" else (3, 4)}
+    return set()
+
+
+@lru_cache(maxsize=32)
+def _next_regular_points(points):
+    """Use shared scoring rules, projected to server-first regular-game points."""
+    before = ScoreState(pts=points)
+    successors = (advance(before, winner, _TENNIS) for winner in ("A", "B"))
+    return frozenset(state.pts if state.server == "A" else state.pts[::-1] for state in successors)
+
+
+def _reachable(before, after, point_candidates):
+    for optional in point_candidates:
+        following = set().union(*(_next_regular_points(points) for points in before))
+        before = before | following if optional else following
+    return not before.isdisjoint(after)
+
+
 def score_timeline(segs, C, start):
-    """Follow spoken callouts (server-first). A callout = score BEFORE the next point. Resync on every callout;
-    flag a discrepancy when a callout is not reachable from the previous one given the points played in between."""
-    calls = []
-    for v in C.values():
-        p = parse_callout(v["text"])
-        if p and v["first_hit"] >= start - 1:
-            calls.append((v["first_hit"], v["text"], p))
-    rows, last = [], None
+    """Show score calls before each clip and flag impossible regular-tennis progressions.
+
+    Ordinary rallies contribute one point each. A fault-like or single-hit
+    candidate may have been a fault or a point. Numbered padel and deciding
+    calls still display, but break standard-tennis comparison. The check has
+    no set score or tiebreak context and never chooses point winners.
+    """
+    segs = list(segs)
+    calls = _assign_calls(segs, C, start)
+    rows, last, point_candidates = [], None, []
     for i, s in enumerate(segs):
-        c = next((x for x in calls if s["A"] - 0.5 <= x[0] <= s["B"]), None)
         row = dict(point=i + 1, start=s["A"], callout="", score_before="?", conf="none", flag="")
-        if c:
-            _, txt, (kind, val) = c
+        if i in calls:
+            _, txt, parsed = calls[i]
+            kind, val = parsed
             row["callout"] = txt.replace('"', "'")
             row["conf"] = "callout"
-            if kind == "pts":
-                row["score_before"] = f"{val[0]}-{val[1]} (server first)"
-                cur = (PIDX.get(val[0]), PIDX.get(val[1]))
-                if last and None not in cur and None not in last[1]:
-                    played = i - last[0]
-                    need = (cur[0] - last[1][0]) + (cur[1] - last[1][1])
-                    if need < 0 or need > played:
-                        row["flag"] = f"discrepancy: needs {need} points since point {last[0] + 1}, {played} played (new game or human scoring error?)"
-                last = (i, cur)
-            else:
-                row["score_before"] = describe_call((kind, val))
-                last = None
+            row["score_before"] = f"{val[0]}-{val[1]} (server first)" if kind == "pts" else describe_call(parsed)
+            current = _regular_points(parsed)
+            if current and last and not _reachable(last[1], current, point_candidates):
+                maximum = len(point_candidates)
+                minimum = maximum - sum(point_candidates)
+                played = str(maximum) if minimum == maximum else f"{minimum}-{maximum}"
+                row["flag"] = f"discrepancy: score unreachable from point {last[0] + 1} over {played} possible played points"
+            last = (i, current) if current else None
+            point_candidates = []
+        if last:
+            optional = bool(s.get("fault_like") or s.get("serve_only"))
+            point_candidates.extend(optional or r.get("hits") == 1 for r in s.get("rallies") or [s])
         rows.append(row)
     return rows
 
