@@ -203,8 +203,10 @@ def run(A):
     # Callouts are a cross-check on the replayed score, never its source.
     tl = score_timeline(segs, C, start, fmt=score_format)
     write_score_csv(tl, P("score_timeline.csv"))
-    mismatches = cross_check_callouts(replayed, [dict(point=r["point"], text=r["callout"]) for r in tl
-                                                 if r["callout"]])
+    mismatches = cross_check_callouts(
+        replayed, [dict(point=r["point"], text=r["callout"]) for r in tl if r["callout"]],
+        fmt=score_format, segs=segs,
+    )
     chk["callouts_matched"] = sum(r["conf"] == "callout" for r in tl)
     chk["discrepancies"] = [(r["point"], hms(r["start"]), r["flag"]) for r in tl if r["flag"]]
     ends = [segs[c[0] - 1]["B"] for c in games["changeover_gaps"]]

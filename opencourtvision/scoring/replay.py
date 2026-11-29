@@ -82,19 +82,27 @@ def final_score(winners, fmt=None, first_server="A"):
                 done=last["done"], confidence=round(conf, 3), measured=True, reason=None)
 
 
-def cross_check_callouts(rows, callouts, fmt=None):
+def cross_check_callouts(rows, callouts, fmt=None, *, segs=None):
     """Compare heard score callouts against the replayed score_before. Callouts are a cross-check only.
 
-    `callouts`: iterable of dicts with point (1-based) and text (heard callout). Returns mismatches:
-    dict(point, heard, expected, note). A callout that cannot be parsed into a comparable score is
-    skipped, not counted as a mismatch. Nothing here changes any score.
+    Callouts carry a 1-based point number and heard text. With `segs`, the numbers identify original
+    segments and are translated to replay points, skipping first-serve faults. Only independently
+    verified before-scores are comparable, including the before-score of the first unresolved point.
+    Returned mismatches carry the replay point number. Nothing here changes any score.
     """
     fmt = fmt or get_format("tennis", "advantage")
     by_point = {r["point"]: r for r in rows}
+    segment_points = None
+    if segs is not None:
+        scored = (i for i, seg in enumerate(segs, 1) if not _is_first_serve_fault(seg))
+        segment_points = {segment: point for point, segment in enumerate(scored, 1)}
     out = []
     for c in callouts or []:
-        row = by_point.get(c.get("point"))
-        if row is None:
+        point = c.get("point")
+        if segment_points is not None:
+            point = segment_points.get(point)
+        row = by_point.get(point)
+        if row is None or not (row["verified"] or row["note"] == "winner_unknown"):
             continue
         parsed = parse_callout(c.get("text") or "")
         if parsed is None:
@@ -106,7 +114,7 @@ def cross_check_callouts(rows, callouts, fmt=None):
             continue
         expected = row["score_before"]["call"]
         if expected is not None and call != expected:
-            out.append(dict(point=c["point"], heard=c.get("text"), expected=expected,
+            out.append(dict(point=point, heard=c.get("text"), expected=expected,
                             note=f"callout says {call}, replayed score before the point is {expected}"))
     return out
 
