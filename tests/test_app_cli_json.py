@@ -69,6 +69,7 @@ def test_points_from_segments_copies_winner_and_serve(tmp_path):
     assert pts[0]["serve_outcome"] == "ace" and pts[0]["serve_outcome_confidence"] == pytest.approx(0.9)
     assert pts[1]["winner"] is None and pts[1]["winner_confidence"] == 0.0
     assert pts[1]["serve_outcome"] == "fault"
+    assert pts[1]["last_hit"] == 24.0  # Legacy CSV without last_hit_s.
 
 
 def test_analyze_stdout_is_pure_json(tmp_path, monkeypatch, capsys):
@@ -216,3 +217,26 @@ def test_real_api_uses_declared_server_for_serve_winners_and_replay(
     assert pipeline_report["final_score_measured"]["server"] == first_server
     session = json.loads((work / "session.json").read_text())
     assert session.get("first_server", "A") == first_server
+
+
+def test_match_session_roundtrips_native_contact_times(match_with_cached_calls, monkeypatch):
+    from opencourtvision import api
+    from opencourtvision.editloop import segment
+
+    video, work = match_with_cached_calls
+
+    def segment_rows(*args, **kwargs):
+        return [
+            dict(A=8., B=18., rallies=[dict(t0=10.123, t1=11.0, hits=2), dict(t0=13.0, t1=14.736, hits=3)],
+                 hits=5, fault_like=False, serve_only=False, gap_after=5.),
+            dict(A=20., B=27., rallies=[dict(t0=22.426, t1=22.426, hits=1)], hits=1, fault_like=False,
+                 serve_only=True, gap_after=0.),
+        ]
+
+    monkeypatch.setattr(segment, "segment_match", segment_rows)
+    match = api.analyze(str(video), {"engine": "real", "work": str(work)})
+    expected = [(10.123, 14.736), (22.426, 22.426)]
+    assert [(point["first_hit"], point["last_hit"]) for point in match.points] == expected
+    assert [(point["A"], point["B"]) for point in match.points] == [(8., 18.), (20., 27.)]
+    with (work / "segments.csv").open(newline="") as handle:
+        assert [(float(row["first_hit_s"]), float(row["last_hit_s"])) for row in csv.DictReader(handle)] == expected
