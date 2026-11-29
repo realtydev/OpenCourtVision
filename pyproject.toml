@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,8 +7,17 @@ name = "opencourtvision"
 version = "0.1.0"
 description = "Multimodal (audio + vision) tools that turn fixed-camera tennis match videos into point cuts, highlights, score timelines and 9:16 reels."
 readme = "README.md"
-license = { text = "MIT" }
-classifiers = ["License :: OSI Approved :: MIT License"]
+license = "MIT AND OFL-1.1"
+license-files = [
+    "LICENSE",
+    "LICENSE-MODELS-DATA",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.md",
+    "opencourtvision/ball/LICENSE.tennis-vision",
+    "opencourtvision/ball/_vendor/tracknetv3/LICENSE",
+    "opencourtvision/players/_vendor/osnet/LICENSE",
+    "opencourtvision/style/presets/vamos_clean_v1/fonts/OFL-*.txt",
+]
 authors = [{ name = "Antony Vo" }]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
