@@ -12,6 +12,14 @@ That is the path the phases below trace: accurate scoring and video segmentation
 
 The beachhead audience is **tennis YouTubers and content creators**: the person with a camera and a YouTube channel gets broadcast-level output with minimal input. That is the concrete expression of this vision.
 
+## Sports in scope
+
+Tennis, padel, and pickleball from the start — padel and pickleball are in scope right away, not a later expansion; too big to leave behind. Phase ordering does not change, but the sports scope is explicit from day one.
+
+- **Court geometry differs:** padel has walls and glass, pickleball has a smaller court — calibration and tracking have to handle each.
+- **Scoring differs:** padel scoring is tennis-like; pickleball scoring differs from tennis.
+- **Existing work counts:** the pickleball court-geometry work (issues #150–153) is part of this.
+
 OCV should feel like a modern coaching partner, not a research tool with a form around it.
 
 - A **coach-style assistant** you can ask about your match. Answers are grounded in that match's events and stats, and they cite points with timestamps so you can jump to the rally.
@@ -182,6 +190,16 @@ The likely model — not a final decision: a free service supported by ads and b
 - **Store / marketplace (later):** OCV hosts a marketplace where tennis brands sell products to its players, as part of network monetization. No commission rates or vendors specified here — just the shape.
 
 Open question for later: where ads live. The hosted feed/service is where ads would go; the local-only UI stays ad-free.
+
+## Considerations and risks
+
+Things to do right, not to solve now. Each is a named risk with the intended approach.
+
+- **Consent and privacy for the feed (biggest legal and trust risk).** Recording a match captures opponents, bystanders, sometimes kids at a club. Private by default, clear consent before anything goes public, and a takedown path. OCV's edge over SwingVision here: local by default, explicit opt-in sharing, and a real consent step before anything leaves the device — SwingVision only has an "ask before recording" guideline with no technical enforcement.
+- **Moderation and leaderboard gaming.** Once points and a leaderboard exist, people will farm them — spam labels, gaming consensus, junk uploads. The consensus system must be resistant to that from the start.
+- **Cold start.** The network needs content before it has users, and the models need labels before they're good. Seed explicitly: the April 24 sample match, Call the Point, and a few early creators.
+- **Competition.** SwingVision and PlaySight already do AI tennis analysis. Differentiators: open, local-first, and free.
+- **Who pays for compute.** BYO hosting covers storage, but transcoding and proxies for the feed still cost money. The premium tier has to cover that, or the free tier bleeds.
 
 ## Bring your own storage
 
