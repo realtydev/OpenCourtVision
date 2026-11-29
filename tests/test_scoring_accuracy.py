@@ -71,6 +71,33 @@ def test_mismatched_callout_never_overrides_replay():
     assert cross_check_callouts(rows, [dict(point=2, text="let's go")]) == []
 
 
+def test_callout_cross_check_only_uses_verified_before_scores():
+    rows = replay_points(["A", None, "B"])
+    callouts = [
+        dict(point=2, text="forty love"),
+        dict(point=3, text="thirty love"),
+    ]
+    mismatches = cross_check_callouts(rows, callouts)
+    assert [row["point"] for row in mismatches] == [2]
+
+
+def test_segment_callout_cross_check_skips_first_serve_fault():
+    segs = [
+        dict(winner="A"),
+        dict(serve_outcome="fault"),
+        dict(winner="A"),
+        dict(winner="B"),
+    ]
+    rows = replay_points(entries_from_segments(segs))
+    callouts = [
+        dict(point=2, text="forty love"),    # First-serve fault has no replay row.
+        dict(point=3, text="fifteen love"),  # Correct score before replay point 2.
+        dict(point=4, text="forty love"),    # Mismatch before replay point 3.
+    ]
+    mismatches = cross_check_callouts(rows, callouts, segs=segs)
+    assert [row["point"] for row in mismatches] == [3]
+    assert "30-0" in mismatches[0]["note"]
+
 def test_api_score_timeline_carries_winner_and_score_confidence():
     points = [
         dict(id=1, kind="point", first_hit=10.0, winner="A", winner_confidence=0.9),
