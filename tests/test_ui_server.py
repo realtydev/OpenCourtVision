@@ -104,6 +104,15 @@ def test_full_flow_register_analyze_labels(server):
     job = wait_job(base, json.loads(body)["job_id"])
     assert job["status"] == "done"
 
+    # a final score string is accepted; a boolean final is rejected
+    status, _, body = req(base, "POST", f"/api/matches/{match_id}/analyze",
+                          {"engine": "stub", "final": "6-4 6-3"})
+    assert status == 202, body
+    wait_job(base, json.loads(body)["job_id"])
+    status, _, _ = req(base, "POST", f"/api/matches/{match_id}/analyze",
+                       {"engine": "stub", "final": True})
+    assert status == 400
+
     status, _, body = req(base, "GET", f"/api/matches/{match_id}/points")
     assert status == 200
     points = json.loads(body)["points"]

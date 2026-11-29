@@ -626,13 +626,14 @@ async function registerPath(path) {
 
 async function startAnalyze() {
   if (!state.matchId) return;
+  const finalScore = $("finalInput").value.trim();
   const payload = {
-    final: $("finalCheckbox").checked,
     mode: $("modeSelect").value,
     sport: $("sportSelect").value,
     teams: [$("teamAInput").value || "A", $("teamBInput").value || "B"],
     first_server: $("firstServerSelect").value,
   };
+  if (finalScore) payload.final = finalScore;
   setStatus($("jobStatusLine"), "Starting analysis…", "info");
   $("analyzeBtn").disabled = true;
   try {

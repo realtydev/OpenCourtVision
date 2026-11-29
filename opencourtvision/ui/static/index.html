@@ -92,7 +92,10 @@
           <input type="text" id="teamBInput" value="B" autocomplete="off">
         </div>
       </div>
-      <label class="check-row"><input type="checkbox" id="finalCheckbox"> Final — treat this as the finished analysis run</label>
+      <div class="field">
+        <label for="finalInput">Final score (optional)</label>
+        <input type="text" id="finalInput" placeholder="e.g. 6-4 6-3" autocomplete="off">
+      </div>
       <div class="btn-row">
         <button type="submit" class="btn" id="analyzeBtn" disabled>Analyze</button>
         <button type="button" class="btn btn-danger" id="cancelJobBtn" disabled>Cancel job</button>
