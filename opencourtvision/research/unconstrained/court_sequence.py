@@ -10,7 +10,7 @@ from ...multi_angle.timeline import to_match_time
 from ...robust import camera_motion
 from .court_calibration import CourtPose, fit_view_timeline
 from .court_observations import CourtPoint, PlayerBoxFrame, ViewObservation, infer_tennis_format, tennis_format
-from .court_orientation import CourtOrientation, resolve_court_orientation
+from .court_orientation import CourtOrientation, _opposite_camera, resolve_court_orientation
 from .court_tracks import triangulate_tracks
 from .net_tape import NetTapeEstimate, detect_centre_tape
 
@@ -54,7 +54,7 @@ class CourtView:
 
 @dataclass(frozen=True)
 class ViewCalibration:
-    """Poses use local court coordinates and source seconds. Tape measurements use match seconds."""
+    """Poses use source seconds. Tape measurements use match seconds."""
 
     poses: tuple[CourtPose | None, ...]
     net_heights: tuple[NetTapeEstimate, ...]
@@ -115,8 +115,9 @@ def reconstruct_court(
 
     By default the views must already use the same court orientation. Set
     resolve_orientation when they can differ by a half turn. The first
-    view defines the 3D frame. An unresolved assignment withholds stereo
-    points while returning per-view poses in their local court frames.
+    view defines the 3D frame. A resolved assignment puts both pose timelines
+    and the 3D points in that frame. An unresolved assignment withholds
+    stereo points and returns the poses in their local court frames.
     """
     fallback = tennis_format(None, configured=configured_format)
     a, first_track = _calibrate_view(first)
@@ -127,6 +128,12 @@ def reconstruct_court(
     if resolve_orientation:
         orientation = resolve_court_orientation(first_track, second_track, **timing)
         points = orientation.points if orientation is not None else ()
+        if orientation is not None and orientation.second_rotated:
+            rotated_poses = {
+                pose: replace(pose, camera=_opposite_camera(pose.camera))
+                for pose in set(b.poses) if pose is not None
+            }
+            b = replace(b, poses=tuple(rotated_poses.get(pose) for pose in b.poses))
     else:
         points = tuple(triangulate_tracks(first_track, second_track, **timing))
     return CourtReconstruction(a, b, points, observed.pop() if len(observed) == 1 else fallback, orientation)

@@ -642,10 +642,10 @@ def test_stereo_recovers_local_court_seeds_after_motion_and_resolves_second_end(
     np.testing.assert_allclose([point.t_s for point in result.points], times[wanted], atol=1e-12)
     np.testing.assert_allclose([point.xyz_m for point in result.points], truth[wanted], atol=0.04)
 
-    # Per-view poses stay in their input-local convention, even after the relative end is resolved.
+    # The corrected pose also projects directly from the returned 3D frame.
     test_point = truth[90]
-    turned = (physics3d.COURT_W - test_point[0], physics3d.COURT_L - test_point[1], test_point[2])
-    np.testing.assert_allclose(result.second.poses[90].camera.project(turned), moved.project(test_point), atol=0.8)
+    np.testing.assert_allclose(result.second.poses[90].camera.project(test_point), moved.project(test_point), atol=0.8)
+    assert result.second.poses[91] is result.second.poses[90]
 
 
 def test_local_seed_reconstruction_withholds_stereo_when_either_end_is_plausible():

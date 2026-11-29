@@ -220,5 +220,6 @@ by a half turn, pass `resolve_orientation=True` and supply matched ball observat
 a verified clock bound. This runs the relative orientation check before publishing stereo
 points. An ambiguous or weak orientation leaves the points empty. With a resolved assignment,
 `result.orientation.second_rotated` records whether the second view required a half turn
-and the 3D points use the first view's coordinate frame. Each view's poses retain its own
-local convention and source clock.
+and the 3D points and both pose timelines use the first view's coordinate frame. Each view
+keeps its source-clock pose timestamps. If the assignment is unresolved, per-view poses
+are still available in their local coordinate frames.
