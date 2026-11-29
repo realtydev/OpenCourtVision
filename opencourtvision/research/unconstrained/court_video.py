@@ -3,7 +3,8 @@
 import os
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from fractions import Fraction
 from math import ceil, floor, isfinite
 
@@ -14,14 +15,18 @@ from .court_sequence import CourtSample, CourtView
 
 _TIME_BASE = re.compile(r"\[Parsed_showinfo_\d+ @ [^\]]+\] config in time_base: (\d+/\d+),")
 _FRAME = re.compile(
-    r"\[Parsed_showinfo_\d+ @ [^\]]+\] n:\s*(\d+) pts:\s*(-?\d+) pts_time:[^\n]+? fmt:gray [^\n]+? s:(\d+)x(\d+) "
+    r"\[Parsed_showinfo_\d+ @ [^\]]+\] n:\s*(\d+) pts:\s*(-?\d+) pts_time:[^\n]+? fmt:(\S+) [^\n]+? s:(\d+)x(\d+) "
 )
+
+
+BallDetector = Callable[[tuple[float, ...], np.ndarray], Sequence[tuple[float, float] | None] | np.ndarray]
 
 
 def court_view_from_video(
     path, *, intrinsics, image_size, window_s, offset_s, motion_size=(160, 90), stride=1,
     max_samples=120, support_layout=None, auto_initialize=False,
     observe: Callable[[float, np.ndarray], CourtSample] | None = None,
+    detect_balls: BallDetector | None = None,
 ):
     """Make one CourtView from an already-undistorted video and one source window.
 
@@ -33,6 +38,11 @@ def court_view_from_video(
     as observations. With no callback the view contains motion proxies alone.
     To initialize from pixels, set auto_initialize, supply the visible support
     layout, and return paint frames at selected initialization exposures.
+
+    Optional detect_balls receives the source timestamps and read-only BGR
+    frames in decoded order. Return one ball pixel or None per frame. Invalid
+    pixels are withheld. When using it, leave observe's ball_px unset. The
+    color path buffers three bytes per pixel instead of one.
 
     max_samples bounds the buffered output. Longer sections require an explicit
     larger limit or a shorter window. Presentation times still need an
@@ -57,9 +67,12 @@ def court_view_from_video(
     # conversion. Parse ticks plus the filter time base, not rounded pts_time.
     # Seek to an earlier whole second. Leave room for trim's rounding to
     # decoder ticks, and apply the exact window before counting the stride.
+    color = detect_balls is not None
+    pixel_format = "bgr24" if color else "gray"
+    bytes_per_pixel = 3 if color else 1
     filters = (
         f"trim=end={ceil(end) + 1},select='gte(t,{start})*lt(t,{end})',"
-        f"select='not(mod(n,{stride}))',format=gray,showinfo=checksum=0"
+        f"select='not(mod(n,{stride}))',format={pixel_format},showinfo=checksum=0"
     )
     seek = ["-ss", str(floor(start))] if start >= 1 else []
     decoded = subprocess.run([
@@ -78,30 +91,46 @@ def court_view_from_video(
         raise ValueError("video window exceeds max_samples")
     if count == 0:
         raise ValueError("video window contains no presentation samples")
-    if len(decoded.stdout) != count * width * height or any(
-        (int(index), int(w), int(h)) != (i, width, height)
-        for i, (index, _, w, h) in enumerate(records)
+    if len(decoded.stdout) != count * width * height * bytes_per_pixel or any(
+        (int(index), fmt, int(w), int(h)) != (i, pixel_format, width, height)
+        for i, (index, _, fmt, w, h) in enumerate(records)
     ):
         raise ValueError("decoded video pixels and presentation samples must match the calibrated image size")
     # Match the select filter's conversion from ticks to seconds.
     seconds_per_tick = float(Fraction(bases[0]))
-    times = [int(pts) * seconds_per_tick for _, pts, _, _ in records]
+    times = tuple(int(pts) * seconds_per_tick for _, pts, _, _, _ in records)
     if not (start <= times[0] <= times[-1] < end) or any(a >= b for a, b in zip(times, times[1:])):
         raise ValueError("video presentation times must be strictly increasing within the source window")
 
-    frames = np.frombuffer(decoded.stdout, dtype=np.uint8).reshape(count, height, width)
+    shape = (count, height, width, 3) if color else (count, height, width)
+    frames = np.frombuffer(decoded.stdout, dtype=np.uint8).reshape(shape)
+    frames.flags.writeable = False
+    detections = detect_balls(times, frames) if detect_balls is not None else (None,) * count
+    if len(detections) != count:
+        raise ValueError("ball detections must contain one row per decoded frame")
+
     proxies = np.empty((count, proxy_height, proxy_width), dtype=np.float32)
     samples = []
-    for i, (t_s, frame) in enumerate(zip(times, frames)):
+    for i, (t_s, frame, position) in enumerate(zip(times, frames, detections)):
+        if color:
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         proxies[i] = cv2.resize(frame, motion_size, interpolation=cv2.INTER_AREA)
         if observe is None:
             sample = CourtSample(t_s)
         else:
             # A callback may retain a frame. Give it independent storage so
             # keeping a selected paint/net image doesn't pin the decode buffer.
-            sample = observe(t_s, frame.copy())
+            sample = observe(t_s, frame if color else frame.copy())
             if not isinstance(sample, CourtSample) or sample.t_s != t_s:
                 raise ValueError("observations must use their decoded presentation timestamp")
+            if color and sample.ball_px is not None:
+                raise ValueError("leave observe's ball_px unset when using detect_balls")
+        if position is not None:
+            xy = np.asarray(position, dtype=float)
+            if xy.shape != (2,):
+                raise ValueError("each ball detection must contain two pixel coordinates or None")
+            if ((xy >= 0) & (xy < (width, height))).all():
+                sample = replace(sample, ball_px=(float(xy[0]), float(xy[1])))
         samples.append(sample)
     return CourtView(tuple(samples), proxies, intrinsics, image_size, offset_s, support_layout,
                      auto_initialize=auto_initialize)

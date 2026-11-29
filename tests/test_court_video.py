@@ -94,3 +94,71 @@ def test_unpaired_or_invalid_presentation_records_fail_closed(monkeypatch, ticks
     ))
     with pytest.raises(ValueError, match=error):
         _view("unused.mkv")
+
+
+def test_ball_detector_uses_same_frames_and_native_variable_timestamps(delayed_video):
+    path, originals = delayed_video
+    seen = []
+
+    def detect(times, frames):
+        seen.append(times)
+        assert not frames.flags.writeable
+        assert frames.shape == (3, 24, 32, 3)
+        for actual, expected in zip(frames, originals[[0, 3, 6]]):
+            np.testing.assert_array_equal(actual, cv2.cvtColor(expected, cv2.COLOR_GRAY2BGR))
+        return [(4., 7.), None, (8., 9.)]
+
+    view = _view(path, stride=2, detect_balls=detect, auto_initialize=True, support_layout="doubles",
+                 observe=lambda t, gray: CourtSample(t, paint_frame=gray))
+    assert view.auto_initialize and view.support_layout == "doubles"
+    assert seen == [pytest.approx((1.4, 1.7, 2.0))]
+    assert [s.ball_px for s in view.samples] == [(4., 7.), None, (8., 9.)]
+    for sample, expected in zip(view.samples, originals[[0, 3, 6]]):
+        assert sample.paint_frame.flags.owndata
+        np.testing.assert_array_equal(sample.paint_frame, expected)
+
+
+@pytest.mark.parametrize(("positions", "error"), [
+    ([(1, 2)], "one row per decoded frame"),
+    ([(1, 2), (3,), (4, 5)], "two pixel coordinates"),
+])
+def test_ball_detector_rejects_misaligned_or_malformed_rows(delayed_video, positions, error):
+    path, _ = delayed_video
+    with pytest.raises(ValueError, match=error):
+        _view(path, stride=2, detect_balls=lambda times, frames: positions)
+
+
+def test_ball_detector_withholds_invalid_coordinates_and_rejects_conflicting_observations(delayed_video):
+    path, _ = delayed_video
+    view = _view(path, stride=2, detect_balls=lambda times, frames: [(np.nan, 5), (32, 0), (0, 0)])
+    assert [s.ball_px for s in view.samples] == [None, None, (0., 0.)]
+
+    with pytest.raises(ValueError, match="leave observe's ball_px unset"):
+        _view(path, detect_balls=lambda times, frames: [None] * len(times),
+              observe=lambda t, gray: CourtSample(t, ball_px=(2., 3.)))
+
+
+def test_ball_engine_temporal_contract_and_confidence_filter():
+    from opencourtvision.research.unconstrained.court_ball import ball_engine_positions
+
+    class Engine:
+        fps = 30.
+        t0 = 1.4
+
+        def run(self, frames):
+            assert len(frames) == 4
+            return dict(pos=[[1, 2], [3, 4], [np.nan, 6], [7, 8]], conf=[.6, .3, .8, np.nan])
+
+    engine = Engine()
+    frames = np.zeros((4, 24, 32, 3), np.uint8)
+    assert ball_engine_positions(engine, (1.4, 1.433, 1.467, 1.5), frames) == [(1., 2.), None, None, None]
+
+    def must_not_run(frames):
+        pytest.fail("the ball engine must not run on mismatched cadence")
+
+    engine.run = must_not_run
+    with pytest.raises(ValueError, match="configured source cadence"):
+        ball_engine_positions(engine, (1.4, 1.433, 1.5, 1.533), frames)
+    engine.t0 = 0
+    with pytest.raises(ValueError, match="configured source cadence"):
+        ball_engine_positions(engine, (1.4, 1.433, 1.467, 1.5), frames)
