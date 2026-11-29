@@ -113,7 +113,57 @@ Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Order of work
 
 Each implementation phase should land as its own reviewable pull request with tests. Synthetic or already-committed fixtures only in CI. Real match footage and real-match labels stay out of the repository.
 
-Opt-in training-data contributions: planned, gated on a consent and privacy phase.
+Opt-in training-data contributions: planned, gated on approved consent text. Labels only, no video, into a private Hugging Face dataset under CC BY-NC 4.0. Completely separate from bring-your-own storage (see below).
+
+## Bring your own storage
+
+This section is **plan / design direction**, not a shipped feature. Nothing here is in the current app or in phase 1 `ocv ui` (which has not shipped yet).
+
+Local storage stays the default. Users who never enable a backend keep today's local-only behaviour. Opt-in only: connecting a cloud backend is a deliberate setting, off until the user turns it on.
+
+### Why
+
+OCV should be able to read and write match files in storage the user already has, without OCV hosting a copy of their footage. OCV will not run a storage service. The user's cloud account is theirs. The app only reads and writes where they point it.
+
+### Interface
+
+Pluggable backends share one storage interface, roughly:
+
+- `list`, `get`, `put`, `delete`
+- resumable upload for large objects
+- a content hash on stored objects, so the client can detect silent changes
+- a documented conflict policy (for example: last-writer-wins with a kept conflict copy, or user prompt). The exact policy will be chosen in the implementation PR and tested.
+
+### Backends
+
+- **Local** (default). Existing on-disk layout under `$OCV_DATA` or an explicit path. No network.
+- **S3-compatible** (first cloud increment): Cloudflare R2, Backblaze B2, AWS S3, MinIO. The user supplies the endpoint, bucket, region if needed, and access keys.
+- **Google Drive and Dropbox** (next): OAuth with PKCE on desktop and mobile. No client secrets in the repository.
+- **iCloud Drive** (with the Mac and iPhone apps): via the macOS/iOS file-system container, not a custom iCloud protocol.
+
+Dependencies must stay MIT-clean (MIT, Apache, BSD, or ISC). No AGPL. Prefer the official SDK for a backend, or plain HTTP, over a heavy unofficial wrapper.
+
+### Credentials
+
+OAuth tokens and user-supplied keys live only on the user's device, in the OS credential store: macOS/iOS Keychain, Windows Credential Manager, libsecret on Linux, Android Keystore. They must not appear in the repository, in plain-text config files, in logs, or on any OCV server (OCV does not run one for this).
+
+### What syncs
+
+When a backend is enabled, **derived outputs** sync by default: points, labels, reports, and highlights. **Original videos** are optional and off until the user chooses to include them. Objects stored this way are **private by default** (the user's bucket or folder, not a public OCV gallery).
+
+### Not a contribution path
+
+Bring-your-own storage is completely separate from opt-in training-data contribution. Connecting a backend never sends labels, video, or metadata to OCV.
+
+Opt-in contribution, when it exists, will be its own explicit consent step: labels only, no video, into a private Hugging Face dataset (decision of 29 November 2026), licensed CC BY-NC 4.0. It is not live until the consent text is approved. That path does not use the user's Drive, Dropbox, iCloud, or S3 bucket.
+
+### Phasing
+
+Lands after phase 1 `ocv ui`. Suggested order:
+
+1. Local (already the default) plus the common interface and an S3-compatible backend, with credentials in the OS keychain.
+2. Google Drive and Dropbox (OAuth + PKCE).
+3. iCloud Drive with the Mac and iPhone apps.
 
 ## AI architecture
 
