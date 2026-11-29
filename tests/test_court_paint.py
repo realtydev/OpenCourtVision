@@ -1372,3 +1372,36 @@ def test_court_recovery_requires_background_evidence_of_the_same_camera(scene):
     pose = initialize_court_pose_from_frame(fixed_frame, intrinsics=reference.K, t_s=0, support_layout="doubles")
     assert pose is not None
     assert recover_court_pose(fixed_frame, other_frame, pose, shift_px=(0, 0), t_s=4, support_layout="doubles") is None
+
+
+def test_reference_evaluator_reports_both_fixed_automatic_end_assignments(tmp_path, capsys):
+    import json
+
+    from benchmarks.eval_court_calibration import main
+
+    camera = physics3d.Camera.look_at((5.485, 40, 6), TARGET, 900, SIZE)
+    assert cv2.imwrite(str(tmp_path / "court.png"), render_cord_scene(camera, "doubles"))
+    fit = {name: camera.project(xyz).tolist() for name, xyz in COURT_LANDMARKS.items() if "singles" not in name}
+    held = {"near_centre_service": fit.pop("near_centre_service")}
+    manifest = tmp_path / "view.json"
+    manifest.write_text(json.dumps({
+        "intrinsics": camera.K.tolist(),
+        "image_size": list(SIZE),
+        "motion_image_size": [160, 90],
+        "samples": [
+            {"t_s": 0, "gray": "court.png", "fit": fit, "held_out": held},
+            {"t_s": 1, "gray": "court.png", "held_out": held},
+            {"t_s": 2, "gray": "court.png"},
+        ],
+    }))
+    main([str(manifest), "--support-layout", "doubles"])
+    output = capsys.readouterr().out
+    report = json.loads(output)
+    overall = report["cohorts"]["all"]
+    coverage = overall["automatic_local"]["covered_samples"]
+    assert 1 <= coverage <= 2
+    assert coverage == overall["automatic_half_turn"]["covered_samples"]
+    assert overall["automatic_local"]["p95_px"] > 50
+    assert overall["automatic_half_turn"]["p95_px"] < 1.0
+    assert overall["common"]["covered_samples"] >= 1
+    assert "court.png" not in output and "near_centre_service" not in output

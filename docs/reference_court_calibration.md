@@ -75,18 +75,40 @@ view's own intrinsics, frames and annotations.
   labels absent on these frames. Missing annotations alone do not make a frame
   unobservable.
 
+## Compare automatic calibration
+
+To include the current automatic initializer and motion-aware recovery, tell the
+evaluator which physical net supports are visible.
+
+```sh
+python benchmarks/eval_court_calibration.py /path/to/local/reference-view.json --support-layout doubles
+```
+
+The automatic timeline uses the grayscale pixels, intrinsics and motion estimates.
+The two manual comparison timelines use the supplied fit annotations. The support
+layout refers to the visible posts or sticks. Singles can be played on doubles posts.
+
+The automatic court frame has two valid end assignments. The report gives
+`automatic_local` for the solver's assignment and `automatic_half_turn` for the
+same timeline rotated 180 degrees about the court centre. Each assignment is fixed
+across the entire view and all cohorts. Use the independently known camera end
+to interpret the errors. Both assignments use the same fit decisions. Held-out
+points are reserved for scoring.
+
 ## Reading the report
 
-Both modes run the production timeline with the same motion estimates and
-manual fit rows. An eligible sample has at least one held-out landmark.
+The two manual modes run the production timeline with the same motion estimates
+and manual fit rows. An eligible sample has at least one held-out landmark.
 Coverage is the share of eligible samples with a pose that can project all
 their held-out landmarks in front of the camera. Poses that fail this test are
 counted as unusable. Each p50 and p95 pools Euclidean errors over covered
 landmarks in input-resolution pixels. Empty comparisons use `null`.
 
 Use the `common` counts and percentiles for comparisons over the exact same
-samples and landmarks when coverage differs. The per-mode denominators also
-show what each mode covered on its own. Compare `poses_on_unobservable`
+samples and landmarks when coverage differs. This intersection covers every
+mode in the report, including both end assignments when automatic calibration
+is requested. The per-mode denominators show what each mode covered on its
+own. Compare `poses_on_unobservable`
 with `unobservable_samples` to identify output where a pose should be withheld.
 The report does not choose a passing threshold. Agree on the required coverage
 and error for the reference match before using the results as a gate.
