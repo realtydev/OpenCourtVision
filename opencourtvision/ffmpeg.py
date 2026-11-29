@@ -28,6 +28,14 @@ def ffmpeg_bin():
     return _find("ffmpeg", "OCV_FFMPEG")
 
 
+def ffmpeg_prefix(niceness: int) -> list[str]:
+    """Run FFmpeg with Unix niceness, or directly on Windows."""
+    executable = ffmpeg_bin()
+    if sys.platform == "win32":
+        return [executable]
+    return ["nice", "-n", str(niceness), executable]
+
+
 def ffprobe_bin():
     return _find("ffprobe", "OCV_FFPROBE")
 

@@ -10,6 +10,7 @@ import tempfile
 
 import numpy as np
 
+from .. import ffmpeg
 from ..ffmpeg import ffmpeg_bin, is_macos
 from .plan import PlanError, validate
 from .preset import asset, font, grade_filter
@@ -149,7 +150,7 @@ def render_clip(src, clip, preset, aspect, work, SW=3840, SH=2160, fps=30, hwacc
     out = os.path.join(work, f"seg_{clip['id']}.mov")
     vcodec = "h264_videotoolbox" if is_macos() else "libx264"
     hwa = ["-hwaccel", hwaccel] if hwaccel else ([] if not is_macos() else ["-hwaccel", "videotoolbox"])
-    cmd = ["nice", "-n", "20", ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-y", *hwa,
+    cmd = [*ffmpeg.ffmpeg_prefix(20), "-nostdin", "-loglevel", "error", "-y", *hwa,
            "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src,
            "-filter_complex", ";".join(fc), "-map", "[outv]", "-map", "[outa]",
            "-r", str(fps), "-c:v", vcodec, "-b:v", "8M", "-pix_fmt", "yuv420p",
@@ -207,7 +208,7 @@ def render_broadcast_clip(src, clip, preset, aspect, work, SW=3840, SH=2160, fps
             fc += "[v]"
         af = "aresample=48000,aformat=channel_layouts=stereo"
         if abs(sp - 1.0) > 1e-6: af += f",asetpts=PTS-STARTPTS,{_atempo(sp)},volume={float(s.get('gain', 1.0)):.2f}"
-        cmd = ["nice", "-n", "20", ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-y", *hwa,
+        cmd = [*ffmpeg.ffmpeg_prefix(20), "-nostdin", "-loglevel", "error", "-y", *hwa,
                "-ss", f"{t0:.3f}", "-t", f"{t1 - t0:.3f}", "-i", src, "-filter_complex", fc + f";[0:a]{af}[a]",
                "-map", "[v]", "-map", "[a]", "-r", str(fps), *vcodec, "-pix_fmt", "yuv420p",
                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", out]

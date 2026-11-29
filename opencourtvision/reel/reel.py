@@ -18,7 +18,7 @@ import numpy as np
 from ..captions import moment_caption
 from ..captions import ok as verified_ok
 from ..events import load as load_events
-from ..ffmpeg import default_font, ffmpeg_bin, fontfile_opt, is_macos
+from ..ffmpeg import default_font, ffmpeg_prefix, fontfile_opt, is_macos
 from ..render.cuts import point_end
 from . import ball, camera
 
@@ -141,7 +141,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
     rallies = json.load(open(cfg["rallies"])) if cfg.get("rallies") else []
     events = load_events(cfg["events"])[0] if cfg.get("events") else []
     font = cfg.get("font") or default_font()
-    FF = ffmpeg_bin()
+    render_prefix = ffmpeg_prefix(10)
     SW, SH = cfg.get("source_size", [3840, 2160])
     AW, AH = 1280, 720
     S = SW / AW
@@ -361,7 +361,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
         fc.append("[cv]" + (",".join(txt) if txt else "null") + "[ov]")
         o = f"seg_{k:02d}_{name}.mov"
         hwa = ["-hwaccel", hw] if hw else []
-        subprocess.run(["nice", "-n", "10", FF, "-nostdin", "-loglevel", "error", "-y", *hwa, "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src,
+        subprocess.run([*render_prefix, "-nostdin", "-loglevel", "error", "-y", *hwa, "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src,
                         "-filter_complex", ";".join(fc), "-map", "[ov]", "-map", "[ca]", "-r", str(FPS), "-c:v", vcodec, "-b:v", "13M", "-maxrate", "16M",
                         "-bufsize", "26M", "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-ar", "48000", o], check=True, cwd=work)
         segs.append(o)
@@ -372,7 +372,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
             f.writelines(f"file '{s}'\n" for s in segs)
     af = ("asplit[a][b];[b]highpass=f=1500,lowpass=f=6000,volume=1.8[h];"
           "[a][h]amix=inputs=2:normalize=0,loudnorm=I=-12.5:TP=-1.5:LRA=11,alimiter=limit=0.84:level=false,aresample=48000")
-    if segs: subprocess.run(["nice", "-n", "10", FF, "-nostdin", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", "concat.txt", "-filter_complex", f"[0:a]{af}[ao]",
+    if segs: subprocess.run([*render_prefix, "-nostdin", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", "concat.txt", "-filter_complex", f"[0:a]{af}[ao]",
                     "-map", "0:v", "-map", "[ao]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out], check=True, cwd=work)
     if dbg:
         rows = [np.hstack(dbg[i:i + 3] + [np.zeros_like(dbg[0])] * (3 - len(dbg[i:i + 3]))) for i in range(0, len(dbg), 3)]

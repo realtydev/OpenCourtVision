@@ -32,6 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from .. import ffmpeg
 from ..detection.audio import detect_hits, extract_wav, loudness, read_wav
 from ..ffmpeg import ffmpeg_bin, ffprobe_bin, is_macos
 
@@ -163,20 +164,20 @@ def keyframe_interval(video, at=None, span=12.0):
 def _decode_gray(video, a, b, fps=HL["motion_fps"], w=HL["motion_w"], h=HL["motion_h"], keyframes_only=False):
     """-> (frames (n, h, w) float32, sample times). keyframes_only: decode only I-frames (a 4K HEVC phone/GoPro file
     with ~1 s GOP: ~1 Hz samples at ~3x less decode work than a full decode)."""
-    nice = ["nice", "-n", "20", ffmpeg_bin(), "-nostdin", "-v", "error"]
+    prefix = [*ffmpeg.ffmpeg_prefix(20), "-nostdin", "-v", "error"]
     seek = ["-ss", f"{max(0, a):.3f}", "-t", f"{b - a:.3f}"]
     if keyframes_only:
-        cmd = [*nice, "-skip_frame", "nokey", *seek, "-i", video, "-an", "-vf", f"scale={w}:{h},format=gray",
+        cmd = [*prefix, "-skip_frame", "nokey", *seek, "-i", video, "-an", "-vf", f"scale={w}:{h},format=gray",
                "-fps_mode", "passthrough", "-f", "rawvideo", "-"]
         raw = subprocess.run(cmd, capture_output=True).stdout
     else:
         raw = b""
         if is_macos():
-            raw = subprocess.run([*nice, "-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld", *seek, "-i", video,
+            raw = subprocess.run([*prefix, "-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld", *seek, "-i", video,
                                   "-an", "-vf", f"fps={fps},scale_vt=w={w}:h={h},hwdownload,format=nv12,format=gray",
                                   "-f", "rawvideo", "-"], capture_output=True).stdout
         if not raw:                                        # no VideoToolbox path for this file: CPU decode
-            raw = subprocess.run([*nice, *seek, "-i", video, "-an", "-vf", f"fps={fps},scale={w}:{h},format=gray",
+            raw = subprocess.run([*prefix, *seek, "-i", video, "-an", "-vf", f"fps={fps},scale={w}:{h},format=gray",
                                   "-f", "rawvideo", "-"], capture_output=True).stdout
     n = len(raw) // (w * h)
     F = np.frombuffer(raw[:n * w * h], np.uint8).reshape(n, h, w).astype(np.float32)
@@ -443,7 +444,7 @@ def render_recruiting(video, meta, secs, out, work, preset_name, profile, mute, 
     af = "volume=0" if mute else "loudnorm=I=-16:TP=-1.0:LRA=11"
     path = os.path.join(out, "recruiting_16x9.mp4")
     vcodec = ["-c:v", "h264_videotoolbox", "-b:v", "10M"] if is_macos() else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]
-    subprocess.run(["nice", "-n", "20", ffmpeg_bin(), "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
+    subprocess.run([*ffmpeg.ffmpeg_prefix(20), "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
                     "-vf", vf, "-af", af, *vcodec, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                     "-movflags", "+faststart", path], check=True)
     timer["render recruiting"] = round(time.time() - t0, 1)

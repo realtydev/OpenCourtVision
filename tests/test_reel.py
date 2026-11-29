@@ -1,9 +1,11 @@
 import os
 import pickle
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from opencourtvision import ffmpeg
 from opencourtvision.reel import ball, reel
 from opencourtvision.reel.ball import detect, path, recover_weak_observations, track, zoom_at
 
@@ -162,6 +164,20 @@ def test_moment_name_can_match_the_weak_observation_field(reel_config, tmp_path)
     stats = reel.build(reel_config, str(tmp_path))
     assert stats["camera_weak_observations"]["camera_weak_observations"] == 27
     assert stats["next"]["camera_weak_observations"] == 27
+
+
+def test_reel_renders_segments_and_concat_without_nice_on_windows(reel_config, tmp_path, monkeypatch):
+    monkeypatch.setattr(ffmpeg, "sys", SimpleNamespace(platform="win32"))
+    executable = r"C:\Program Files\FFmpeg\ffmpeg.exe"
+    monkeypatch.setenv("OCV_FFMPEG", executable)
+    commands = []
+    monkeypatch.setattr(reel, "subprocess", SimpleNamespace(run=lambda cmd, **kw: commands.append((cmd, kw))))
+    reel_config["plan_only"] = False
+    reel.build(reel_config, str(tmp_path))
+    first, concat = [cmd for cmd, options in commands if options == {"check": True, "cwd": str(tmp_path)}]
+    assert first[0] == concat[0] == executable
+    assert first[first.index("-i") + 1] == reel_config["source"]
+    assert concat[concat.index("-i") + 1] == "concat.txt"
 
 
 def test_zoom_ramps():
