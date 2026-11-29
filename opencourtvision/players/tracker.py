@@ -70,6 +70,7 @@ class IDTracker:
         self.unit_ms = unit_ms or {}
         self.pre_serve_clothing = pre_serve_clothing
         self._players_per_side = 2
+        self._tap_near_team = None
         self.tmpl = {s: {} for s in SLOTS}
         self.anchor = {}
         self.rot, self.rcv = {}, {}
@@ -89,6 +90,7 @@ class IDTracker:
         self.tmpl = {s: {} for s in SLOTS}
         self.anchor = {}
         self._players_per_side = 2
+        self._tap_near_team = None
         self.rot, self.rcv = {}, {}
         self.recorder = None
 
@@ -114,18 +116,19 @@ class IDTracker:
 
         The setup frame must contain one or two in-play people per side with
         clothing histograms. The tapped player takes the first slot for their
-        team. The caller identifies the starting near team (A or B).
+        team. When the setup frame has no team labels, the tapped player is A1.
         """
         if not self.pre_serve_clothing:
             raise ValueError("one-tap setup requires pre_serve_clothing")
-        dets, near = frame["dets"], frame["near_team"]
-        if type(det_index) is not int or not 0 <= det_index < len(dets) or near not in ("A", "B"):
-            raise ValueError("tap must select an in-play detection with a known starting end")
-        far = "B" if near == "A" else "A"
+        dets, near = frame["dets"], frame.get("near_team")
+        if type(det_index) is not int or not 0 <= det_index < len(dets) or near not in (None, "A", "B"):
+            raise ValueError("tap must select an in-play detection")
         sides = [d["side"] for d in dets]
         count = sides.count(0)
         if count not in (1, 2) or sides.count(1) != count or len(sides) != 2 * count:
             raise ValueError("setup needs one or two in-play detections per side")
+        near = near or ("A", "B")[sides[det_index]]
+        far = "B" if near == "A" else "A"
 
         available = [
             cue for cue in CLOTHING_CUES if cue in self.cues
@@ -139,6 +142,7 @@ class IDTracker:
             mapping, _ = deduce_ids(dets, [(det_index, (near, far)[sides[det_index]] + "1")])
         self.end_match()
         self._players_per_side = count
+        self._tap_near_team = near
         self.init({
             **frame,
             "dets": [{key: value for key, value in det.items() if key not in APPEAR or key in available} for det in dets],
@@ -344,8 +348,12 @@ class IDTracker:
                     (p, i) for p, i in tracklet.items if serve - PRE_SERVE_FRAMES <= p < serve
                 )
         cues = [c for c in self.cues if c not in ("court", "motion")]
-        near = F[0]["near_team"]; other = "B" if near == "A" else "A"
-        options = [{0: near, 1: other}] if "court" in self.cues else [{0: near, 1: other}, {0: other, 1: near}]
+        near = F[0].get("near_team") if self.pre_serve_clothing else F[0]["near_team"]
+        use_court = "court" in self.cues and (not self.pre_serve_clothing or near in ("A", "B"))
+        if near is None and self.pre_serve_clothing:
+            near = self._tap_near_team or "A"
+        other = "B" if near == "A" else "A"
+        options = [{0: near, 1: other}] if use_court else [{0: near, 1: other}, {0: other, 1: near}]
         cache, charged = {}, set(); best = None
         costs = []
         for side_team in options:

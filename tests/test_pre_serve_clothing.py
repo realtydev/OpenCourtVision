@@ -68,3 +68,17 @@ def test_generated_lineups_follow_committed_match_a_rule_replay():
         state = advance(state, point.winner, fmt)
     assert observed_ends == expected_ends
     assert sum(a != b for a, b in zip(observed_ends, observed_ends[1:])) >= 2
+
+
+def test_a_far_side_tap_assigns_a1_without_a_starting_team_label():
+    tracker = IDTracker(cues=("court", "motion", "colour_box"), pre_serve_clothing=True)
+    seed = setup(1)
+    del seed["near_team"]
+    assert tracker.init_from_tap(seed, 1)[1] == "A1"
+
+    frames = clip(1, 1, 1, 10)
+    for frame in frames:
+        del frame["near_team"]
+    predictions, _ = tracker.point(frames)
+    assert predictions[5] == {0: "B1", 1: "A1"}
+    assert frames[5]["dets"][1]["side"] == 0

@@ -155,9 +155,9 @@ Outputs (crops, truth, per-match models, check set) stay in the private run fold
 Build the existing clothing-only `colour_box` or `colour_mask` histogram from
 each in-play crop. Create `IDTracker(pre_serve_clothing=True)` and call
 `init_from_tap(setup_frame, detection_index)` once. The tap selects the
-player's box in a setup frame with one or two people per side and known
-starting ends. The tapped player takes their team's first slot. The other
-detections seed anonymous match slots.
+player's box in a setup frame with one or two people per side. The tapped
+player takes their team's first slot, or A1 if team labels are unavailable.
+The other detections seed anonymous match slots.
 
 Use one marked serve per input point window. For each tracklet the tracker
 takes available histograms from the five frames immediately before the
@@ -165,8 +165,8 @@ marked serve. At least three valid observations are needed. It selects the
 measured histogram at the smallest median distance from its peers, using
 total distance to break ties. This measures clothing across lighting
 changes without a fixed brightness threshold. Camera-end rules can stay
-enabled as a constraint or be omitted from the cue list to measure the
-end change from clothing. A tie between unknown end assignments withholds
+enabled as a constraint when the input names the near team. Omit that
+input or the court cue to measure the end change from clothing. A tie between unknown end assignments withholds
 IDs. Call `end_match()` when the match ends.
 
 Run `python -m benchmarks.eval_pre_serve_clothing` for the generated
