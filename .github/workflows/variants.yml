@@ -40,7 +40,7 @@ jobs:
         run: |
           python -m pip install build
           python -m build --outdir "$RUNNER_TEMP/ocv-dists"
-      - name: Verify the installed registry
+      - name: Verify the installed registry and vendored licences
         run: |
           smoke_dir="$(mktemp -d "$RUNNER_TEMP/ocv-wheel.XXXXXX")"
           python -m venv "$smoke_dir/venv"
@@ -49,6 +49,7 @@ jobs:
           "$smoke_dir/venv/bin/python" -I - <<'PY'
           import os
           import sys
+          from importlib.metadata import distribution
           from pathlib import Path
 
           from opencourtvision.models.registry import load_registry
@@ -56,7 +57,19 @@ jobs:
           os.environ.pop("OCV_MODEL_REGISTRY", None)
           registry = load_registry()
           installed = Path(registry["path"]).resolve()
-          assert installed.is_relative_to(Path(sys.prefix).resolve()), installed
-          source = Path(os.environ["GITHUB_WORKSPACE"]) / "models" / "registry.yaml"
-          assert installed.read_bytes() == source.read_bytes(), installed
+          prefix = Path(sys.prefix).resolve()
+          assert installed.is_relative_to(prefix), installed
+          source = Path(os.environ["GITHUB_WORKSPACE"])
+          assert installed.read_bytes() == (source / "models" / "registry.yaml").read_bytes(), installed
+
+          package = distribution("opencourtvision")
+          for name in (
+              "opencourtvision/ball/LICENSE.tennis-vision",
+              "opencourtvision/ball/_vendor/tracknetv3/LICENSE",
+              "opencourtvision/players/_vendor/osnet/LICENSE",
+          ):
+              licence = Path(package.locate_file(name)).resolve()
+              assert licence.is_relative_to(prefix), licence
+              assert licence.is_file(), name
+              assert licence.read_bytes() == (source / name).read_bytes(), name
           PY
