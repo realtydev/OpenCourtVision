@@ -98,6 +98,10 @@ class PaintFrames(list):
 
 
 def test_timeline_recovers_pose_from_visible_paint_after_real_motion_event():
+    from opencourtvision.research.unconstrained.court_calibration import CourtPose
+    from opencourtvision.research.unconstrained.court_observations import ViewObservation
+    from opencourtvision.research.unconstrained.court_tracks import triangulate_tracks
+
     eye = (2, -15, 6)
     fixed = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
     moved = physics3d.Camera.look_at(eye, np.array(TARGET) + [2, 0, 0], 900, SIZE)
@@ -105,7 +109,9 @@ def test_timeline_recovers_pose_from_visible_paint_after_real_motion_event():
     motion_size = (160, 90)
     a, b = (cv2.resize(frame, motion_size, interpolation=cv2.INTER_AREA) for frame in (fixed_frame, moved_frame))
     times = np.arange(120) / 6
-    motion = camera_motion.analyze([a] * 60 + [b] * 60, times)
+    source_delay = 3.0
+    source_times = times + source_delay
+    motion = camera_motion.analyze([a] * 60 + [b] * 60, source_times)
     assert motion["events"][0][1] == "bump"
 
     observations = [None] * len(times)
@@ -116,17 +122,33 @@ def test_timeline_recovers_pose_from_visible_paint_after_real_motion_event():
     frames[90] = moved_frame
     frames[100] = np.full_like(moved_frame, 85)
 
-    poses = fit_view_timeline(times, observations, motion, intrinsics=fixed.K, image_size=SIZE,
+    poses = fit_view_timeline(source_times, observations, motion, intrinsics=fixed.K, image_size=SIZE,
                               paint_frames=frames, motion_image_size=motion_size)
     assert frames.reads.count(90) == 1
     assert poses[59] is not None
     assert all(pose is None for pose in poses[60:90])
     recovered = poses[90]
-    assert recovered is not None and recovered.fitted_at_s == times[90]
+    assert recovered is not None and recovered.fitted_at_s == source_times[90]
     assert poses[99] is recovered
     assert all(pose is None for pose in poses[100:])
     held_out = [[5, 4, 1], [6, 5, 2], [3, 20, 2.5]]
     np.testing.assert_allclose(recovered.camera.project(held_out), moved.project(held_out), atol=0.4)
+
+    oblique = physics3d.Camera.look_at([19.5, 13, 5.6], TARGET, 900, SIZE)
+    selected = (59, 60, 84, 89, 90, 99, 100)
+    ball = [5, 8, 2]
+    first = [
+        ViewObservation(times[i], oblique.project(ball), CourtPose(oblique, times[i], 0.0))
+        for i in selected
+    ]
+    second = [
+        ViewObservation(source_times[i], (fixed if i < 60 else moved).project(ball), poses[i])
+        for i in selected
+    ]
+    points = triangulate_tracks(first, second, first_offset_s=0, second_offset_s=-source_delay,
+                                sync_error_bound_s=0.001)
+    np.testing.assert_allclose([point.t_s for point in points], times[[59, 90, 99]], atol=1e-12)
+    np.testing.assert_allclose([point.xyz_m for point in points], [ball] * 3, atol=0.02)
 
 
 def test_timeline_does_not_make_first_pose_from_paint_alone():

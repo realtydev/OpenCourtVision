@@ -18,7 +18,7 @@ _PLAYER_ZONE_CORNERS = np.array(list(product(CHECK["ZONE_X"], CHECK["ZONE_Y"], (
 
 @dataclass(frozen=True)
 class ViewObservation:
-    """An undistorted image point on the match clock with its valid per-sample pose."""
+    """An undistorted image point with its valid pose on the same clock."""
 
     t_s: float
     xy_px: tuple[float, float] | None
