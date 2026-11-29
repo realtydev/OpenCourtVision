@@ -151,3 +151,34 @@ def test_real_api_passes_padel_format_to_cached_callout_timeline(match_with_cach
     with (work / "score_timeline.csv").open(newline="") as handle:
         _, second = csv.DictReader(handle)
     assert second["flag"].startswith("discrepancy")
+
+
+@pytest.mark.parametrize("first_server", ["A", "B"])
+def test_real_api_uses_declared_server_for_serve_winners_and_replay(
+    match_with_cached_calls, monkeypatch, first_server,
+):
+    from opencourtvision import api
+    from opencourtvision.editloop import segment
+
+    video, work = match_with_cached_calls
+
+    def serve_points(*args, **kwargs):
+        return [
+            dict(A=time - 1, B=time + 3, rallies=[dict(t0=time, t1=time, hits=1)], hits=1,
+                 fault_like=False, serve_only=True, gap_after=5.0, serve_outcome=outcome,
+                 serve_outcome_confidence=.8)
+            for time, outcome in ((10., "ace"), (20., "double_fault"))
+        ]
+
+    monkeypatch.setattr(segment, "segment_match", serve_points)
+    other = "A" if first_server == "B" else "B"
+    match = api.analyze(str(video), dict(engine="real", work=str(work), first_server=first_server))
+
+    assert [point["winner"] for point in match.points] == [first_server, other]
+    assert [row["winner"] for row in match.score_timeline] == [first_server, other]
+    assert match.score_timeline[0]["before"]["server"] == first_server
+    pipeline_report = json.loads((work / "swingcut_report.json").read_text())
+    assert pipeline_report["score_timeline_winners"][0]["score_before"]["server"] == first_server
+    assert pipeline_report["final_score_measured"]["server"] == first_server
+    session = json.loads((work / "session.json").read_text())
+    assert session.get("first_server", "A") == first_server
