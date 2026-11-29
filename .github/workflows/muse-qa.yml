@@ -1,0 +1,30 @@
+# Merge gate for Muse QA (AGENTS.md "Merging").
+# The `muse-qa/full-suite` check passes only while the PR carries the
+# `muse-qa-passed` label. Any new push fails the check and removes the label,
+# so QA has to be re-run and the label re-applied for the new head.
+name: muse-qa
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  full-suite:
+    name: muse-qa/full-suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the muse-qa-passed label on the current head
+        env:
+          EVENT: ${{ github.event.action }}
+          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'muse-qa-passed') }}
+        run: |
+          if [ "$EVENT" = "synchronize" ]; then
+            echo "New commits pushed: Muse QA must run again on this head."
+            exit 1
+          fi
+          if [ "$HAS_LABEL" != "true" ]; then
+            echo "Waiting for Muse full-suite QA (label muse-qa-passed not present)."
+            exit 1
+          fi
+          echo "Muse full-suite QA passed for this head."
