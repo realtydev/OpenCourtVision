@@ -30,3 +30,33 @@ jobs:
       - run: ruff check .
       - run: pytest -q
       - run: python scripts/build_variant.py --variant full --out dist/full
+  wheel-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Build source archive and wheel
+        run: |
+          python -m pip install build
+          python -m build --outdir "$RUNNER_TEMP/ocv-dists"
+      - name: Verify the installed registry
+        run: |
+          smoke_dir="$(mktemp -d "$RUNNER_TEMP/ocv-wheel.XXXXXX")"
+          python -m venv "$smoke_dir/venv"
+          "$smoke_dir/venv/bin/python" -m pip install "$RUNNER_TEMP"/ocv-dists/*.whl
+          cd "$smoke_dir"
+          "$smoke_dir/venv/bin/python" -I - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          from opencourtvision.models.registry import load_registry
+
+          os.environ.pop("OCV_MODEL_REGISTRY", None)
+          registry = load_registry()
+          installed = Path(registry["path"]).resolve()
+          assert installed.is_relative_to(Path(sys.prefix).resolve()), installed
+          source = Path(os.environ["GITHUB_WORKSPACE"]) / "models" / "registry.yaml"
+          assert installed.read_bytes() == source.read_bytes(), installed
+          PY
