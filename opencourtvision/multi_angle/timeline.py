@@ -1,6 +1,7 @@
 """Plain-data loader and coverage for the primary recording's match clock."""
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from sys import float_info
@@ -59,6 +60,21 @@ def validate_source_path(value):
     _text(value, "source path")
     if PureWindowsPath(value).anchor or value.startswith("~") or urlsplit(value).scheme:
         raise ValueError("source path must be local and relative or use $OCV_DATA")
+
+
+def resolve_source_path(reference):
+    """Resolve a local source relative to the working directory or OCV_DATA."""
+    validate_source_path(reference)
+    if not reference.startswith("$OCV_DATA/"):
+        return Path(reference).resolve()
+    root = os.environ.get("OCV_DATA")
+    if not root:
+        raise ValueError("set OCV_DATA to read a drop-in path under $OCV_DATA")
+    data_dir = Path(root).resolve()
+    path = (data_dir / reference.removeprefix("$OCV_DATA/").lstrip("/")).resolve()
+    if not path.is_relative_to(data_dir):
+        raise ValueError("drop-in path must resolve inside $OCV_DATA")
+    return path
 
 
 def _validate_source(source):

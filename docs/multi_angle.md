@@ -1,6 +1,6 @@
 # Multi-angle recording and drop-in clips
 
-Status: the v0 fixture, loader, and coverage helper are implemented. The remaining pipeline work is design. The single-phone pipeline stays the default.
+Status: timeline helpers, drop-in import and alignment, and point-rule angle selection are implemented. Multi-file rendering is design. The single-phone pipeline stays the default.
 
 This is the shipping path. Design constraints are listed below; the per-region switches and background live in [`docs/engineering_notes.md`](engineering_notes.md) §2.5.5. This page does not add legal analysis.
 
@@ -71,7 +71,7 @@ In order, and only these:
 
 1. **Clock exchange.** If the devices later share a clock reading (the planned-pair case: NTP-style on capture presentation timestamps), apply that skew.
 2. **Stored-template chirp.** If a known chirp or tone was recorded, match **that file against the stored template**, independently of any other recording. Subtract the two template hits to get a residual. The template is a file we ship or generate. It is not the other phone's audio.
-3. **Structural snap (drop-ins).** After coarse placement, detect hits and a rally span **inside the drop-in file alone** (the existing audio onset code). If that rally uniquely matches a nearby point on the primary timeline (duration, hit count, gap to neighbours), snap the offset so the rally lines up with that point's bounds. This uses the point list plus per-file onsets. It does not cross-correlate the two recordings' audio. If no unique match, leave the coarse offset and mark the mapping unsure.
+3. **Structural snap (drop-ins).** After coarse placement, detect hits and a rally span **inside the drop-in file alone** (the existing audio onset code). If that rally uniquely matches a nearby point on the primary timeline by active duration and hit count, snap the offset to align the first hits. This uses the point list plus per-file onsets. It does not cross-correlate the two recordings' audio. If no unique match, leave the coarse offset and mark the mapping unsure.
 4. **A person confirms or nudges.** A hint such as `point_id: "p-37"` or a dragged offset always wins.
 
 Do not fine-sync by cross-correlating one recording's audio against the other. That is a design constraint of the shipping path; see below.
@@ -81,6 +81,23 @@ Do not fine-sync by cross-correlating one recording's audio against the other. T
 Intersect the clip's match-time interval with existing whole-point bounds (`style.plan.whole_bounds`: a few seconds before the first hit through the post-roll after the last). A clip may cover one point, several points, or only part of a point.
 
 A source may be **chosen for the edit of a point** only when it covers that whole point segment. Partial coverage is still recorded, so a person can inspect it, but it does not win a hard cut. Whether a later revision may pad a short clip with the primary angle (still without a mid-point cut inside the rally) is an open question.
+
+For an imported drop-in, pass the primary analysis result to the alignment helper:
+
+```python
+from opencourtvision.multi_angle.align import align_drop_in
+
+alignment = align_drop_in(timeline, source_id, result.points, result.clips)
+timeline = alignment["timeline"]
+angle_choices = alignment["angle_choices"]
+```
+
+The helper reads the drop-in's local audio. A single rally with a matching hit
+count and active duration can snap to a nearby primary point. An ambiguous or
+missing signature leaves the capture-time placement in the timeline for review.
+A user hint can confirm the point identity. Changing the offset still requires
+a compatible rally. Use the returned angle choices for edits so that coarse-only
+placements are excluded and partial clips stay ineligible.
 
 ## Data formats
 
