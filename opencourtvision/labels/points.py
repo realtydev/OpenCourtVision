@@ -40,6 +40,14 @@ class LabeledSegment:
         return "skip" if self.kind == "non_point" else self.winner if self.kind == "point" else None
 
 
+def completed_set_score(before, after):
+    """Return the A/B tally of the set completed by this state transition."""
+    # A deciding match tiebreak replaces the set, so record its point tally.
+    result = list(before.pts if before.tb and before.games == (0, 0) else before.games)
+    result[0 if after.sets[0] > before.sets[0] else 1] += 1
+    return tuple(result)
+
+
 @dataclass
 class PointLabels:
     video: dict
@@ -88,11 +96,8 @@ class PointLabels:
         sets, prev = [], None
         for st in self.states():
             if prev is not None and st.sets != prev.sets:
-                # A deciding match tiebreak replaces the set. Like the labeler,
-                # record its point tally instead of treating it as a 1–0 set.
-                result = list(prev.pts if prev.tb and prev.games == (0, 0) else prev.games)
-                result[0 if st.sets[0] > prev.sets[0] else 1] += 1
-                sets.append(f"{result[0]}-{result[1]}")
+                won_a, won_b = completed_set_score(prev, st)
+                sets.append(f"{won_a}-{won_b}")
             prev = st
         if not prev.done:
             if prev.tb and prev.games == (0, 0):

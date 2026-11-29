@@ -100,3 +100,11 @@ python benchmarks/eval_public_scoring.py "$manifest" --video-id "$video_id" \
 The video run gives the engine the local clip and initial match settings. It withholds the human winner timeline and final score. The current real engine falls back to rallies-only mode without a final score, so this run measures rally alignment and reports winner abstentions. A detection contributes a decision only when its first hit maps to exactly one label window and that window has no competing detection.
 
 Use `--predictions` for independent winner output indexed by the public segment IDs. Supply a JSON list of rows such as `{"idx": 1, "winner": "A"}`. Use `"skip"` for an explicit non-point and `null` or omit the row for abstention. The report gives accuracy among A/B decisions on true points, winner coverage, skipped points, false point decisions, and abstentions. When every segment has a decision, the rules replay checks whether the ordered final set scores agree with the verified reference.
+
+The `score_after_point` report compares the cumulative score after each true
+point, including completed set tallies, current games and points, and tie-break
+status. It gives accuracy over the compared points and coverage over all true
+points. The first unresolved segment or illegal point after the match ends
+withholds later scores. A later independent winner still counts toward the
+winner metrics. An explicit `skip` is a decision, so skipping a true point
+can make the running score disagree with the reference.
