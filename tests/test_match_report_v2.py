@@ -12,6 +12,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from opencourtvision import api
+from opencourtvision.api import match_report
 from opencourtvision.api.match_report import (
     FORBIDDEN_KEY,
     SCHEMA_ID,
@@ -487,6 +488,62 @@ def test_bounce_heatmap_rejects_invalid_bin_widths(bin_x_m, bin_y_m):
 def test_bounce_heatmap_rejects_invalid_confidence():
     with pytest.raises(ValueError, match="confidence"):
         bin_bounce_heatmap([(0.0, 0.0)], bin_x_m=1.0, bin_y_m=1.0, confidence=math.nan)
+
+
+def test_make_shot_preserves_measured_forehand_when_direction_abstains(reports, validator):
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    existing = report["shots"]["items"][0]
+    stroke = existing["stroke"] | {"value": "forehand"}
+    shot = match_report.make_shot(
+        shot_id=existing["id"],
+        point_id=existing["point_id"],
+        hit_id=existing["hit_id"],
+        player_id=existing["player_id"],
+        stroke=stroke,
+        side=existing["side"],
+        image=existing["image"],
+        court=existing["court"],
+    )
+
+    assert shot == existing | {
+        "stroke": stroke,
+        "direction": {"value": None, "state": "abstain", "confidence": 0.0, "source": "model"},
+    }
+    assert shot["stroke"] is not stroke
+    for key in ("side", "image", "court"):
+        assert shot[key] is not existing[key]
+    report["shots"]["items"][0] = shot
+    validator.validate(json.loads(json.dumps(report, allow_nan=False)))
+
+
+def test_make_shot_preserves_explicit_unsure_direction_and_defaults_missing_side(reports, validator):
+    report = copy.deepcopy(reports["tennis_singles.json"])
+    existing = report["shots"]["items"][0]
+    direction = {"value": None, "state": "unsure", "confidence": 0.25, "source": "model"}
+    shot = match_report.make_shot(shot_id=existing["id"], point_id=existing["point_id"], stroke=existing["stroke"], direction=direction)
+
+    assert shot["direction"] == direction
+    assert shot["direction"] is not direction
+    assert shot["side"] == {"value": None, "state": "abstain", "confidence": 0.0, "source": "model"}
+    assert all(shot[key] is None for key in ("hit_id", "player_id", "image", "court"))
+    report["shots"]["items"][0] = shot
+    validator.validate(report)
+
+
+@pytest.mark.parametrize("stroke_name", ["bandeja", "vibora", "wall_exit"])
+def test_make_shot_leaves_sport_vocabulary_to_report_schema(stroke_name, reports, validator):
+    tennis = copy.deepcopy(reports["tennis_singles.json"])
+    padel = copy.deepcopy(reports["padel_doubles.json"])
+    for report in (tennis, padel):
+        existing = report["shots"]["items"][0]
+        stroke = existing["stroke"] | {"value": stroke_name}
+        report["shots"]["items"][0] = match_report.make_shot(shot_id=existing["id"], point_id=existing["point_id"], stroke=stroke)
+
+    errors = list(validator.iter_errors(tennis))
+    assert [list(error.absolute_path) for error in errors] == [["shots", "items", 0, "stroke", "value"]]
+    roundtrip = json.loads(json.dumps(padel, allow_nan=False))
+    validator.validate(roundtrip)
+    assert roundtrip["shots"]["items"][0]["stroke"]["value"] == stroke_name
 
 
 def test_schema_rejects_drift(reports, validator):
