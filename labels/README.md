@@ -50,3 +50,53 @@ Labels and annotations the maintainer publishes as an OpenCourtVision dataset, i
    (Creative Commons Attribution for videos this section accepts). The published labels are CC BY-NC 4.0.
    See [LICENSE-MODELS-DATA](../LICENSE-MODELS-DATA). Keep video, frames, local paths, personal notes, names of players in
    label fields, and biometric data outside the published files.
+
+### Manifest and offline checks
+
+Place `manifest.json` beside the published label files. The following row uses an invented ID and score to show the format.
+
+```json
+{
+  "schema": "ocv.public_scoring.v1",
+  "matches": [{
+    "video_id": "fixture0001",
+    "source_url": "https://www.youtube.com/watch?v=fixture0001",
+    "sport": "tennis",
+    "discipline": "singles",
+    "title": "Original upload title",
+    "channel": "Original upload channel",
+    "source_license": "Creative Commons Attribution",
+    "license_checked_on": "2026-11-28",
+    "label_license": "CC-BY-NC-4.0",
+    "video_kind": "full_match",
+    "observed_final_score": "6-0 6-0"
+  }]
+}
+```
+
+Record the final set scores from watching the footage before you compare them with the label replay. Write each score in A/B order with spaces between sets. If a deciding match tiebreak replaces a set, record its point tally, as in `6-4 4-6 10-8`.
+
+From the repository root, set `video_id` to the real match ID and run:
+
+```sh
+manifest=labels/cc_footage/manifest.json
+python -m opencourtvision.labels.public_scoring "$manifest" "$video_id" \
+  "$OCV_DATA/$video_id.labels.json" > "$OCV_DATA/$video_id.public.json" &&
+  cp "$OCV_DATA/$video_id.public.json" "labels/cc_footage/$video_id.json"
+python benchmarks/eval_public_scoring.py "$manifest"
+```
+
+The prepare command keeps only public fields from a confirmed labeler export. Review the result before committing. The offline verifier checks source attribution fields, human-confirmation markers, the stored rules replay, and agreement with the manifest score. It reads no footage. The same validation runs in the test suite when published files are present.
+
+### Local footage and independent predictions
+
+```sh
+python benchmarks/eval_public_scoring.py "$manifest" --video-id "$video_id" \
+  --video "$OCV_DATA/$video_id.mp4"
+python benchmarks/eval_public_scoring.py "$manifest" --video-id "$video_id" \
+  --predictions "$OCV_DATA/$video_id.predictions.json"
+```
+
+The video run gives the engine the local clip and initial match settings. It withholds the human winner timeline and final score. The current real engine falls back to rallies-only mode without a final score, so this run measures rally alignment and reports winner abstentions. A detection contributes a decision only when its first hit maps to exactly one label window and that window has no competing detection.
+
+Use `--predictions` for independent winner output indexed by the public segment IDs. Supply a JSON list of rows such as `{"idx": 1, "winner": "A"}`. Use `"skip"` for an explicit non-point and `null` or omit the row for abstention. The report gives accuracy among A/B decisions on true points, winner coverage, skipped points, false point decisions, and abstentions. When every segment has a decision, the rules replay checks whether the ordered final set scores agree with the verified reference.

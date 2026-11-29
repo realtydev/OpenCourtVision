@@ -88,12 +88,17 @@ class PointLabels:
         sets, prev = [], None
         for st in self.states():
             if prev is not None and st.sets != prev.sets:
-                g = list(prev.games)
-                g[0 if st.sets[0] > prev.sets[0] else 1] += 1
-                sets.append(f"{g[0]}-{g[1]}")
+                # A deciding match tiebreak replaces the set. Like the labeler,
+                # record its point tally instead of treating it as a 1–0 set.
+                result = list(prev.pts if prev.tb and prev.games == (0, 0) else prev.games)
+                result[0 if st.sets[0] > prev.sets[0] else 1] += 1
+                sets.append(f"{result[0]}-{result[1]}")
             prev = st
         if not prev.done:
-            sets.append(f"{prev.games[0]}-{prev.games[1]}")
+            if prev.tb and prev.games == (0, 0):
+                sets.append(f"[{prev.pts[0]}-{prev.pts[1]}]")
+            else:
+                sets.append(f"{prev.games[0]}-{prev.games[1]}")
         return " ".join(sets)
 
     def winners(self):
