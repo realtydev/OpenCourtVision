@@ -159,3 +159,54 @@ def test_paired_benchmark_runs_both_arms_on_native_decode(tmp_path):
     assert report["full"]["far"]["max_miss_streak_frames"] == 15
     assert report["full_and_far"]["far"]["matched"] >= 10
     assert all(report[arm]["decode_and_track_median_ms_per_frame"] > 0 for arm in ("full", "full_and_far"))
+
+    for i in range(1, 14, 2):
+        metadata["frames"][i].update(xy_px=None, visibility_reason="unreviewed")
+    sparse = evaluate_clip(video, Tracker(), metadata, repeats=1, radius_px=3, bounce_tolerance_s=0.08)
+    assert sparse["frames"] == report["frames"]
+    assert sparse["full"]["unreviewed_frames"] == 7
+    assert sparse["full"]["far"]["checked_frames"] == 8
+    assert sparse["full"]["far"]["max_miss_streak_frames"] == 1
+    assert sparse["full_and_far"]["far"]["false_positives"] == 0
+    assert sparse["full_and_far"]["by_visibility"]["visible_unspecified"]["checked_frames"] == 8
+
+
+def test_native_metrics_exclude_unreviewed_and_occluded_predictions_from_false_positives():
+    from benchmarks.eval_far_court_ball import measure
+
+    visibility = np.array(["clear", "hard_to_see", "unreviewed", "occluded", "out_of_frame", "hard_to_see"])
+    sides = np.full(len(visibility), "far")
+    truth = np.array([[4, 5], [4, 5], [np.nan, np.nan], [np.nan, np.nan], [np.nan, np.nan], [4, 5]])
+    result = {
+        "pos": np.array([[4, 5], [40, 50], [4, 5], [4, 5], [4, 5], [4, 5]]),
+        "conf": np.array([1., 1., 1., 1., 1., .6]),
+        "times_s": np.arange(len(visibility)) / 30, "events": [],
+    }
+    report = measure(result, truth, sides, [], 2., .08, visibility=visibility)
+
+    assert report["unreviewed_frames"] == 1
+    assert report["far"]["visible"] == 3
+    assert report["far"]["false_positives"] == 2
+    assert report["far"]["max_miss_streak_frames"] == 1
+    assert report["by_visibility"]["clear"]["localization_recall"] == 1
+    assert report["by_visibility"]["hard_to_see"]["localization_recall"] == 0
+    assert report["by_visibility"]["occluded"]["predictions"] == 1
+    assert report["by_visibility"]["occluded"]["localization_recall"] is None
+    assert report["by_visibility"]["out_of_frame"]["predictions"] == 1
+    assert "unreviewed" not in report["by_visibility"]
+
+
+@pytest.mark.parametrize(("xy", "reason"), [
+    ([500, 300], "unreviewed"), (None, "clear"), (None, "unknown_value"), ([500, 300], "occluded"),
+])
+def test_native_benchmark_validates_visibility_against_pixels_before_inference(xy, reason):
+    from benchmarks.eval_far_court_ball import evaluate_clip
+
+    cam = _camera()
+    metadata = {
+        "camera": {"K": cam.K, "R": cam.R, "t": cam.t, "image_size": cam.image_size},
+        "fps": 30, "window_s": [0, .5], "far_bounces_s": [],
+        "frames": [{"t_s": 0, "side": "far", "xy_px": xy, "visibility_reason": reason}],
+    }
+    with pytest.raises(ValueError, match="visibility reason"):
+        evaluate_clip(None, None, metadata, repeats=1, radius_px=2., bounce_tolerance_s=.08)

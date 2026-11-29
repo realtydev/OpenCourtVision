@@ -19,12 +19,29 @@ from opencourtvision.research.unconstrained.court_ball import _native_far_roi, t
 from opencourtvision.research.unconstrained.court_video import court_view_from_video
 
 
-def measure(result, truth_px, sides, true_far_bounces_s, radius_px, bounce_tolerance_s, *, far_y_high=True):
+def _visibility(rows, visible):
+    reasons = []
+    for i, (row, has_position) in enumerate(zip(rows, visible, strict=True)):
+        reason = row.get("visibility_reason")
+        if reason is None:
+            reason = "visible_unspecified" if has_position else "not_visible_unspecified"
+        elif reason not in (("clear", "hard_to_see") if has_position else ("occluded", "out_of_frame", "unreviewed")):
+            raise ValueError(f"frame {i}: visibility reason conflicts with the annotated ball position")
+        reasons.append(reason)
+    return np.asarray(reasons)
+
+
+def measure(result, truth_px, sides, true_far_bounces_s, radius_px, bounce_tolerance_s, *,
+            far_y_high=True, visibility=None):
     """Score checked inliers. Model-filled frames do not count as detections."""
     visible = np.isfinite(truth_px).all(axis=1)
-    detected = (result["conf"] == 1.0) & np.isfinite(result["pos"]).all(axis=1)
+    if visibility is None:
+        visibility = np.where(visible, "visible_unspecified", "not_visible_unspecified")
+    reviewed = visibility != "unreviewed"
+    detected = reviewed & (result["conf"] == 1.0) & np.isfinite(result["pos"]).all(axis=1)
     matched = visible & detected & (np.linalg.norm(result["pos"] - truth_px, axis=1) <= radius_px)
-    report = {}
+    false_positive = detected & ~matched & (visibility != "occluded")
+    report = {"unreviewed_frames": int((~reviewed).sum())}
     for side in ("near", "far", "unknown"):
         mask = sides == side
         total = int((visible & mask).sum())
@@ -34,9 +51,21 @@ def measure(result, truth_px, sides, true_far_bounces_s, radius_px, bounce_toler
         lengths = changes[1::2] - changes[::2]
         report[side] = {
             "visible": total, "matched": hits, "recall": hits / total if total else None,
-            "false_positives": int((mask & detected & ~matched).sum()),
+            "checked_frames": int((mask & reviewed).sum()),
+            "false_positives": int((mask & false_positive).sum()),
             "miss_streaks": len(lengths), "max_miss_streak_frames": int(lengths.max(initial=0)),
         }
+    groups = {}
+    for reason in np.unique(visibility[reviewed]):
+        mask = visibility == reason
+        checked = int(mask.sum())
+        predictions = int((mask & detected).sum())
+        positions = int((mask & visible).sum())
+        groups[reason] = {
+            "checked_frames": checked, "predictions": predictions, "prediction_rate": predictions / checked,
+            "localization_recall": int((mask & matched).sum()) / positions if positions else None,
+        }
+    report["by_visibility"] = groups
     times = result["times_s"]
     sample_index = np.arange(len(times))
     far_events = [np.interp(event["k"], sample_index, times) for event in result["events"]
@@ -59,6 +88,7 @@ def evaluate_clip(video, tracker, metadata, *, repeats, radius_px, bounce_tolera
     if (not len(rows) or truth.shape != (len(rows), 2) or not np.isin(sides, ["near", "far", "unknown"]).all()
             or any(row["xy_px"] is not None and not camera.in_image(uv) for row, uv in zip(rows, truth))):
         raise ValueError("each frame needs a side and either visible source pixels or an explicit null")
+    visibility = _visibility(rows, np.isfinite(truth).all(axis=1))
     true_bounces = np.asarray(metadata["far_bounces_s"], dtype=float)
     if true_bounces.ndim != 1 or not ((times[0] <= true_bounces) & (true_bounces <= times[-1])).all():
         raise ValueError("far bounce times must be on the labelled source interval")
@@ -90,7 +120,7 @@ def evaluate_clip(video, tracker, metadata, *, repeats, radius_px, bounce_tolera
     for key, enabled in (("full", False), ("full_and_far", True)):
         report[key] = measure(
             results[enabled], truth, sides, true_bounces, radius_px, bounce_tolerance_s,
-            far_y_high=camera.centre[1] <= physics3d.NET_Y,
+            far_y_high=camera.centre[1] <= physics3d.NET_Y, visibility=visibility,
         )
         report[key]["decode_and_track_median_ms_per_frame"] = median(elapsed[enabled])
     return {"frames": len(times), "radius_px": radius_px, "bounce_tolerance_s": bounce_tolerance_s, **report}

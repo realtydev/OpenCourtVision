@@ -62,15 +62,24 @@ contains the following.
 | --- | --- |
 | `camera` | Pinhole camera `K`, `R`, `t`, and `image_size` matching source pixels |
 | `fps`, `window_s` | Source rate and half-open source-time window |
-| `frames` | One object per exposure with `t_s`, `xy_px` (visible source pixel pair or explicit null), and `side` (`near`, `far`, or `unknown`) |
+| `frames` | One object per exposure with `t_s`, `xy_px` (visible source pixel pair or explicit null), `side` (`near`, `far`, or `unknown`), and optional `visibility_reason` |
 | `far_bounces_s` | Independently labelled bounce times on the far side of the source view, including an empty array when there are none |
 
-Use reviewed frames throughout the window. Use null only when the ball
-is known to be absent or unobservable. Label near and far relative to the
-camera. The frame counts use checked inliers, and misses are consecutive
-visible labelled frames on the same side. A wrong localization counts as
-a false positive and a miss. The report includes one-to-one far-side bounce
-matches and median ms per frame for source decode through the physics fit.
+Include every decoded exposure so that inference uses the original clock.
+Use `clear` or `hard_to_see` with a marked centre and `occluded`,
+`out_of_frame`, or `unreviewed` with null coordinates. Omitted reasons keep
+the older visible or not-visible interpretation. An unreviewed frame can
+inform tracking and is excluded from the accuracy denominator. Predicted
+positions on an occluded frame are counted in `by_visibility`. A prediction
+on an out-of-frame label counts as a false positive.
+
+Label near and far relative to the camera. The frame counts use checked
+inliers, and misses are consecutive visible labelled frames on the same side.
+Unreviewed frames break miss streaks. A wrong localization counts as a false
+positive and a miss. Supply complete far-side bounce annotations for the
+window independently of the ball visibility labels. The report includes
+one-to-one bounce matches and median ms per frame for source decode through
+the physics fit.
 The native pass is experimental. The synthetic trajectory tests establish
 coordinate and arbitration behavior. Real-match accuracy requires paired
 validation on independently licensed inputs.
