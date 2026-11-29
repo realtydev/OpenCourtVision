@@ -239,3 +239,27 @@ points. An ambiguous or weak orientation leaves the points empty. With a resolve
 and the 3D points and both pose timelines use the first view's coordinate frame. Each view
 keeps its source-clock pose timestamps. If the assignment is unresolved, per-view poses
 are still available in their local coordinate frames.
+
+### Bracket a known visual marker in one source
+
+Use `visual_markers.bracket_visual_transition` on a caller-identified lamp or other
+brightness marker. Supply same-size uint8 grayscale ROIs, calibrated off and on levels,
+the expected edge direction, and the inclusive source-clock bounds of each ROI exposure.
+Those bounds must account for relevant sensor rows and clock uncertainty. For example,
+rolling-shutter row exposures can start and end at different times. [Basler exposure and flash window timing](https://docs.baslerweb.com/line-source#flash-window)
+
+The helper requires a confident old state and a confident new state with at most one
+contiguous uncertain transition between them. By default 90% of ROI pixels must agree for
+an exposure to be confident. It withholds the result for unsupported ROIs, observable
+reversals or ambiguity outside that transition. Select samples around one identified edge.
+Toggles between sampled exposures require independent evidence.
+
+The window runs from the **start** of the last confident old exposure to the **end** of the
+first confident new exposure. A mostly dark or bright frame can already contain part of a
+transition. Using an exposure midpoint, or the gap between those exposures, can exclude
+its actual time. Missing samples can widen the returned window.
+
+Pass successful windows as `VisualSyncEvent` inputs to `bound_visual_sync` only after
+independently identifying the same physical edge in both cameras. The caller still supplies
+exposure timing, event correspondence and the drift bound. If those windows are too wide
+for stereo pairing, per-view calibration can still run without 3D reconstruction.
