@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from opencourtvision.research.unconstrained import physics3d
-from opencourtvision.research.unconstrained.court_calibration import CourtPose
+from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, CourtPose, fit_view_timeline
 from opencourtvision.research.unconstrained.court_observations import (
     ViewObservation,
     measure_centre_net,
@@ -98,3 +98,28 @@ def test_narrow_baseline_is_rejected_with_perfect_pixels(cameras):
 def test_no_net_measurement_when_view_is_looking_down_the_vertical():
     above = physics3d.Camera.look_at([CENTRE[0], CENTRE[1], 10], [CENTRE[0] + 0.05, CENTRE[1], 0], 950, SIZE)
     assert measure_centre_net(observation(above, (*CENTRE[:2], 0.99))) is None
+
+
+def test_stereo_only_resumes_after_timeline_refreshes_moved_view(cameras):
+    primary, moved = cameras
+    original = physics3d.Camera.look_at(moved.centre, CENTRE, moved.f, SIZE)
+    times = (0.0, 1.0, 1.2)
+
+    def project_landmarks(camera):
+        return {name: camera.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+
+    poses = fit_view_timeline(
+        times, [project_landmarks(original), None, project_landmarks(moved)],
+        {"offset": [(0, 0), (8, 0), (8, 0)], "unstable": [False, False, False],
+         "reliable": [True, True, True], "events": [(1.0, "bump", 8.0)]},
+        intrinsics=moved.K, image_size=SIZE,
+    )
+    xyz = (5.0, 9.0, 2.0)
+    before = observation(primary, xyz, t_s=0.0)
+    now = observation(primary, xyz, t_s=1.0)
+    after = observation(primary, xyz, t_s=1.2)
+    assert triangulate(before, ViewObservation(0.0, tuple(original.project(xyz)), poses[0])).xyz_m == pytest.approx(xyz)
+    assert triangulate(now, ViewObservation(1.0, tuple(moved.project(xyz)), poses[1])) is None
+    recovered = triangulate(after, ViewObservation(1.2, tuple(moved.project(xyz)), poses[2]))
+    assert recovered.xyz_m == pytest.approx(xyz)
+    assert recovered.t_s == 1.2
