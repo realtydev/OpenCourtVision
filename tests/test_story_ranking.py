@@ -91,3 +91,20 @@ def test_difficult_shots_recover_labelled_contacts_among_distractors(seed):
     assert len(report["top"]) == 5
     assert all(set(row) == {"point", "t", "score", "why"} for row in report["top"])
     assert all(row["point"] != 8 for row in report["top"])
+
+
+def test_running_contact_requires_unique_verified_hitter():
+    from opencourtvision.events import Event
+
+    times = [4.0, 5.0, 6.0, 7.0]
+    segments = [_segment(times)]
+    loudness = np.full(8000, -40.0)
+    moving = Event("contact", 5.0, "near", verified=True, attrs={"precontact_displacement_m": 2.4})
+    other = Event("contact", 5.01, "far", verified=True)
+    assert build(segments, loudness, 0.0)["difficult_shots"] == []
+    shots = build(segments, loudness, 0.0, pose_events=[moving])["difficult_shots"]
+    assert [s["t"] for s in shots] == [5.0]
+    assert shots[0]["movement_m"] == 2.4
+    assert build(segments, loudness, 0.0, pose_events=[moving, other])["difficult_shots"] == []
+    moving.verified = False
+    assert build(segments, loudness, 0.0, pose_events=[moving])["difficult_shots"] == []

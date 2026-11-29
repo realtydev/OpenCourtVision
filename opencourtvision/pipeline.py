@@ -43,6 +43,7 @@ def add_arguments(ap):
     ap.add_argument("--tail", type=float, default=2.5, help="tail after last hit (s; never below 2.0, capped at 6.0), snapped forward to keyframe")
     ap.add_argument("--merge_gap", type=float, default=1.0, help="merge adjacent points only if padded gap < this (s)")
     ap.add_argument("--story", action="store_true", help="rank points into story beats (work/story.json) and use them for highlights")
+    ap.add_argument("--story-pose", action="append", default=[], help="pose analysis JSON for story movement (repeat for multiple players)")
     ap.add_argument("--hl", type=int, default=12, help="max number of highlight points")
     ap.add_argument("--hl_max", type=float, default=240, help="max highlights duration (s)")
     ap.add_argument("--segmenter", choices=("smart", "e1", "legacy"), default="smart",
@@ -175,7 +176,12 @@ def run(A):
         from .story import build
         t0 = time.time()
         co_idx = set(c[0] - 1 for c in games["changeover_gaps"])
-        st = build(segs, lb, start, co_idx)
+        story_options = {}
+        if pose_paths := getattr(A, "story_pose", ()):
+            from .events import load as load_events
+
+            story_options["pose_events"] = [event for path in pose_paths for event in load_events(path)[0]]
+        st = build(segs, lb, start, co_idx, **story_options)
         json.dump(st, open(P("story.json"), "w"), indent=1, default=float)
         hl, why = story_highlights(segs, st, A.hl)
         T.times["6b story"] = round(time.time() - t0, 3)

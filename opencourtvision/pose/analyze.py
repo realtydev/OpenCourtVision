@@ -7,7 +7,7 @@ from ..events import Event, verify
 from ..labels.schema import ShotLabel, court_position
 from . import metrics as M
 from . import strokes as S
-from .skeleton import ground_point
+from .skeleton import J, ground_point
 
 
 def _syllables():
@@ -20,7 +20,7 @@ def _syllables():
 
 
 def analyze(kp, fps, hit_times=None, court=None, hand="right", k=12, player="near", do_syllables=True, min_confidence=0.6,
-            *, match_hands=None, hand_diagnostics=False):
+            *, match_hands=None, hand_diagnostics=False, movement_confidence=None):
     """Analyze one tracked player.
 
     Opt in with match_hands (player ID to left/right), hand="auto", or
@@ -63,6 +63,21 @@ def analyze(kp, fps, hit_times=None, court=None, hand="right", k=12, player="nea
         for event, stroke in zip(ev, st):
             if stroke["kind"] == "unknown":
                 event.verified = False
+    if movement_confidence is not None:
+        confidence = np.asarray(movement_confidence)
+        if court is None or hit_times is None or confidence.shape != kp.shape[:2]:
+            raise ValueError("story movement needs a court, audio contacts, and per-joint confidence")
+        ankles = [J["l_ankle"], J["r_ankle"]]
+        ankle_confidence = confidence[:, ankles]
+        observed = (np.isfinite(ankle_confidence) & (ankle_confidence >= 0.3)).all(axis=1)
+        locations = kp[:, ankles].mean(axis=1)
+        locations[~observed] = np.nan
+        positions = court.to_court(locations)
+        for event in ev:
+            if event.verified:
+                distance = M.precontact_displacement(positions, fps, event.t)
+                if distance is not None:
+                    event.attrs["precontact_displacement_m"] = round(distance, 3)
     footwork = M.footwork(kp, fps, court)
     if handedness is not None:
         # With no usable scale or landmark, an opt-in measurement is unknown.

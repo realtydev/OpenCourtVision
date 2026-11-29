@@ -52,6 +52,20 @@ def stroke_metrics(kp, fps, st, court=None, hand="right", torso_cm=52.0, finish_
     return out
 
 
+def precontact_displacement(positions, fps, time):
+    """Net court-plane movement over the last 0.6 s, or None if unmeasurable."""
+    first, last = round((time - 0.6) * fps), round(time * fps)
+    if first < 0 or last >= len(positions) or last - first < 5:
+        return None
+    track = positions[first:last + 1]
+    if not np.isfinite(track).all():
+        return None
+    steps = np.linalg.norm(np.diff(track, axis=0), axis=1)
+    if steps.max() * fps > 12:
+        return None  # discontinuity such as a mistracked player or camera cut
+    return float(np.linalg.norm(track[-1] - track[0]))
+
+
 def footwork(kp, fps, court=None, torso_cm=52.0, min_speed=0.3):
     """Movement summary: distance (m), mean/peak speed (m/s), time moving, court coverage (convex-hull m^2 with a
     court, else None). Uses the feet centre, smoothed over 0.2 s."""
