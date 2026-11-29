@@ -194,6 +194,18 @@ ocv-label-ball template --video match.mp4 --start 139.2 --end 149 --clip 16 --pr
     --out labels/ball/clip16.csv             # then fill/check it (contact sheets, or `ocv-label-ball click` on a Mac)
 ```
 
+Checked ball labels can include an optional `visibility_reason` column. Use
+`clear` or `hard_to_see` for a marked ball centre, and `occluded` or
+`out_of_frame` without coordinates. The click tool uses **h** to mark an existing
+centre hard to see, **o** for occluded, and **x** for out of frame. Older CSVs and
+labels with a blank reason remain usable.
+
+Each clip's `bench.json` labelled results report localization recall where a
+centre is known, and prediction frequency for every visibility group. A
+prediction on an out-of-frame label is a false detection. An occluded frame's
+prediction frequency only shows how often the tracker emitted a position.
+
+
 `BallEngine` (`ball/tracker.py`) searches HSV ball candidates only inside a Kalman-predicted window, size-gates them
 (6.54–6.86 cm at that depth, minor axis), runs full-frame TrackNetV3 (MPS on Apple silicon, CUDA, else CPU) only to
 re-acquire a lost ball, fuses both with the reel camera's per-frame confidence (`reel.ball.frame_confidence`), then

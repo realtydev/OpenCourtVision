@@ -1,9 +1,11 @@
 """ocv-label-ball: make ball ground truth (labels/ball/*.csv) for ocv-bench-ball.
 
-CSV columns: clip, frame, t, x, y, visibility, status
+CSV columns: clip, frame, t, x, y, visibility, status, [visibility_reason]
   t           seconds on the video's clock (frame = round((t - start) * fps) within the clip),
   x, y        ball centre in px of the labelling frame size (--size), empty when not visible,
   visibility  1 visible, 0 not visible / occluded, (empty = not labelled yet),
+  visibility_reason  clear / hard_to_see with coordinates, occluded / out_of_frame without them.
+              Leave blank when the reason is unknown. Existing CSVs are accepted.
   status      'pred' (pre-filled from a tracker, unchecked), 'ok' (checked by a person), 'skip'.
 Only rows with status 'ok' count as ground truth in ocv-bench-ball.
 
@@ -11,8 +13,9 @@ Sub-commands:
   template  write the CSV for a segment, every --every frames, pre-filled from a tracker CSV (t,x,y; e.g. an
             ocv-bench-ball output) when --prefill is given, plus numbered contact sheets (JPEG, 4 x 3 frames with a
             50 px grid and the prefilled point) so labels can be read off and typed in without a GUI.
-  click     OpenCV window: left-click = ball here (visibility 1), 0 = not visible, space/n = next, b = back,
-            s = save, q = save and quit. Needs a display (on the Mac: run it there).
+  click     OpenCV window: left-click = clear ball, h = hard to see at the marked position,
+            o = occluded, x = out of frame, 0 = not visible with unknown reason.
+            Space/n = next, b = back, s = save, q = save and quit. Needs a display.
   check     validate a labels CSV and print counts.
 
 Example:
@@ -23,8 +26,19 @@ Example:
 import argparse
 import csv
 import os
+from dataclasses import dataclass
+from math import isfinite
 
-COLS = ["clip", "frame", "t", "x", "y", "visibility", "status"]
+REQUIRED_COLS = ["clip", "frame", "t", "x", "y", "visibility", "status"]
+COLS = [*REQUIRED_COLS, "visibility_reason"]
+VISIBLE_REASONS = ("clear", "hard_to_see")
+HIDDEN_REASONS = ("occluded", "out_of_frame")
+
+
+@dataclass(frozen=True)
+class BallLabel:
+    xy: tuple[float, float] | None
+    reason: str
 
 
 def read(path):
@@ -39,14 +53,36 @@ def write(path, rows):
         for r in rows: w.writerow({k: r.get(k, "") for k in COLS})
 
 
+def _checked_label(row):
+    visible = row.get("visibility")
+    reason = row.get("visibility_reason") or ""
+    if visible not in ("0", "1"):
+        raise ValueError("checked visibility must be 0 or 1")
+    allowed = VISIBLE_REASONS if visible == "1" else HIDDEN_REASONS
+    if reason and reason not in allowed:
+        raise ValueError(f"visibility reason {reason!r} conflicts with visibility {visible}")
+    if visible == "0":
+        return BallLabel(None, reason or "not_visible_unspecified")
+    try:
+        x, y = float(row["x"]), float(row["y"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("visible ball needs finite coordinates") from exc
+    if not isfinite(x) or not isfinite(y):
+        raise ValueError("visible ball needs finite coordinates")
+    return BallLabel((x, y), reason or "visible_unspecified")
+
+
+def reviewed_labels(rows):
+    """Map checked (clip, t) pairs to position and visibility reason."""
+    return {
+        (row.get("clip", ""), round(float(row["t"]), 4)): _checked_label(row)
+        for row in rows if row.get("status") == "ok"
+    }
+
+
 def ground_truth(rows):
-    """{(clip, t): (x, y) or None} from rows with status 'ok' (None = labelled not visible)."""
-    out = {}
-    for r in rows:
-        if r.get("status") != "ok": continue
-        vis = r.get("visibility") == "1" and r.get("x")
-        out[(r.get("clip", ""), round(float(r["t"]), 4))] = (float(r["x"]), float(r["y"])) if vis else None
-    return out
+    """{(clip, t): (x, y) or None} from rows with status 'ok'."""
+    return {key: label.xy for key, label in reviewed_labels(rows).items()}
 
 
 def _frames(video, start, end, size, fps):
@@ -64,7 +100,7 @@ def _prefill(path):
                 x, y = float(r["x"]), float(r["y"])
             except ValueError:
                 continue
-            if np.isfinite(x): d[round(float(r["t"]), 2)] = (x, y)
+            if np.isfinite([x, y]).all(): d[round(float(r["t"]), 2)] = (x, y)
     return d
 
 
@@ -124,7 +160,12 @@ def click(A):
             if r.get("status") == "pred": r["status"] = "ok"         # accepting a prediction = checked
             k += 1
         elif key == ord("b"): k = max(0, k - 1)
-        elif key == ord("0"): r.update(x="", y="", visibility="0", status="ok"); k += 1
+        elif key == ord("h") and r.get("x") and r.get("y"):
+            r.update(visibility="1", visibility_reason="hard_to_see", status="ok")
+        elif key in (ord("0"), ord("o"), ord("x")):
+            reason = {ord("0"): "", ord("o"): "occluded", ord("x"): "out_of_frame"}[key]
+            r.update(x="", y="", visibility="0", visibility_reason=reason, status="ok")
+            k += 1
         elif key == ord("s"): write(A.labels, rows)
         elif key == ord("q"): break
     write(A.labels, rows); cv2.destroyAllWindows()
@@ -133,11 +174,20 @@ def click(A):
 
 def check(A):
     rows = read(A.labels)
-    bad = [r for r in rows if set(COLS) - set(r)]
+    bad = 0
+    for i, r in enumerate(rows, start=2):
+        try:
+            if any(r.get(col) is None for col in REQUIRED_COLS):
+                raise ValueError("missing required CSV columns")
+            if r.get("status") == "ok":
+                _checked_label(r)
+        except ValueError as exc:
+            print(f"row {i}: {exc}")
+            bad += 1
     ok = [r for r in rows if r.get("status") == "ok"]
     vis = [r for r in ok if r.get("visibility") == "1"]
     print(f"{A.labels}: {len(rows)} rows, {len(ok)} checked ({len(vis)} visible, {len(ok) - len(vis)} not visible), "
-          f"{sum(r.get('status') == 'pred' for r in rows)} unchecked predictions, {len(bad)} malformed")
+          f"{sum(r.get('status') == 'pred' for r in rows)} unchecked predictions, {bad} malformed")
     return 1 if bad else 0
 
 
