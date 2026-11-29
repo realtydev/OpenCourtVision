@@ -12,8 +12,10 @@ import json
 import os
 import sys
 import time
+from math import isfinite
 
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from opencourtvision.detection.audio import detect_hits, group_rallies, load_audio, loudness  # noqa: E402
@@ -25,24 +27,47 @@ HIT_TOLERANCE_S = 0.05
 
 
 def pair_hits(pred, truth, tol):
-    """Greedy one-to-one matches, as indices into the supplied predictions and truth."""
-    pred = sorted(enumerate(pred), key=lambda row: row[1])
-    truth = sorted(enumerate(truth), key=lambda row: row[1])
-    used, pairs = set(), []
-    for truth_idx, truth_time in truth:
-        best = None
-        for pred_idx, pred_time in pred:
-            error = abs(pred_time - truth_time)
-            if pred_idx not in used and error <= tol and (best is None or error < best[1]):
-                best = pred_idx, error
-        if best is not None:
-            used.add(best[0])
-            pairs.append((best[0], truth_idx))
+    """Maximize one-to-one matches within tolerance, then minimize total timing error."""
+    if not tol >= 0:
+        return []
+    events = sorted(
+        [(t, False, i) for i, t in enumerate(pred) if isfinite(t)]
+        + [(t, True, i) for i, t in enumerate(truth) if isfinite(t)]
+    )
+    pairs = []
+    start = 0
+    for end in range(1, len(events) + 1):
+        if end < len(events) and events[end][0] - events[end - 1][0] <= tol:
+            continue
+        # No pair can connect across a gap greater than the tolerance.
+        group = events[start:end]
+        start = end
+        if len(group) < 2:
+            continue
+        if len(group) == 2:
+            first, second = group
+            if first[1] != second[1]:
+                pairs.append((second[2], first[2]) if first[1] else (first[2], second[2]))
+            continue
+
+        candidates = [(t, i) for t, labeled, i in group if not labeled]
+        labels = [(t, i) for t, labeled, i in group if labeled]
+        if not candidates or not labels:
+            continue
+        predicted_times = np.asarray([t for t, _ in candidates])
+        reference_times = np.asarray([t for t, _ in labels])
+        errors = np.abs(reference_times[:, None] - predicted_times)
+        valid = errors <= tol
+        # One forbidden edge costs more than the total error of all valid matches.
+        penalty = (min(errors.shape) + 1) * tol + 1.0
+        label_rows, candidate_cols = linear_sum_assignment(np.where(valid, errors, penalty))
+        pairs.extend((candidates[col][1], labels[row][1])
+                     for row, col in zip(label_rows, candidate_cols) if valid[row, col])
     return pairs
 
 
 def match_hits(pred, truth, tol):
-    """Greedy one-to-one matching within tol seconds; returns tp, fp, fn, abs errors."""
+    """One-to-one matching within tol seconds; returns tp, fp, fn, abs errors."""
     pred, truth = list(pred), list(truth)
     pairs = pair_hits(pred, truth, tol)
     tp = len(pairs)
