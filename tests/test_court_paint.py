@@ -254,7 +254,7 @@ def test_court_initializes_from_paint_and_visible_support_in_local_orientation(e
 def test_court_initialization_withholds_pose_without_compelling_geometry(scene):
     from opencourtvision.research.unconstrained.court_bootstrap import initialize_court_pose_from_frame
 
-    eye = (22, 4, 7) if scene == "side-on" else (2, -12, 6)
+    eye = (19.5, 12, 6.5) if scene == "side-on" else (2, -12, 6)
     camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
     gray = render_cord_scene(
         camera, "doubles",
@@ -329,6 +329,36 @@ def test_stereo_cold_starts_once_per_reliable_view_and_preserves_local_end(monke
     assert result.second.poses[12] is result.second.poses[1]
     assert len(result.points) == len(times) - 2
     np.testing.assert_allclose([point.xyz_m for point in result.points], truth[2:], atol=.045)
+
+def test_stereo_uses_oblique_fallback_only_on_selected_initialization_frame(monkeypatch):
+    from opencourtvision.research.unconstrained import court_bootstrap
+    from opencourtvision.research.unconstrained.court_sequence import CourtSample, CourtView, reconstruct_court
+
+    fallback_times = []
+    fallback = court_bootstrap.initialize_court_pose_from_oblique_frame
+
+    def record_fallback(frame, **kwargs):
+        fallback_times.append(kwargs["t_s"])
+        return fallback(frame, **kwargs)
+
+    monkeypatch.setattr(court_bootstrap, "initialize_court_pose_from_oblique_frame", record_fallback)
+    times = np.arange(24) / 24
+    truth = np.column_stack((3 + 3 * times, 6 + 8 * times, 2 + 0.4 * np.sin(times)))
+    views = []
+    for eye, delay in (((2, -12, 6), 0.), ((22, 4, 7), 3.)):
+        camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
+        frame = render_cord_scene(camera, "doubles")
+        proxy = cv2.resize(frame, (160, 90), interpolation=cv2.INTER_AREA)
+        samples = [CourtSample(t + delay, tuple(camera.project(point)), paint_frame=frame if i == 0 else None)
+                   for i, (t, point) in enumerate(zip(times, truth))]
+        views.append(CourtView(samples, np.repeat(proxy[None], len(times), axis=0), camera.K, SIZE, -delay,
+                               support_layout="doubles", auto_initialize=True))
+
+    result = reconstruct_court(*views, sync_error_bound_s=.001, resolve_orientation=True)
+    assert fallback_times == [3.]
+    assert result.orientation is not None and len(result.points) == len(times)
+    np.testing.assert_allclose([point.xyz_m for point in result.points], truth, atol=.03)
+
 
 @pytest.mark.parametrize("eye", [(2, -12, 6), (22, 4, 7), (-12, 3, 7)])
 @pytest.mark.parametrize("layout", ["singles", "doubles"])

@@ -155,7 +155,9 @@ landmarks and a synthetic camera bump.
 frame, known intrinsics, and the visible support layout. The existing court finder
 proposes an end-on registration. A short search around that proposal measures paint
 junctions. The cord, a visible support and its foot must then corroborate the pose.
-An oblique or cropped view with weak paint or support evidence can be withheld.
+If the end-on proposal is missing or fails verification, the initializer tries the
+oblique calibrated line search. A view with weak paint or support evidence can
+still be withheld.
 
 Set `auto_initialize=True` on a `CourtView` and supply `paint_frame` at selected
 exposures where the court and net are visible. Use `resolve_orientation=True` for
