@@ -91,3 +91,10 @@ Use an established in-play player count of two or four for tennis singles/double
 configured format when a reliable count is unavailable or ambiguous. Three players alone do
 not distinguish an informal rally from another format. Posts and sticks supply geometry and
 can coexist. Padel uses a separate court model.
+
+For a supplied calibrated grayscale frame, `net_tape.detect_centre_tape` can also look for an
+observable centre band directly. It compares a thin bright band against its nearby upper and
+lower pixels, requires support on both sides of the centre, and rejects alternate candidates.
+It masks the existing projected ground-line templates so a far service line cannot substitute
+for a cord. The 0.55–1.30 m search interval is a bound on the image search. Missing tape,
+strong foreshortening and a competing band can all leave the height unresolved.
