@@ -161,3 +161,42 @@ def test_running_score_compares_completed_set_tallies(labels):
     # Both enter the second set together, with the same sets-won count. The
     # first completed set differs, so those second-set snapshots still disagree.
     assert result["score_after_point"]["correct_points"] == 0
+
+
+def test_blind_video_preserves_classified_first_serve_faults(labels, tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from benchmarks.eval_public_scoring import analyze_local_video
+    from opencourtvision.app import analyze as app
+
+    labels.segments.insert(1, LabeledSegment(3, 6, 7, kind="non_point"))
+    video = tmp_path / "invented.mp4"
+    video.touch()
+
+    def pipeline_export(args):
+        assert args.mode == "match" and args.final is None
+        Path(args.work, "segments.csv").write_text(
+            "idx,start_s,end_s,first_hit_s,hits,winner,winner_confidence,serve_outcome,serve_outcome_confidence\n"
+            "1,4,6,5,1,A,0.9,ace,0.9\n"
+            "2,6,7,6.2,1,,0.0,fault,0.7\n"
+            "3,8,10,9,1,A,0.8,double_fault,0.8\n"
+            "4,12,14,13,1,,0.0,abstain,0.0\n",
+            encoding="utf-8",
+        )
+        return {"mode": "match"}
+
+    monkeypatch.setattr(app, "pipeline_run", pipeline_export)
+    monkeypatch.setattr(app.quality, "analyse", lambda _: {})
+    rows, diagnostics = analyze_local_video(video, labels)
+
+    assert rows == [
+        {"idx": 2, "winner": "A"}, {"idx": 3, "winner": "skip"},
+        {"idx": 4, "winner": "A"}, {"idx": 6, "winner": None},
+    ]
+    report = evaluate_predictions(labels, rows)
+    assert diagnostics["matched_segments"] == 4
+    assert report["non_points_correctly_skipped"] == 1
+    assert report["decided_winners"] == 2
+    running = report["score_after_point"]
+    assert running["compared_points"] == running["correct_points"] == 2
+    assert running["withheld_from_segment"] == 6

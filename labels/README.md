@@ -97,7 +97,13 @@ python benchmarks/eval_public_scoring.py "$manifest" --video-id "$video_id" \
   --predictions "$OCV_DATA/$video_id.predictions.json"
 ```
 
-The video run gives the engine the local clip and initial match settings. It withholds the human winner timeline and final score. The current real engine falls back to rallies-only mode without a final score, so this run measures rally alignment and reports winner abstentions. A detection contributes a decision only when its first hit maps to exactly one label window and that window has no competing detection.
+The video run gives the engine the local clip and initial match settings. It
+withholds the human winner timeline and final score. The engine runs in match
+mode and reports winner abstentions when the evidence is insufficient. A
+detection contributes a decision only when its first hit maps to exactly one
+label window and that window has no competing detection. An explicit first-serve
+fault is graded as a non-point. A double fault remains a point, and an unresolved
+serve outcome with no winner remains an abstention.
 
 Use `--predictions` for independent winner output indexed by the public segment IDs. Supply a JSON list of rows such as `{"idx": 1, "winner": "A"}`. Use `"skip"` for an explicit non-point and `null` or omit the row for abstention. The report gives accuracy among A/B decisions on true points, winner coverage, skipped points, false point decisions, and abstentions. When every segment has a decision, the rules replay checks whether the ordered final set scores agree with the verified reference.
 
