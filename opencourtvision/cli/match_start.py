@@ -6,10 +6,9 @@ Signals: (1) audio rhythm of ball hits (warmup = near-continuous hitting, match 
 """
 import argparse
 import json
-from pathlib import Path
 
 from ..detection.match_start import contact_sheet, estimate_match_start
-from ..detection.structural_start import structural_match_start
+from ..detection.structural_start import read_structural_match_start
 
 
 def main(argv=None):
@@ -21,13 +20,13 @@ def main(argv=None):
     ap.add_argument("--gap", type=float, default=6.0, help="max gap between hits in one rally (s)")
     ap.add_argument("--win", type=float, default=300.0, help="rhythm window length (s)")
     ap.add_argument("--font", help="font file for the contact sheet labels (env OCV_FONT)")
-    ap.add_argument("--structural-observations", type=Path,
+    ap.add_argument("--structural-observations",
                     help="point observation JSON for an advisory structural start check")
     A = ap.parse_args(argv)
     structural = None
     if A.structural_observations is not None:
         try:
-            structural = structural_match_start(json.loads(A.structural_observations.read_text(encoding="utf-8")))
+            structural = read_structural_match_start(A.structural_observations)
         except (OSError, ValueError) as exc:
             ap.error(str(exc))
     res = estimate_match_start(A.src, A.transcript, A.gap, A.win)

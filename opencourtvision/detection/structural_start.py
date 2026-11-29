@@ -1,6 +1,8 @@
 """An advisory match-start check from independently observed tennis points."""
 
+import json
 from math import isfinite
+from pathlib import Path
 
 
 def _observations(points):
@@ -53,3 +55,9 @@ def structural_match_start(points):
                 continue
         start, length = (t, 1) if side == "deuce" else (None, 0)
     return None
+
+
+def read_structural_match_start(path):
+    """Read an observed point sequence from a local JSON file."""
+    points = json.loads(Path(path).read_text(encoding="utf-8"))
+    return structural_match_start(points)
