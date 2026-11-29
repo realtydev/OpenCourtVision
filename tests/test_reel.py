@@ -1,5 +1,6 @@
 import os
 import pickle
+import subprocess
 from types import SimpleNamespace
 
 import numpy as np
@@ -163,7 +164,11 @@ def test_weak_cache_can_be_reused_when_switching_from_wide_to_auto(reel_config, 
     weak_sidecar = cache_file.with_name(cache_file.name + ".weak-v3")
     weak_sidecar.rename(legacy_sidecar)
     with monkeypatch.context() as offline:
-        offline.setattr(ball, "decode", lambda *args: ())
+        def failed_decode(*args):
+            if legacy_version == 2:
+                raise subprocess.CalledProcessError(1, ["ffmpeg"])
+            return ()
+        offline.setattr(ball, "decode", failed_decode)
         legacy_evidence = reel.build(reel_config, str(tmp_path))
     assert legacy_evidence["cached"]["camera_weak_observations"] == 27
     assert not weak_sidecar.exists()
@@ -191,7 +196,11 @@ def test_weak_cache_can_be_reused_when_switching_from_wide_to_auto(reel_config, 
     stat = cache_file.stat()
     os.utime(cache_file, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
     with monkeypatch.context() as offline:
-        offline.setattr(ball, "decode", lambda *args: ())
+        def failed_decode(*args):
+            if legacy_version == 2:
+                raise subprocess.CalledProcessError(1, ["ffmpeg"])
+            return ()
+        offline.setattr(ball, "decode", failed_decode)
         stale_sidecar = reel.build(reel_config, str(tmp_path))
     assert stale_sidecar["cached"]["camera_weak_observations"] == 0
     assert stale_sidecar["ball_frames"] == fresh["ball_frames"]

@@ -20,7 +20,7 @@ import numpy as np
 from ..captions import moment_caption
 from ..captions import ok as verified_ok
 from ..events import load as load_events
-from ..ffmpeg import default_font, ffmpeg_prefix, fontfile_opt, is_macos
+from ..ffmpeg import default_font, ffmpeg_prefix, fontfile_opt, is_macos, require_distinct_media_paths
 from ..render.cuts import point_end
 from . import ball, camera
 
@@ -152,6 +152,8 @@ def _write_weak_cache(path, detector_mtime, candidates):
 def build(cfg, work, out=None, tracknet_dir=None):
     src = os.path.abspath(cfg["source"])
     out = os.path.abspath(out or cfg["output"])
+    if not cfg.get("plan_only"):
+        require_distinct_media_paths(src, out)
     os.makedirs(work, exist_ok=True)
     rallies = json.load(open(cfg["rallies"])) if cfg.get("rallies") else []
     events = load_events(cfg["events"])[0] if cfg.get("events") else []
@@ -192,7 +194,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
                     refreshed = []
                     try:
                         ball.detect(ball.decode(src, a, b, AW, AH, FPS, hw), weak_candidates=refreshed)
-                    except OSError:
+                    except (OSError, subprocess.CalledProcessError):
                         refreshed = []
                     if len(refreshed) == len(hsv_pos):
                         weak_candidates = refreshed
