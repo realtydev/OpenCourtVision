@@ -34,12 +34,12 @@ _SIDE_ALIASES = {"restador": "resto", "servidor": "saque"}
 _DECIDING = {"star point": "star", "punto estrella": "star", "punto de estrella": "star",
              "golden point": "golden", "punto de oro": "golden", "punto oro": "golden"}
 _ANNOUNCEMENT = re.compile(r"^(?:(?:the )?score(?: is)?|(?:el )?marcador(?: es)?)[ :]+")
-_SEPARATOR = r" +| *[-‐‑‒–—−,] *"
+_SEPARATOR = r" +| *[-‐‑‒–—−,] *|\. +"
 _PAIR = re.compile(rf"({_NUMW})(?:{_SEPARATOR}| +(?:a|to) +)({_NUMW})")
 _EQUAL = re.compile(rf"({_NUMW})(?:{_SEPARATOR})(?:all|iguales|todas|todos)")
 _DEUCE_AFTER = re.compile(rf"(?:deuce|iguales|cuarenta iguales|40 iguales) +(?:(?:no\.?|nº|número|numero|number|n\.?) *)?({_ORDW})")
 _DEUCE_BEFORE = re.compile(rf"({_ORDW}) (?:deuce|iguales)")
-_ADVANTAGE = re.compile(rf"(?:ad|advantage|ventaja)(?: ({_ORDW}))?(?: (?:al |del )?({_SIDE}))?")
+_ADVANTAGE = re.compile(rf"(?:ad|advantage|ventaja)(?: ({_ORDW}))?(?:(?: +| *, *)(?:al |del )?({_SIDE}))?")
 _TENNIS = get_format("tennis", "advantage")
 
 

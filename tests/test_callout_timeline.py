@@ -16,6 +16,19 @@ def test_incidental_tokens_do_not_become_score_calls(text):
     assert parse_callout(text) is None
 
 
+@pytest.mark.parametrize(("text", "expected"), [
+    ("15. Love", ("pts", (15, 0))),
+    ("40. Love", ("pts", (40, 0))),
+    ("Ventaja, resto.", ("ad", "resto")),
+    ("advantage two, receiver", ("ad_n", (2, "receiver"))),
+    ("15.Love", None),
+    ("0.40", None),
+    ("Ventaja, luego cambio de lado.", None),
+])
+def test_transcription_punctuation_around_explicit_score_tokens(text, expected):
+    assert parse_callout(text) == expected
+
+
 def test_fixed_transcript_benchmark_includes_legal_and_impossible_paths():
     report = evaluate()
     assert report["parse_accuracy"] >= 0.95
