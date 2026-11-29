@@ -7,10 +7,14 @@ def test_parse_callout_english_and_spanish():
     assert parse_callout("thirty all") == ("pts", (30, 30))
     assert parse_callout("quince iguales") == ("pts", (15, 15))   # "<n> iguales" = n-all; "iguales" alone = deuce
     assert parse_callout("cuarenta quince") == ("pts", (40, 15))
+    assert parse_callout("treinta todas") == ("pts", (30, 30))   # "todas" = "all"
+    assert parse_callout("forty forty") == ("deuce", None)       # 40-40 is deuce, not points
+    assert parse_callout("40-40") == ("deuce", None)
     assert parse_callout("Deuce!") == ("deuce", None)
     assert parse_callout("ad in") == ("ad", "in")
     assert parse_callout("ventaja resto") == ("ad", "resto")
     assert parse_callout("nice shot") is None
+    assert parse_callout("todas") is None                        # no score word, no parse
 
 
 def test_final_and_changeovers():
