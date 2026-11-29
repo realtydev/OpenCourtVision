@@ -137,6 +137,19 @@ The point is a positive feedback loop for training models: labels improve the mo
 
 Guardrails, as with the rest of the plan: sharing is opt-in only; consent wording is required before anything is shared or collected; labels stay local by default; no faces or biometrics; nothing is collected until Antony explicitly approves it.
 
+## Sustainable video uploads (later)
+
+Later-phase roadmap item, tied to the sharing/social layer — this is the piece the labeling feed depends on. People upload full games (a raw match can be 13+ GB), so the plan has to say how that works sustainably. The answer is not central hosting.
+
+**The model: bring your own storage and hosting.** People keep their videos in their own cloud storage, and OCV's feed only references them — links and metadata, not the video bytes. There is no central OCV storage or bandwidth bill to sustain. Storage follows the same order already approved in the bring-your-own-storage plan (PR #198): local by default, S3-compatible first, then Google Drive/Dropbox, then iCloud.
+
+- **Upload:** uploads go into the owner's own storage, chunked and resumable (including from mobile), so a 13 GB match survives a dropped connection and can finish in the background.
+- **Playback:** the feed never streams the raw file. Shared videos get lightweight transcoded proxies for playback in the feed, generated on the uploader's device; the raw file stays in the owner's storage and is only fetched on demand.
+- **Cost and retention:** because the bytes live in the owner's storage, OCV pays no storage or bandwidth for shared videos. Retention and deletion follow the owner's storage — deleting the video from their storage removes it from the feed. The plan still needs a stated retention/deletion policy for the feed's own metadata (links, labels, comments).
+- **Privacy and consent:** only videos the owner has explicitly shared appear in the feed. Sharing is opt-in, consent wording is required, no faces or biometrics, and nothing is collected until Antony explicitly approves it.
+
+Trade-offs to acknowledge honestly: playback has to work across varied hosts (public links, signed or expiring URLs, different providers); a video disappears from the feed if the owner's storage goes away or the link expires; and the experience is only as reliable as each owner's hosting. That is the price of not running a central video service — and it is the point: sustainability comes from not hosting everything centrally.
+
 ## Bring your own storage
 
 This section is **plan / design direction**, not a shipped feature. Nothing here is in the current app or in phase 1 `ocv ui` (which has not shipped yet).
