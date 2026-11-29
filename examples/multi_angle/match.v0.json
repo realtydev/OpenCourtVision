@@ -1,0 +1,52 @@
+{
+  "schema": "vamos.multi_angle.v0",
+  "match_clock": {
+    "primary_source_id": "fence-near",
+    "epoch": "2026-11-28T14:02:11Z"
+  },
+  "sources": [
+    {
+      "id": "fence-near",
+      "role": "primary",
+      "path": "fence_near.mp4",
+      "end": "near",
+      "captured_at": "2026-11-28T14:02:11Z",
+      "offset_s": 0.0,
+      "sync": {"method": "reference", "residual_ms": 0, "confidence": 1.0}
+    },
+    {
+      "id": "fence-far",
+      "role": "paired",
+      "path": "fence_far.mp4",
+      "end": "far",
+      "captured_at": "2026-11-28T14:02:09Z",
+      "offset_s": -2.0,
+      "sync": {"method": "clock+template", "residual_ms": 8, "confidence": 0.99}
+    },
+    {
+      "id": "net-tripod",
+      "role": "paired",
+      "path": "court_level.mp4",
+      "end": "court",
+      "captured_at": "2026-11-28T14:02:12.250Z",
+      "offset_s": 1.25,
+      "sync": {"method": "clock+template", "residual_ms": 12, "confidence": 0.97}
+    },
+    {
+      "id": "sideline-1",
+      "role": "drop_in",
+      "path": "point_clip.mov",
+      "end": "sideline",
+      "captured_at": "2026-11-28T14:02:28.500Z",
+      "offset_s": 17.5,
+      "sync": {"method": "capture_time+structural_snap", "residual_ms": 40, "confidence": 0.86},
+      "user_hint": {"point_id": "p-2"}
+    }
+  ],
+  "coverage": [
+    {"source_id": "fence-near", "t0": 0.0, "t1": 52.0, "point_ids": null},
+    {"source_id": "fence-far", "t0": -2.0, "t1": 53.0, "point_ids": null},
+    {"source_id": "net-tripod", "t0": 1.25, "t1": 49.25, "point_ids": null},
+    {"source_id": "sideline-1", "t0": 17.5, "t1": 36.5, "point_ids": ["p-2"]}
+  ]
+}
