@@ -143,14 +143,15 @@ def test_timeline_does_not_make_first_pose_from_paint_alone():
 
 @pytest.mark.parametrize("reversed_seed", [False, True])
 @pytest.mark.parametrize("support_count", [1, 2])
-def test_initialize_pose_resolves_shared_orientation_from_labelled_supports(reversed_seed, support_count):
+@pytest.mark.parametrize("layout", ["doubles", "singles"])
+def test_initialize_pose_resolves_shared_orientation_from_labelled_supports(reversed_seed, support_count, layout):
     camera = physics3d.Camera.look_at([5.485, 40, 6], TARGET, 900, SIZE)
     gray = render_markings(camera)
     seed = camera.P[:, (0, 1, 3)]
     if reversed_seed:
         seed = seed @ [[-1, 0, physics3d.COURT_W], [0, -1, physics3d.COURT_L], [0, 0, 1]]
     seed = np.array([[1, 0, 3], [0, 1, -2], [0, 0, 1]]) @ seed
-    names = ("net_left_doubles_support", "net_right_doubles_support")
+    names = (f"net_left_{layout}_support", f"net_right_{layout}_support")
     supports = {name: camera.project(COURT_LANDMARKS[name]) for name in names[:support_count]}
 
     pose = initialize_court_pose_from_paint(gray, seed, supports, intrinsics=camera.K, t_s=4.2)
@@ -174,3 +175,37 @@ def test_initialize_pose_abstains_without_measured_paint_or_usable_supports():
     assert initialize_court_pose_from_paint(gray, seed, {name: (1, 1)}, intrinsics=camera.K, t_s=0) is None
     with pytest.raises(ValueError, match="net cord supports"):
         initialize_court_pose_from_paint(gray, seed, {"near_left_doubles_corner": (10, 10)}, intrinsics=camera.K, t_s=0)
+
+
+def test_initialize_pose_searches_paint_once_and_abstains_if_both_fits_pass(monkeypatch):
+    from opencourtvision.research.unconstrained import court_paint
+
+    camera = physics3d.Camera.look_at([5.485, 40, 6], TARGET, 900, SIZE)
+    name = "net_left_doubles_support"
+    support = {name: camera.project(COURT_LANDMARKS[name])}
+    searches = []
+    fits = []
+    observe = court_paint.observe_court_paint
+    fit = court_paint.fit_court_pose
+
+    def observe_paint(*args, **kwargs):
+        searches.append(kwargs["search_px"])
+        return observe(*args, **kwargs)
+
+    def fit_pose(*args, **kwargs):
+        pose = fit(*args, **kwargs)
+        fits.append(pose)
+        return pose
+
+    monkeypatch.setattr(court_paint, "observe_court_paint", observe_paint)
+    monkeypatch.setattr(court_paint, "fit_court_pose", fit_pose)
+
+    # An intentionally loose threshold lets both shared-frame orientations pass.
+    pose = initialize_court_pose_from_paint(
+        render_markings(camera), camera.P[:, (0, 1, 3)], support,
+        intrinsics=camera.K, t_s=0, max_reprojection_px=1000,
+    )
+
+    assert searches == [10]
+    assert len(fits) == 2 and all(fit is not None for fit in fits)
+    assert pose is None
