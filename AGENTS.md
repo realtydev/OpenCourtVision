@@ -1,0 +1,75 @@
+# AGENTS.md — how automated contributors work on OpenCourtVision
+
+This file is for coding bots and agents (Codex, Cursor, Claude, Copilot and similar) that open pull requests here. Humans are welcome to read it too.
+
+## Product goal
+
+**Make tennis match videos people would rather watch than a broadcast.** From one phone video of a real match, OCV should produce the following:
+
+- an accurate live score bug (the on-screen score),
+- clean point-by-point cuts with no dead time,
+- calls for each serve and each point winner,
+- highlight reels of the key points and replays of the big moments,
+- match stats: aces, double faults, winners, errors and break points.
+
+**Accuracy comes first.** A broadcast with a wrong score is worse than no broadcast, so nothing above ships on top of a score we can't trust.
+
+## How we get there: score the match the way a person does
+
+A person scoring a match by hand does it in this order. OCV fixes each step in the same order, and each step unlocks a piece of the broadcast:
+
+| Step | What a person does | Unlocks |
+|---|---|---|
+| 0. Set up | Finds the court lines and works out which player is which and at which end | Everything below |
+| 1. Match start | Skips the warm-up and finds the first real serve | The score starts at 0-0; no warm-up in the cut |
+| 2. Serve | Spots each serve, who served and from which side (deuce or ad) | Point starts, and the server dot on the score bug |
+| 3. Faults and lets | Calls first-serve faults, lets and double faults | The correct point count, plus aces and double-fault stats |
+| 4. Point end | Sees when the ball is dead (players walk or pick up the ball) | Clean cuts with no dead time |
+| 5. Point winner | Sees where the last ball landed (in, out, net, net cord, double bounce) and who hit it | Winner calls, plus winner and error stats |
+| 6. Running score | Keeps the points, games, sets and tiebreaks | The live score bug and break points |
+| 7. Cross-check | Checks serve rotation, side parity (deuce side on even points) and end changes after odd games | Catches and fixes score errors |
+| 8. Produce | Picks key points and big moments | Highlights, replays and the stats panel |
+
+Don't work on a later step's broadcast feature while an earlier step is still on the issue list.
+
+### Lessons from scoring real matches by hand (don't relearn these)
+
+- **Never use "whoever hit last lost" as a rule or a fallback.** The point outcome has to come from evidence: where the last ball landed, a double bounce, or a double fault. Who hit last is an input, never the answer.
+- **At the far end the ball is 1 to 3 px at phone resolution, and the far player is about 37 px tall at 540p.** Far-court work needs 1080p crops of the far half, not downscaled frames.
+- **Audio hit counts and odd/even parity are noise.** They pick up bounces, echoes, other courts and balls being fed. The far serve is often the quietest sound in the point, so a serve found by audio alone starts late.
+- **Unmerged first-serve faults are the biggest source of extra points.** Merge a fault into the next serve only when the server and court are the same and the gap is under about 20 s. If the real serve is missed, that rule over-merges.
+- **Tell players apart by clothing colour, not faces or a fixed brightness threshold.** Sun and cloud change brightness. A percentile over several frames before the serve works.
+- **Mask the court.** Spectators and people on other courts get picked up as players otherwise.
+- **The warm-up looks like points.** The match start needs structure (one server, alternating sides, regular gaps between points, a changeover after game 1), not only a run of rallies.
+- **Speech-to-text of score calls doesn't work at phone distance.** It hears nothing or makes things up, so keep it opt-in.
+
+## How to pick work
+
+- Work **only** from open issues labelled `fundamentals` (each also has a `step:N` label matching the table above), in **rank order**: the title starts with `[R01]`, `[R02]` and so on, lowest first. Don't skip ahead unless a higher-ranked issue is already claimed by an open PR.
+- Comment on the issue to claim it before you start, and link the PR to the issue (`Fixes #N`).
+- If you find a bug outside the list, open an issue describing it; don't fix it in the same PR.
+
+## Limits
+
+- **At most 3 open PRs from your account at any time.** Don't open a fourth until one is merged or closed.
+- One issue per PR. Keep PRs small: aim for under ~400 changed lines excluding tests and fixtures.
+- Never push to `main`, never force-push, and never merge your own PR.
+
+## What every PR must include
+
+- Tests that check behaviour on **synthetic or already-committed public fixtures**. Never add private match video, private labels or private evaluation results to the repo.
+- For accuracy changes: the before/after numbers on the committed public benchmarks (`make bench` or the relevant script), and a one-line note on what you expect to change on real footage.
+- Behaviour changes must be **opt-in** (a flag or setting), with the current behaviour as the default, unless the issue says otherwise.
+- No AGPL code or dependencies, and no Ultralytics (that includes YOLOv8 and later). MIT-compatible licences only (see `THIRD_PARTY_NOTICES.md`).
+- `ruff check .` and `python -m pytest -q` pass locally.
+
+## How PRs get merged
+
+Green CI alone is not enough. Every PR waits for the **Muse full-suite QA** check (`muse-qa/full-suite`), which runs the full test suite, the regression checks and a private evaluation against the maintainer's real-footage labels. A PR that regresses any of them won't be merged, even if CI is green. The maintainer's team merges; bots don't.
+
+## Where to look
+
+- Scoring and detection: `opencourtvision/scoring/`, `opencourtvision/detection/` (match start: `detection/match_start.py`)
+- Local labeling app: `ocv ui` (see `docs/ocv-ui.md`)
+- Label format: `ocv.point_labels.v1` (see `labels/`)
+- Roadmap: `ROADMAP.md`
