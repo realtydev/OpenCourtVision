@@ -137,6 +137,35 @@ def test_padel_analyze_uses_explicit_format_with_cached_score_calls(
     assert second["flag"].startswith("discrepancy") is discrepancy
 
 
+def test_real_api_and_pipeline_replay_the_deciding_match_tiebreak(match_with_cached_calls, monkeypatch):
+    from opencourtvision import api
+    from opencourtvision.editloop import segment
+
+    video, work = match_with_cached_calls
+    sequence = ["A"] * 24 + ["B"] * 24 + ["A"] * 10
+
+    def scored_points(*args, **kwargs):
+        return [
+            dict(A=t - 1, B=t + 4, rallies=[dict(t0=t, t1=t + 2, hits=3)], hits=3,
+                 fault_like=False, serve_only=False, gap_after=5., p_a=1. if winner == "A" else 0.)
+            for t, winner in enumerate(sequence, 10)
+        ]
+
+    monkeypatch.setattr(segment, "segment_match", scored_points)
+    options = {"tiebreak": "super_tiebreak"}
+    match = api.analyze(str(video), dict(engine="real", work=str(work), format=options))
+
+    first_decider = match.score_timeline[48]["before"]
+    assert first_decider["sets"] == [1, 1] and first_decider["games"] == [0, 0]
+    assert first_decider["tiebreak"]
+    assert match.score_timeline[-1]["after"]["done"]
+    report = json.loads((work / "swingcut_report.json").read_text())
+    assert report["score_timeline_winners"][48]["score_before"] == first_decider
+    assert report["final_score_measured"]["done"]
+    assert match.meta["format"] == options
+    assert json.loads((work / "session.json").read_text())["format"] == options
+
+
 def test_real_api_passes_padel_format_to_cached_callout_timeline(match_with_cached_calls):
     from opencourtvision import api
 

@@ -17,8 +17,9 @@ STUB_ALWAYS = ["players"]          # roles from court side only until the 4-play
 # ---------------------------------------------------------------- derived fields (real code on main)
 
 def _fmt(meta):
-    from ..scoring.formats import get_format
-    return get_format(meta.get("sport") or "tennis", meta.get("format_preset"))
+    from ..scoring.formats import get_format, with_options
+    base = get_format(meta.get("sport") or "tennis", meta.get("format_preset"))
+    return with_options(base, **(meta.get("format") or {}))
 
 
 def _state_dict(st, fmt):
@@ -147,7 +148,7 @@ def _real_available(video):
 
 def analyze(video, opts=None):
     """video path -> MatchResult. opts: engine (real|stub|auto, default real), work, final, mode (match|rallies), sport,
-    teams, format_preset, first_server, n_points/seed (stub only)."""
+    teams, format_preset, format ({deuce_rule, tiebreak}), first_server, n_points/seed (stub only)."""
     opts = dict(opts or {})
     engine = opts.get("engine", "real")
     if engine not in ENGINES:
@@ -155,6 +156,8 @@ def analyze(video, opts=None):
     meta = dict(api_version=API_VERSION, sport=opts.get("sport") or "tennis", final=opts.get("final"),
                 teams=list(opts.get("teams") or ["Team A", "Team B"]), format_preset=opts.get("format_preset"),
                 first_server=opts.get("first_server") or "A", mode=opts.get("mode") or "match", fixed=[], n_corrections=0)
+    if opts.get("format"):
+        meta["format"] = dict(opts["format"])
     if engine == "auto":
         ok, why = _real_available(video)
         engine = "real" if ok else "stub"
@@ -168,6 +171,7 @@ def analyze(video, opts=None):
         from ..app.analyze import analyze as app_analyze
         work = opts.get("work") or tempfile.mkdtemp(prefix="ocv-api-")
         doc = app_analyze(video, work, final=opts.get("final"), mode=meta["mode"], teams=meta["teams"], sport=meta["sport"],
+                          format_options=meta.get("format"),
                           labels=opts.get("labels"), region=opts.get("region"), format_preset=meta["format_preset"],
                           first_server=meta["first_server"])
         pts = doc.get("points") or []

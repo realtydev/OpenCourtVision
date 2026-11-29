@@ -196,11 +196,12 @@ def _assign_calls(segs, C, start):
     return assigned
 
 
-def callout_validation_format(sport, preset=None):
+def callout_validation_format(sport, preset=None, *, fmt=None):
     """Choose a regular-game validation rule from explicit match context."""
-    if not preset and sport.lower() != "tennis":
-        return None
-    fmt = get_format(sport, preset)
+    if fmt is None:
+        if not preset and sport.lower() != "tennis":
+            return None
+        fmt = get_format(sport, preset)
     return fmt if fmt.deuce_rule in _VALIDATED_DEUCE_RULES else None
 
 
