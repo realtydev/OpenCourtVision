@@ -120,3 +120,26 @@ def test_close_hits_minimize_total_error_when_full_matching_is_possible():
     predictions = [0.975, 1.015, 1.085]
     truth = [1.00, 1.04]
     assert pair_hits(predictions, truth, 0.05) == [(0, 0), (1, 1)]
+
+
+@pytest.mark.skipif(not shutil.which(ffmpeg_bin()) or not shutil.which(ffprobe_bin()), reason="requires ffmpeg and ffprobe")
+def test_reviewed_audio_cli_can_compare_the_same_windows_with_rebound_filter(tmp_path, capsys):
+    from benchmarks.eval_padel_rebounds import fixture
+
+    media = tmp_path / "invented.wav"
+    hits, rebounds, samples = fixture(0)
+    write(media, 16000, np.rint(samples * 32767).astype(np.int16))
+    events = [(t, "racket") for t in hits] + rebounds
+    labels = write_labels(tmp_path / "labels.json", [window(1, hits[-1] + 1, *events)])
+
+    reviewed.main([str(media), str(labels)])
+    baseline = json.loads(capsys.readouterr().out)
+    reviewed.main([str(media), str(labels), "--rebound-filter"])
+    filtered = json.loads(capsys.readouterr().out)
+
+    assert baseline["rebound_filter"] is False and filtered["rebound_filter"] is True
+    assert baseline["false_positives"]["glass"] > 0
+    assert filtered["false_positives"]["glass"] == 0
+    assert filtered["tp"] >= baseline["tp"]
+    assert filtered["reviewed_s"] == baseline["reviewed_s"]
+    assert filtered["decoded_audio_s"] == baseline["decoded_audio_s"]

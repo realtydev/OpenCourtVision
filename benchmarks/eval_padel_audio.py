@@ -14,6 +14,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmarks.run_eval import HIT_TOLERANCE_S, pair_hits  # noqa: E402
 from opencourtvision.detection.audio import FRAME_RATE, detect_hits, loudness  # noqa: E402
+from opencourtvision.detection.padel_audio import detect_padel_hits  # noqa: E402
 from opencourtvision.ffmpeg import ffmpeg_bin, ffprobe_bin  # noqa: E402
 
 SCHEMA = "ocv.padel_audio_labels.v1"
@@ -147,7 +148,7 @@ def _media_extent(media):
     return duration_s, video_start
 
 
-def analyze_media(media, windows, min_distance_frames):
+def analyze_media(media, windows, min_distance_frames, *, rebound_filter=False):
     """Read reviewed regions plus audio context, keeping timestamps on the media clock."""
     duration_s, video_start = _media_extent(media)
     if windows[-1]["end_s"] > duration_s:
@@ -173,10 +174,14 @@ def analyze_media(media, windows, min_distance_frames):
             raise ValueError("decoded audio does not cover the reviewed window")
         decoded_s += seconds
         band, background, _ = loudness(SAMPLE_RATE, samples)
-        detected, _ = detect_hits(band, background, min_dist=min_distance_frames)
+        if rebound_filter:
+            detected, _ = detect_padel_hits(SAMPLE_RATE, samples, band, background, min_dist=min_distance_frames)
+        else:
+            detected, _ = detect_hits(band, background, min_dist=min_distance_frames)
         candidates.extend(detected + start)
     return evaluate(candidates, windows, duration_s) | {
         "decoded_audio_s": decoded_s, "candidate_min_distance_s": min_distance_frames / FRAME_RATE,
+        "rebound_filter": rebound_filter,
     }
 
 
@@ -185,12 +190,13 @@ def main(argv=None):
     parser.add_argument("media", type=Path, help="local video or audio file")
     parser.add_argument("labels", type=Path, help="human-reviewed window labels")
     parser.add_argument("--min-distance-frames", type=int, default=30, help="minimum separation in 10 ms detector frames")
+    parser.add_argument("--rebound-filter", action="store_true", help="evaluate the experimental padel candidate filter")
     args = parser.parse_args(argv)
     try:
         if not args.media.is_file() or args.min_distance_frames < 1:
             raise ValueError("provide a local media file and a positive minimum distance")
         windows = load_reviewed_windows(args.labels)
-        result = analyze_media(args.media, windows, args.min_distance_frames)
+        result = analyze_media(args.media, windows, args.min_distance_frames, rebound_filter=args.rebound_filter)
     except subprocess.CalledProcessError as exc:
         parser.error(exc.stderr.decode("utf-8", errors="replace").strip() or "could not decode local audio")
     except (OSError, ValueError) as exc:

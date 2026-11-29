@@ -13,14 +13,17 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
+from scipy import signal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from benchmarks.run_eval import match_hits  # noqa: E402
 from opencourtvision.detection.audio import FRAME_RATE, detect_hits, loudness  # noqa: E402
+from opencourtvision.detection.padel_audio import detect_padel_hits  # noqa: E402
 from opencourtvision.synthetic import SR, render_audio  # noqa: E402
 
 TOL_S = 0.05
 DEFAULT_SEEDS = tuple(range(6))
+CHANNELS = ("dry", "highpass-echo")
 
 
 def fixture(seed):
@@ -49,11 +52,22 @@ def fixture(seed):
     return hits, rebounds, np.clip(audio, -1, 1)
 
 
-def evaluate(seed, min_distance_frames=30):
+def evaluate(seed, min_distance_frames=30, *, rebound_filter=False, channel="dry"):
     hits, rebounds, audio = fixture(seed)
+    if channel == "highpass-echo":
+        # Apply the same channel to every contact without moving its onset.
+        highpass = signal.butter(3, 1400, fs=SR, btype="highpass", output="sos")
+        audio = signal.sosfiltfilt(highpass, audio)
+        delay = round(.029 * SR)
+        audio[delay:] += .30 * audio[:-delay]
+    elif channel != "dry":
+        raise ValueError("unknown synthetic audio channel")
     started = perf_counter()
     band, background, _ = loudness(SR, audio)
-    detected, _ = detect_hits(band, background, min_dist=min_distance_frames)
+    if rebound_filter:
+        detected, _ = detect_padel_hits(SR, audio, band, background, min_dist=min_distance_frames)
+    else:
+        detected, _ = detect_hits(band, background, min_dist=min_distance_frames)
     elapsed = perf_counter() - started
     tp, fp, fn, _ = match_hits(detected, hits, TOL_S)
     # Fixture events are separated by more than two match windows. Attribute
@@ -67,8 +81,8 @@ def evaluate(seed, min_distance_frames=30):
     }
 
 
-def run(seeds=DEFAULT_SEEDS, min_distance_frames=30):
-    rows = [evaluate(seed, min_distance_frames) for seed in seeds]
+def run(seeds=DEFAULT_SEEDS, min_distance_frames=30, *, rebound_filter=False, channel="dry"):
+    rows = [evaluate(seed, min_distance_frames, rebound_filter=rebound_filter, channel=channel) for seed in seeds]
     summary = {
         key: sum(row[key] for row in rows)
         for key in ("racket_events", "rebound_events", "tp", "fp", "fn", "glass_fp", "wall_fp", "audio_s", "detector_s")
@@ -76,17 +90,25 @@ def run(seeds=DEFAULT_SEEDS, min_distance_frames=30):
     tp = summary["tp"]
     summary["precision"] = tp / max(1, tp + summary["fp"])
     summary["recall"] = tp / max(1, tp + summary["fn"])
-    return {"tolerance_s": TOL_S, "candidate_min_distance_s": min_distance_frames / FRAME_RATE, "clips": rows, "summary": summary}
+    return {
+        "tolerance_s": TOL_S, "candidate_min_distance_s": min_distance_frames / FRAME_RATE,
+        "rebound_filter": rebound_filter, "channel": channel, "clips": rows, "summary": summary,
+    }
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", nargs="+", type=int, default=DEFAULT_SEEDS)
     parser.add_argument("--min-distance-frames", type=int, default=30, help="minimum separation in 10 ms detector frames")
+    parser.add_argument("--rebound-filter", action="store_true", help="evaluate the experimental padel candidate filter")
+    parser.add_argument("--channel", choices=CHANNELS, default="dry",
+                        help="apply a simulated microphone high-pass and a short echo")
     options = parser.parse_args(argv)
     if options.min_distance_frames < 1 or any(seed < 0 for seed in options.seeds):
         parser.error("seeds must be nonnegative and minimum distance must be positive")
-    print(json.dumps(run(options.seeds, options.min_distance_frames), indent=2, allow_nan=False))
+    result = run(options.seeds, options.min_distance_frames,
+                 rebound_filter=options.rebound_filter, channel=options.channel)
+    print(json.dumps(result, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":
