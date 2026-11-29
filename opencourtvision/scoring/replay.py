@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from .callouts import parse_callout
 from .formats import get_format
-from .rules import advance, canonical_call, initial_state, score_call
+from .rules import USER_WINNER_SOURCES, advance, canonical_call, initial_state, score_call
 
 
 def _state_dict(st, fmt):
@@ -120,13 +120,15 @@ def cross_check_callouts(rows, callouts, fmt=None, *, segs=None):
 
 
 OTHER = {"A": "B", "B": "A"}
+SCORED_SERVE_OUTCOMES = ("ace", "unreturned", "double_fault")
+SERVE_WINNER_REASONS = tuple([f"serve outcome {outcome}"] for outcome in SCORED_SERVE_OUTCOMES)
 
 
 def _is_first_serve_fault(seg):
     """A known first-serve fault is not a scored point."""
     if seg.get("serve_outcome") == "fault":
         return True
-    if seg.get("fault_like") and seg.get("serve_outcome") not in ("double_fault", "ace", "unreturned"):
+    if seg.get("fault_like") and seg.get("serve_outcome") not in SCORED_SERVE_OUTCOMES:
         return True
     return False
 
@@ -134,45 +136,50 @@ def _is_first_serve_fault(seg):
 def entries_from_segments(segs, first_server="A", fmt=None, stamp=True):
     """Winner sequence for score replay, skipping known first-serve faults.
 
-    When the per-point winner module abstained, a classified double fault is awarded to the
-    receiver and an ace / unreturned serve to the server (using the current score-state server).
-    If `stamp` is true, those serve-derived winners are written back onto the segment.
+    A classified double fault can award the point to the receiver and an ace or unreturned serve
+    to the server while the replay has a verified score prefix. Recompute previously stamped serve
+    winners so an earlier correction can change which team was serving. With `stamp=False`, inputs
+    are read-only.
     """
     fmt = fmt or get_format("tennis", "advantage")
     server = first_server if first_server in ("A", "B") else "A"
     st = initial_state(fmt, server)
     entries = []
+    verified = True
     for s in segs:
         if _is_first_serve_fault(s):
             continue
         outcome = s.get("serve_outcome")
-        w = s.get("winner")
-        try:
-            conf = float(s.get("winner_confidence") or 0.0)
-        except (TypeError, ValueError):
-            conf = 0.0
-        if w not in ("A", "B"):
-            if outcome in ("ace", "unreturned") and st.server in ("A", "B"):
-                w = st.server
-                try:
-                    conf = float(s.get("serve_outcome_confidence") or 0.0)
-                except (TypeError, ValueError):
-                    conf = 0.0
-            elif outcome == "double_fault" and st.server in ("A", "B"):
-                w = OTHER[st.server]
-                try:
-                    conf = float(s.get("serve_outcome_confidence") or 0.0)
-                except (TypeError, ValueError):
-                    conf = 0.0
-        entry = dict(winner=w if w in ("A", "B") else None,
-                     winner_confidence=conf if w in ("A", "B") else 0.0)
-        entries.append(entry)
-        if stamp and w in ("A", "B") and s.get("winner") not in ("A", "B"):
+        source = s.get("winner_src")
+        was_serve_winner = source == "model" and s.get("winner_reasons") in SERVE_WINNER_REASONS
+        w = None if was_serve_winner else s.get("winner")
+        can_replay = verified and not st.done
+        from_serve = (
+            w not in ("A", "B")
+            and source not in USER_WINNER_SOURCES
+            and outcome in SCORED_SERVE_OUTCOMES
+            and can_replay
+            and st.server in ("A", "B")
+        )
+        if from_serve:
+            w = OTHER[st.server] if outcome == "double_fault" else st.server
+        confidence_key = "serve_outcome_confidence" if from_serve else "winner_confidence"
+        conf = 0.0
+        if w in ("A", "B"):
+            try:
+                conf = float(s.get(confidence_key) or 0.0)
+            except (TypeError, ValueError):
+                pass
+        else:
+            w = None
+        entries.append(dict(winner=w, winner_confidence=conf))
+        if stamp and (from_serve or was_serve_winner):
             s["winner"] = w
-            s["winner_confidence"] = entry["winner_confidence"]
+            s["winner_confidence"] = conf
             s["winner_src"] = "model"
-            s["winner_method"] = s.get("serve_outcome_method") or outcome
-            s["winner_reasons"] = [f"serve outcome {outcome}"]
-        if w in ("A", "B") and not st.done:
+            s["winner_method"] = (s.get("serve_outcome_method") or outcome) if from_serve else "abstain"
+            s["winner_reasons"] = [f"serve outcome {outcome}"] if from_serve else ["serve winner could not be replayed"]
+        verified = can_replay and w is not None
+        if verified:
             st = advance(st, w, fmt)
     return entries
