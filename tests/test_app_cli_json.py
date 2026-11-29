@@ -157,7 +157,9 @@ def test_real_api_and_pipeline_replay_the_deciding_match_tiebreak(match_with_cac
 
     first_decider = match.score_timeline[48]["before"]
     assert first_decider["sets"] == [1, 1] and first_decider["games"] == [0, 0]
-    assert first_decider["tiebreak"]
+    assert first_decider["tiebreak"] == 10
+    assert match.score_timeline[-2]["after"]["pts"] == [9, 0]
+    assert not match.score_timeline[-2]["after"]["done"]
     assert match.score_timeline[-1]["after"]["done"]
     report = json.loads((work / "swingcut_report.json").read_text())
     assert report["score_timeline_winners"][48]["score_before"] == first_decider
