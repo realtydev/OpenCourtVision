@@ -8,7 +8,7 @@ import pytest
 
 from opencourtvision.multi_angle.sync import compute_sync_offset
 from opencourtvision.research.unconstrained import physics3d
-from opencourtvision.research.unconstrained.court_calibration import CourtPose
+from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS, CourtPose, fit_view_timeline
 from opencourtvision.research.unconstrained.court_observations import ViewObservation
 from opencourtvision.research.unconstrained.court_tracks import triangulate_tracks
 
@@ -91,3 +91,35 @@ def test_dense_tracks_keep_unique_matches_within_contiguous_time_windows(cameras
     accepted = triangulate_tracks(first, second, sync_error_bound_s=0.001, **kwargs)
     np.testing.assert_allclose([point.t_s for point in accepted], times, atol=1e-12)
     assert triangulate_tracks(first, second, sync_error_bound_s=0.0025, **kwargs) == []
+
+
+def test_stereo_resumes_after_the_moved_view_gets_new_landmarks(cameras):
+    lead, side = cameras
+    moved = physics3d.Camera.look_at(side.centre, [7.3, 14.5, 0.2], 900, (1280, 720))
+    times = np.arange(8) / 8
+    offset = 3.0
+    source_times = times + offset
+    motion = {
+        "offset": [[0, 0]] * 3 + [[12, 0]] * 5,
+        "reliable": [True] * 8,
+        "unstable": [False, False, False, True, False, False, False, False],
+        "events": [(source_times[3], "bump", 12.0)],
+    }
+    first_labels = {name: side.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+    new_labels = {name: moved.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+    # Court paint alone cannot establish a new pose on this timeline.
+    ground_only = {name: pixel for name, pixel in new_labels.items() if COURT_LANDMARKS[name][2] == 0}
+    observations = [first_labels, None, None, None, ground_only, None, new_labels, None]
+    side_poses = fit_view_timeline(source_times, observations, motion, intrinsics=side.K, image_size=(1280, 720))
+
+    expected = np.column_stack([5 + times, 9 + 4 * times, 2 + times])
+    first = [sample(lead, t, point, fit_time=0) for t, point in zip(times, expected)]
+    second = [
+        ViewObservation(t, tuple((side if i < 3 else moved).project(point)), pose)
+        for i, (t, point, pose) in enumerate(zip(source_times, expected, side_poses))
+    ]
+    points = triangulate_tracks(first, second, first_offset_s=0, second_offset_s=-offset, sync_error_bound_s=0.001)
+
+    valid = [0, 1, 2, 6, 7]
+    np.testing.assert_allclose([point.t_s for point in points], times[valid], atol=1e-12)
+    np.testing.assert_allclose([point.xyz_m for point in points], expected[valid], atol=1e-6)
