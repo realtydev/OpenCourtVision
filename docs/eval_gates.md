@@ -1,6 +1,7 @@
 # `ocv eval`: MVP hard gates, blind test and scoring formats
 
-Source: Media Director, `mvp_edit_style.md` (draft v1, 18 Oct 2026), §8 and §9.
+Source: an internal edit-style memo (`mvp_edit_style.md`, draft v1, 18 Oct 2026), §8 and §9, which is not in this repo.
+The gates below are this project's own targets, restated here so contributors can run them without that memo.
 
 ## Hard gates (§9.2), per sport
 `ocv eval --gates edit_eval.json [--sport tennis|padel|pickleball]` (format: `examples/edit_eval.example.json`).
@@ -20,15 +21,15 @@ Source: Media Director, `mvp_edit_style.md` (draft v1, 18 Oct 2026), §8 and §9
 | Best point today | upload/stop → push, 1-h match, M2 Pro | ≤ 10 min |
 | Consent | violations | 0 |
 
-A gate without input prints `not measured` and the result is INCOMPLETE. Cut-off buffers per clip type are the Media
-Director's decision (6).
+A gate without input prints `not measured` and the result is INCOMPLETE. Cut-off buffers per clip type are a project
+decision (6).
 
 ## Blind test (§9.1)
 `ocv eval --blind votes.csv [--exclude-raters antony,team]`; CSV `rater_id,output,match_id,sport,vote[,reason,killer_tag]`,
 vote `ours|sv|tie` (tie = half a win). Pass = win rate ≥ target, comparisons ≥ minimum, ≥ 30 raters, and the lower end of
 the two-sided 90% Wilson interval (z = 1.645) > 50%. The doc's check (n = 30 at 70% → ≈ 0.55) uses this z; one-sided 90%
 (z = 1.28) would give 0.59. Consequences: 60% passes the Wilson rule only from n = 68 (so the ≥ 80 minimum binds), 70% from
-n = 17, and 65% only from n = 31, which is why the Top 3 minimum is n ≥ 40 (Media Director decision 5).
+n = 17, and 65% only from n = 31, which is why the Top 3 minimum is n ≥ 40 (project decision 5).
 
 ## Scoring formats (`opencourtvision/scoring/formats.py`), checked 18 Oct 2026
 **Padel**, FIP Rules of Padel (application 01.01.2026), Rule 1: three options. Advantage; **Star Point** (deuce 1 →
@@ -36,7 +37,7 @@ advantage 1 → deuce 2 → advantage 2 → deuce 3 = one deciding point); Golde
 For a golden point or a Star Point, the **receiving pair chooses** the right or left side, can't switch positions, and in
 mixed the receiver is the same sex as the server. The Star Point is used from 2026 on Premier Padel, CUPRA FIP Tour, FIP
 Promises and FIP Beyond (FIP, 18 Dec 2025), and by USPA in all sanctioned play, replacing the golden point. World Padel
-Tour no longer exists (Premier Padel replaced it after 2023). **Default for club footage: `golden_point`** (Media Director
+Tour no longer exists (Premier Padel replaced it after 2023). **Default for club footage: `golden_point`** (project
 decision 1). Per match: the user's setting wins; otherwise `match_format()` detects the rule from spoken calls ("punto de
 oro" → golden point; "star point", "punto estrella", "deuce 2/3", "ventaja 1/2" → Star Point); otherwise the default.
 Pro-tour footage: `fip_star_point`. `PUNTO DE ORO` / `STAR POINT` captions and the `ORO` / `STAR` bug cell appear only at a

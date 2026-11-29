@@ -1,6 +1,6 @@
 # Engine API (`opencourtvision.api`)
 
-One stable call shape for every Vamos client (web beta, Mac job runner, iPhone, Watch). Clients code against this, and
+One stable call shape for every client of this engine — a web app, a Mac job runner, a phone, or a watch. Clients code against this, and
 engines swap behind it one piece at a time (scoreboard gate).
 
 ```python
@@ -35,9 +35,13 @@ No new dependencies. Imports only modules that ship in both the US and full buil
 
 ## Per-fix features (`vamos.feat.v1`) and posting to `/v1/fixes`
 
+The `/v1/fixes` collector is **not part of this repo**: there is no server here, and no contributor can run the full
+correction loop locally. It is a downstream service that an app built on this engine may offer. The mapping below
+documents the wire format such an app uses, so a fix produced here can be posted there unchanged.
+
 Every `uncertain_queue[]` item carries `features` (16 floats) and `features_version: "vamos.feat.v1"`; every point carries
 `features` plus `features_src` (16 strings: `engine | score_rules | quality | stub | none`). The vector is index-identical to
-`opencourtvision/shared/features.py` (PR #21 collector), so a web correction posts directly without recomputing anything.
+`opencourtvision/shared/features.py` (PR #21 collector), so a downstream app's correction posts directly without recomputing anything.
 Unknown values are `0.0` (the collector's own fallback convention). All values are finite and clamped to ±10. Numbers only:
 no pixels, faces, biometrics or names. Names/order: `api.FEATURE_NAMES`; helper: `api.fix_example(item, value, client_id, source)`.
 
