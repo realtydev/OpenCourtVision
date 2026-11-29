@@ -8,7 +8,7 @@ Proxy metrics (no ball ground truth needed):
   coverage    fraction of frames in the 600 ms after each audio hit (ball just struck, in flight) with a detection,
   fps         frames per second of tracking on this machine (decode excluded), plus the ROI pixel fraction.
 With --labels labels/ball/*.csv (ocv-label-ball; rows with status 'ok' only) it also reports precision / recall / F1
-at --tol-px against those labels: those are real numbers, not proxies.
+at --tol-px against those labels, with a separate visibility breakdown in bench.json.
 
 Variants: engine (v2: ROI + TrackNetV3 re-acquire + size gate + live filter), engine_raw (v2 before the live filter),
 engine_hsv (v2 re-acquiring with full-frame HSV, no TrackNet), reel_hsv (the old reel.ball detect+track),
@@ -68,7 +68,7 @@ def label_metrics(pos, labels, tol_px):
     tp = fp = fn = 0
     for i, g in labels.items():
         if not 0 <= i < len(pos): continue
-        p = pos[i]; has = not np.isnan(p[0])
+        p = pos[i]; has = bool(np.isfinite(p).all())
         if g is None:
             fp += has
         elif not has:
@@ -77,8 +77,35 @@ def label_metrics(pos, labels, tol_px):
             tp += 1
         else:
             fp += 1; fn += 1
-    pr = tp / (tp + fp) if tp + fp else 0.0; rc = tp / (tp + fn) if tp + fn else 0.0
-    return dict(tp=tp, fp=fp, fn=fn, precision=round(pr, 3), recall=round(rc, 3), f1=round(2 * pr * rc / (pr + rc), 3) if pr + rc else 0.0)
+    return _scores(tp, fp, fn)
+
+
+def _scores(tp, fp, fn):
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return dict(tp=tp, fp=fp, fn=fn, precision=round(precision, 3), recall=round(recall, 3), f1=round(f1, 3))
+
+
+def visibility_metrics(pos, labels, tol_px):
+    """Add localization recall and prediction frequency per checked visibility reason."""
+    buckets = {}
+    for frame, label in labels.items():
+        if 0 <= frame < len(pos):
+            buckets.setdefault(label.reason, {})[frame] = label.xy
+    groups = {}
+    tp = fp = fn = 0
+    for reason, bucket in buckets.items():
+        score = label_metrics(pos, bucket, tol_px)
+        tp += score["tp"]
+        fp += score["fp"]
+        fn += score["fn"]
+        predictions = score["tp"] + score["fp"]
+        groups[reason] = dict(
+            checked_frames=len(bucket), predictions=predictions, prediction_rate=round(predictions / len(bucket), 3),
+            localization_recall=score["recall"] if score["tp"] + score["fn"] else None,
+        )
+    return {**_scores(tp, fp, fn), "by_visibility": groups}
 
 
 def format_table(summary):
@@ -153,9 +180,14 @@ def main(argv=None):
         tn = TrackNetV3(device=A.device, threads=A.threads)
     labels = {}
     if A.labels:
-        from .label_ball import ground_truth, read
+        from .label_ball import read, reviewed_labels
         for f in A.labels:
-            for (clip, t), g in ground_truth(read(f)).items(): labels.setdefault(str(clip), {})[t] = g
+            try:
+                checked = reviewed_labels(read(f))
+            except (OSError, ValueError) as exc:
+                ap.error(f"{f}: {exc}")
+            for (clip, t), label in checked.items():
+                labels.setdefault(str(clip), {})[t] = label
     agg, per_clip = {}, []
     for a in use:
         k, t0, t1 = a["clip"], a["start"], a["end"]
@@ -187,7 +219,7 @@ def main(argv=None):
             if nm == "engine" and "rejected" in st: v["live_filter"] = dict(live=st["tracklets_live"], rejected=st["rejected"])
             lab = labels.get(str(k))
             if lab:
-                v["labels"] = label_metrics(p, {int(round((t - t0) * A.fps)): g for t, g in lab.items()}, A.tol_px)
+                v["labels"] = visibility_metrics(p, {round((t - t0) * A.fps): label for t, label in lab.items()}, A.tol_px)
             rec["variants"][nm] = v
             g = agg.setdefault(nm, dict(sv_hit=0, sv_tot=0, au_hit=0, au_tot=0, cov_hit=0, cov_tot=0, false=0, tracks=0, frames=0, seconds=0.0, roi=[]))
             for key in ("sv_hit", "sv_tot", "au_hit", "au_tot", "cov_hit", "cov_tot", "false", "tracks"): g[key] += v[key]
