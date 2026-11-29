@@ -64,6 +64,14 @@ within 3 pixels by default. An accepted fit returns a `physics3d.Camera`, the la
 and the maximum reprojection error. Install the repository's `dev` extra to run the solver.
 [OpenCV pose estimation](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html)
 
+An initial ground estimate can come from a court registration expressed as a court-to-image
+homography. Use `court_paint.initialize_court_pose_from_paint` to measure ground landmarks in
+the current undistorted grayscale frame. Supply one or more visible cord support pixels with
+labels already assigned in the shared court frame. The paint is symmetric after a half turn,
+so the helper tests both end assignments against the same labelled supports and requires exactly
+one valid fit. It still needs a seed within the local search radius, visible paint, known camera
+intrinsics, and the independent support labels.
+
 For a view that already has a support-backed pose, pass optional `paint_frames` and
 `motion_image_size` to `fit_view_timeline`. Paint frames are undistorted grayscale images
 at calibration resolution. The motion proxy must cover that same full image, resized to
