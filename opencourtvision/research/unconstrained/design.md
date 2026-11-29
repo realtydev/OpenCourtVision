@@ -302,10 +302,17 @@ and full-size pixels. Supply a paint frame when requesting a paint fit and a net
 requesting a net-height measurement. They can share the same grayscale array. Include ball
 pixels, player boxes or court seed observations when available. With `auto_initialize=True`,
 supply the support layout and return paint frames at the selected initialization exposures.
-Without the callback only motion proxies are retained. The proxy dimensions affect the camera-motion thresholds in
+Without callbacks only motion proxies are retained. The proxy dimensions affect the camera-motion thresholds in
 pixels. Keep enough samples to observe short movements before using a larger stride.
 
-The adapter accepts up to `max_samples` full-size grayscale frames per input window. It
+Use `detect_players(times, frames)` to supply post-NMS player boxes from read-only BGR frames
+at the native presentation times. Return one array of full-size xyxy boxes per frame, or
+`None` outside the active-play window or when inference is skipped. Leave
+`observe`'s player boxes unset when using this callback. The optional player and ball
+callbacks share one decode and the same frame buffer. Format inference still requires
+enough agreeing in-play observations with fresh poses.
+
+The adapter accepts up to `max_samples` full-size frames per input window. It
 reads at most one extra frame to detect when the window exceeds that limit. Decode timestamps describe presentation. They
 do not establish exposure timing or an error bound between cameras.
 

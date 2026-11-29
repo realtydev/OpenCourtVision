@@ -162,3 +162,94 @@ def test_ball_engine_temporal_contract_and_confidence_filter():
     engine.t0 = 0
     with pytest.raises(ValueError, match="configured source cadence"):
         ball_engine_positions(engine, (1.4, 1.433, 1.467, 1.5), frames)
+
+
+@pytest.mark.parametrize("with_balls", [False, True])
+def test_player_detector_uses_native_exposures_and_owns_box_rows(delayed_video, with_balls):
+    path, originals = delayed_video
+    boxes = np.array([[1, 2, 3, 4, .95], [np.nan, 0, 1, 2, .9], [4, 2, 3, 4, .9]])
+    seen = []
+
+    def detect_players(times, frames):
+        assert times == pytest.approx((1.4, 1.7, 2.0))
+        assert not frames.flags.writeable
+        for actual, expected in zip(frames, originals[[0, 3, 6]], strict=True):
+            np.testing.assert_array_equal(actual, cv2.cvtColor(expected, cv2.COLOR_GRAY2BGR))
+        seen.append(frames)
+        return [boxes, None, np.empty((0, 4))]
+
+    def detect_balls(times, frames):
+        seen.append(frames)
+        return [(4., 7.), None, (8., 9.)]
+
+    view = _view(path, stride=2, detect_players=detect_players, detect_balls=detect_balls if with_balls else None,
+                 observe=lambda t, gray: CourtSample(t, paint_frame=gray))
+    assert len(seen) == 1 + with_balls
+    assert all(frames is seen[0] for frames in seen)
+    first, missing, empty = view.samples
+    boxes[0] = 0
+    np.testing.assert_array_equal(first.player_boxes_px, [[1, 2, 3, 4, .95]])
+    assert missing.player_boxes_px is None
+    assert empty.player_boxes_px.shape == (0, 4)
+    assert [s.ball_px for s in view.samples] == ([(4., 7.), None, (8., 9.)] if with_balls else [None] * 3)
+    np.testing.assert_array_equal(first.paint_frame, originals[0])
+
+
+@pytest.mark.parametrize(("rows", "message"), [
+    ([None], "one row per decoded frame"),
+    ([None, [[1, 2, 3]], None], "four coordinates"),
+])
+def test_player_detector_rejects_invalid_output(delayed_video, rows, message):
+    path, _ = delayed_video
+    with pytest.raises(ValueError, match=message):
+        _view(path, stride=2, detect_players=lambda times, frames: rows)
+
+
+def test_player_detector_rejects_conflicting_observations(delayed_video):
+    path, _ = delayed_video
+    with pytest.raises(ValueError, match="leave observe's player_boxes_px unset"):
+        _view(path, detect_players=lambda times, frames: [None] * len(times),
+              observe=lambda t, gray: CourtSample(t, player_boxes_px=np.empty((0, 4))))
+
+
+def test_decoded_player_boxes_reach_format_inference(tmp_path):
+    from opencourtvision.research.unconstrained import physics3d
+    from opencourtvision.research.unconstrained.court_calibration import COURT_LANDMARKS
+    from opencourtvision.research.unconstrained.court_sequence import reconstruct_court
+
+    if not shutil.which(ffmpeg_bin()):
+        pytest.skip("requires FFmpeg")
+    size = (640, 360)
+    camera = physics3d.Camera.look_at([5.485, -25, 14], [5.485, 11.885, 0], 425, size)
+    labels = {name: camera.project(xyz) for name, xyz in COURT_LANDMARKS.items()}
+    feet = camera.ground_to_image([(3, -1), (7, 24), (-2, 11)])
+    boxes = np.column_stack((feet[:, 0] - 3, feet[:, 1] - 12, feet[:, 0] + 3, feet[:, 1]))
+    gray = np.random.default_rng(112).integers(45, 100, size[::-1], dtype=np.uint8)
+    for x1, y1, x2, y2 in boxes.astype(int):
+        gray[y1:y2, x1:x2] = 200
+    path = tmp_path / "court.mkv"
+    subprocess.run([
+        ffmpeg_bin(), "-nostdin", "-v", "error", "-f", "rawvideo", "-pixel_format", "gray",
+        "-video_size", "640x360", "-framerate", "2", "-i", "pipe:0", "-c:v", "ffv1", str(path),
+    ], input=gray.tobytes() * 5, check=True)
+
+    def detect_players(times, frames):
+        rows = []
+        for t_s, frame in zip(times, frames, strict=True):
+            if not 0.5 <= t_s <= 1.5:
+                rows.append(None)
+                continue
+            stats = cv2.connectedComponentsWithStats((frame[:, :, 0] == 200).astype(np.uint8))[2]
+            xywh = stats[1:, :4]
+            rows.append(np.column_stack((xywh[:, :2], xywh[:, :2] + xywh[:, 2:])))
+        return rows
+
+    def observe(t_s, _):
+        return CourtSample(t_s, landmarks=labels if t_s == 0 else None, ball_px=(4., 5.))
+
+    view = court_view_from_video(path, intrinsics=camera.K, image_size=size, window_s=(0, 2.5),
+                                 offset_s=0, detect_players=detect_players, observe=observe)
+    assert [sample.player_boxes_px is not None for sample in view.samples] == [False, True, True, True, False]
+    assert view.samples[0].ball_px == (4., 5.)
+    result = reconstruct_court(view, view, configured_format="doubles")
+    assert result.first.observed_format == result.tennis_format == "singles"

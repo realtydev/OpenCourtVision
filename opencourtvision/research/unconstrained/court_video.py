@@ -20,6 +20,18 @@ _FRAME = re.compile(
 
 
 BallDetector = Callable[[tuple[float, ...], np.ndarray], Sequence[tuple[float, float] | None] | np.ndarray]
+PlayerDetector = Callable[[tuple[float, ...], np.ndarray], Sequence[np.ndarray | None]]
+
+
+def _player_boxes(row):
+    boxes = np.asarray(row, dtype=float)
+    if boxes.shape == (0,):
+        return boxes.reshape(0, 4)
+    if boxes.ndim != 2 or boxes.shape[1] not in (4, 5):
+        raise ValueError("player boxes must have four coordinates and optional confidence")
+    xyxy = boxes[:, :4]
+    valid = np.isfinite(xyxy).all(axis=1) & (xyxy[:, :2] < xyxy[:, 2:]).all(axis=1)
+    return boxes[valid]
 
 
 def court_view_from_video(
@@ -27,6 +39,7 @@ def court_view_from_video(
     max_samples=120, support_layout=None, auto_initialize=False,
     observe: Callable[[float, np.ndarray], CourtSample] | None = None,
     detect_balls: BallDetector | None = None,
+    detect_players: PlayerDetector | None = None,
 ):
     """Make one CourtView from an already-undistorted video and one source window.
 
@@ -35,14 +48,21 @@ def court_view_from_video(
     Intrinsics describe the coded image orientation. The optional callback
     receives the native presentation time and full-size grayscale frame for
     same-frame cues. Only callback-selected paint and net images are retained
-    as observations. With no callback the view contains motion proxies alone.
+    as observations. With no callbacks the view contains motion proxies alone.
     To initialize from pixels, set auto_initialize, supply the visible support
     layout, and return paint frames at selected initialization exposures.
 
     Optional detect_balls receives the source timestamps and read-only BGR
     frames in decoded order. Return one ball pixel or None per frame. Invalid
-    pixels are withheld. When using it, leave observe's ball_px unset. The
-    color path buffers three bytes per pixel instead of one.
+    pixels are withheld. When using it, leave observe's ball_px unset.
+
+    Optional detect_players receives the same source timestamps and BGR
+    frames. Return one array of post-NMS xyxy player boxes (optional fifth
+    confidence column) in full-size pixels per decoded frame. Return None
+    outside the selected active-play window or when inference was skipped.
+    Leave observe's player_boxes_px unset when using this callback. Invalid
+    box geometry is dropped. Both detectors share the same color decode,
+    which buffers three bytes per pixel instead of one.
 
     max_samples bounds the buffered output. Longer sections require an explicit
     larger limit or a shorter window. Presentation times still need an
@@ -67,7 +87,7 @@ def court_view_from_video(
     # conversion. Parse ticks plus the filter time base, not rounded pts_time.
     # Seek to an earlier whole second. Leave room for trim's rounding to
     # decoder ticks, and apply the exact window before counting the stride.
-    color = detect_balls is not None
+    color = detect_balls is not None or detect_players is not None
     pixel_format = "bgr24" if color else "gray"
     bytes_per_pixel = 3 if color else 1
     filters = (
@@ -109,9 +129,13 @@ def court_view_from_video(
     if len(detections) != count:
         raise ValueError("ball detections must contain one row per decoded frame")
 
+    player_rows = detect_players(times, frames) if detect_players is not None else (None,) * count
+    if len(player_rows) != count:
+        raise ValueError("player detections must contain one row per decoded frame")
+
     proxies = np.empty((count, proxy_height, proxy_width), dtype=np.float32)
     samples = []
-    for i, (t_s, frame, position) in enumerate(zip(times, frames, detections)):
+    for i, (t_s, frame, position, boxes) in enumerate(zip(times, frames, detections, player_rows)):
         if color:
             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         proxies[i] = cv2.resize(frame, motion_size, interpolation=cv2.INTER_AREA)
@@ -123,14 +147,18 @@ def court_view_from_video(
             sample = observe(t_s, frame if color else frame.copy())
             if not isinstance(sample, CourtSample) or sample.t_s != t_s:
                 raise ValueError("observations must use their decoded presentation timestamp")
-            if color and sample.ball_px is not None:
+            if detect_balls is not None and sample.ball_px is not None:
                 raise ValueError("leave observe's ball_px unset when using detect_balls")
+            if detect_players is not None and sample.player_boxes_px is not None:
+                raise ValueError("leave observe's player_boxes_px unset when using detect_players")
         if position is not None:
             xy = np.asarray(position, dtype=float)
             if xy.shape != (2,):
                 raise ValueError("each ball detection must contain two pixel coordinates or None")
             if ((xy >= 0) & (xy < (width, height))).all():
                 sample = replace(sample, ball_px=(float(xy[0]), float(xy[1])))
+        if boxes is not None:
+            sample = replace(sample, player_boxes_px=_player_boxes(boxes))
         samples.append(sample)
     return CourtView(tuple(samples), proxies, intrinsics, image_size, offset_s, support_layout,
                      auto_initialize=auto_initialize)
