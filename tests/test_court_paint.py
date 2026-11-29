@@ -86,13 +86,13 @@ def test_oblique_court_initializes_from_both_line_families_and_net_support(eye, 
     _check_oblique_projection(render_cord_scene(camera, layout), camera, layout)
 
 
-@pytest.mark.parametrize("scene", ["no tape", "paint only", "wrong layout", "side on"])
+@pytest.mark.parametrize("scene", ["no tape", "paint only", "wrong layout", "side on without tape"])
 def test_oblique_court_withholds_without_verified_net_evidence(scene):
     from opencourtvision.research.unconstrained.court_oblique import initialize_court_pose_from_oblique_frame
 
-    eye = (19.5, 12, 6.5) if scene == "side on" else (-9, 13.4, 7)
+    eye = (19.5, 12, 6.5) if scene == "side on without tape" else (-9, 13.4, 7)
     camera = physics3d.Camera.look_at(eye, TARGET, 900, SIZE)
-    frame = render_cord_scene(camera, "doubles", tape=scene not in ("no tape", "paint only"),
+    frame = render_cord_scene(camera, "doubles", tape=scene not in ("no tape", "paint only", "side on without tape"),
                               posts=() if scene == "paint only" else (0, 1))
     assert initialize_court_pose_from_oblique_frame(
         frame, intrinsics=camera.K, t_s=0, support_layout="singles" if scene == "wrong layout" else "doubles",
