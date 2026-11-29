@@ -43,7 +43,7 @@ code and trained from scratch on our own pseudo-labels only. No third-party code
 
 ### Native far-court experiment
 
-Use `opencourtvision.ball.own.fastpath.track_native` for the fixed-camera
+Use `opencourtvision.research.unconstrained.court_ball.track_native` for the fixed-camera
 HeatNet comparison. Supply consecutive native BGR frames with their video
 presentation times, a pinhole camera in source pixels, and a physics config
 with the native FPS. Enable `far_pass=True` to run the same tracker on a

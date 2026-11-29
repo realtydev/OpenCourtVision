@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from opencourtvision.ball import physics3d
-from opencourtvision.ball.own.fastpath import _native_far_roi, track_native
+from opencourtvision.research.unconstrained.court_ball import _native_far_roi, track_native
 
 
 def _camera():

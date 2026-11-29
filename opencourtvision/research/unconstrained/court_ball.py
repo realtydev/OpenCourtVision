@@ -1,8 +1,11 @@
-"""Read measured pixels from the fixed-cadence ball engine for stereo input."""
+"""Read and fit ball observations on the native source clock."""
 
 from math import isfinite
 
 import numpy as np
+
+from ...ball import physics3d
+from ...players.geometry import far_roi
 
 
 def ball_engine_positions(engine, times, frames, *, min_confidence=0.6, cadence_tolerance_s=0.001):
@@ -35,3 +38,75 @@ def ball_engine_positions(engine, times, frames, *, min_confidence=0.6, cadence_
         raise ValueError("ball engine must return a position and confidence row per decoded frame")
     valid = (confidence >= min_confidence) & (confidence <= 1) & np.isfinite(positions).all(axis=1)
     return [tuple(map(float, xy)) if use else None for xy, use in zip(positions, valid)]
+
+
+def track_native(tracker, frames, times_s, camera, config, *, far_pass=False, batch=8):
+    """Fit checked flights to HeatNet candidates on one fixed-camera source window.
+
+    Inputs are successive native BGR frames, presentation seconds, and an
+    undistorted pinhole camera for those pixels. Use the source cadence for
+    config.fps. The fixed-cadence flight model accepts timestamp jitter up to
+    1 ms (and less than half a frame), without dropping or resampling rows.
+
+    The optional second pass uses the same tracker on a source-pixel crop.
+    Crop candidates compete with full-frame candidates in the existing flight
+    fit. Both arms return the normal physics3d result and original exposure
+    times. See conf for measured inliers versus model-filled positions.
+    """
+    times = np.asarray(times_s, dtype=float)
+    fps = config.fps
+    if not np.isfinite(fps) or fps <= 0:
+        raise ValueError("source fps must be finite and positive")
+    if times.shape != (len(frames),) or not len(times) or not np.isfinite(times).all():
+        raise ValueError("provide one finite presentation time per frame")
+    expected = times[0] + np.arange(len(times)) / fps
+    if (np.diff(times) <= 0).any() or (np.abs(times - expected) > min(0.001, 0.49 / fps)).any():
+        raise ValueError("presentation times must match the configured source cadence")
+    width, height = camera.image_size
+    if any(frame.shape != (height, width, 3) or frame.dtype != np.uint8 for frame in frames):
+        raise ValueError("frames must be native BGR pixels matching the calibrated image size")
+
+    full, _ = tracker.run(frames, batch=batch)
+    if far_pass and (box := _native_far_roi(camera)) is not None:
+        x, y, w, h = box
+        cropped, _ = tracker.run([frame[y:y + h, x:x + w] for frame in frames], batch=batch)
+        # Keep the full-frame point where both passes see approximately the
+        # same peak. Competing, spatially distinct peaks go to the flight fit.
+        for row, extra in zip(full, cropped):
+            for u, v, score in extra:
+                u, v = u + x, v + y
+                if not any(np.hypot(u - px, v - py) <= 2.0 for px, py, _ in row):
+                    row.append((u, v, score))
+
+    candidates = np.full((len(times), max(1, max(map(len, full))), 3), np.nan)
+    for values, row in zip(candidates, full):
+        if row:
+            values[:len(row)] = row
+    return dict(physics3d.track(camera, candidates, config), times_s=times.copy())
+
+
+def _native_far_roi(camera):
+    width, height = camera.image_size
+    ground_to_image = camera.P[:, (0, 1, 3)]
+    if camera.centre[1] > physics3d.NET_Y:
+        # The player crop uses camera-local near/far; the camera may instead
+        # refer to a shared court frame whose near end is opposite this view.
+        ground_to_image = ground_to_image @ np.array([
+            [-1, 0, physics3d.COURT_W],
+            [0, -1, physics3d.COURT_L],
+            [0, 0, 1],
+        ])
+    # Avoid projecting a crop through the camera plane.
+    z = ground_to_image[2]
+    depths = [
+        z @ (x, y, 1)
+        for x in (-3.5, physics3d.COURT_W + 3.5)
+        for y in (physics3d.NET_Y - 1, physics3d.COURT_L + 5.5)
+    ]
+    if not all(depth > 0 for depth in depths):
+        return None
+    try:
+        roi = far_roi(np.linalg.inv(ground_to_image), width, height)
+    except np.linalg.LinAlgError:
+        return None
+    return None if roi == (0, 0, width, height) else roi
