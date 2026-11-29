@@ -158,6 +158,24 @@ array with a reviewed interval is a valid negative. The fixture shows an
 untimed event, an empty reviewed interval's event list for one event type,
 and a timed racket contact between irregular exposures.
 
+Generate an index from the exact local assets used for annotation. Repeat
+`--view VIEW_ID VIDEO` for every manifest view.
+
+```sh
+python -m opencourtvision.labels.index_amateur_holdout \
+  --view baseline match-baseline.mp4 --view side match-side.mkv > decoded.json
+python -m opencourtvision.labels.amateur_holdout manifest.json --decoded-index decoded.json
+```
+
+The indexer accepts local MP4/MOV, Matroska/WebM, AVI, and MPEG-TS
+containers. It records the first video stream excluding attached pictures,
+uses coded dimensions, and keeps raw integer PTS in presentation order. It
+converts the container start time to the nearest video tick, rounding ties
+away from zero. This keeps a video stream delayed relative to audio on the
+media clock. Missing or non-increasing PTS, changed dimensions, and decode
+errors cause the command to fail. The output contains metadata and the
+asset's SHA-256. Keep the index and source footage local.
+
 The optional local index uses `ocv.amateur_tennis_decoded_frames.v1`. Supply
 one row per view with `view_id`, asset `sha256`, `image_size`, `time_base`,
 `media_zero_pts` and a full `pts` list in presentation order. Obtain these
