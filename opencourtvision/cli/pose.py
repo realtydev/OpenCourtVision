@@ -167,7 +167,9 @@ def cmd_label_hits(args):
         contacts = json.load(source)
     if not isinstance(contacts, list):
         raise ValueError("contacts JSON must be an array of contact records")
-    labels = label_hits(pose["kp"], pose["fps"], contacts, player_side=args.player, hand=args.hand)
+    labels = label_hits(
+        pose["kp"], pose["fps"], contacts, player_side=args.player, hand=args.hand, joint_confidence=pose["conf"],
+    )
     with open(args.out, "w", encoding="utf-8") as output:
         json.dump(labels, output, indent=2, allow_nan=False)
         output.write("\n")
