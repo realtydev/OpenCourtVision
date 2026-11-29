@@ -88,6 +88,23 @@ def _diam(cam, X):
     return np.linalg.norm(cam.project(X - [0.0335, 0, 0]) - cam.project(X + [0.0335, 0, 0]), axis=1)
 
 
+def test_live_filter_rejects_oversized_blob_on_the_same_arc():
+    cam = Cam(f=2200.0)  # Make the projected ball large enough for a reliable size measurement.
+    gate = CourtGate(cam.H(), image_size=(W, H))
+    flight = arc((5.0, 5.0, 1.0), (0.3, 16.0, 3.5), n=25)
+    positions = cam.project(flight)
+    ball_diameters = _diam(cam, flight)  # 6.7 cm, within the ITF ball-size range.
+
+    kept, [ball] = L.filter_live(positions, FPS, gate, hits=[0.0], sizes=ball_diameters)
+    rejected, [blob] = L.filter_live(positions, FPS, gate, hits=[0.0], sizes=6.0 * ball_diameters)
+
+    assert ball.live and ball.reasons == []
+    np.testing.assert_array_equal(kept, positions)
+    # The court gate checks whether any feasible height agrees with the measured blob size.
+    assert not blob.live and blob.reasons == ["off_court"]
+    assert np.isnan(rejected).all()
+
+
 def test_live_filter_rejects_ball_on_adjacent_court():
     cam = Cam(f=2200.0)                                        # ~4K-like resolution: ball sizes are measurable
     gate = CourtGate(cam.H(), image_size=(W, H))

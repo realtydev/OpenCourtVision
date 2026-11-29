@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..scoring.rules import USER_WINNER_SOURCES
+
 SCHEMA_ID = "vamos.match_report.v2"
 SCHEMA_VERSION = "2.0.0"
 MATCH_RESULT_SCHEMA = "vamos.match_result.v1.1"
@@ -85,6 +87,54 @@ def make_court_fit(*, fit_id, point_id, t_s, reason, homography, reprojection_er
     return fit
 
 
+def apply_point_winner_locks(scoring, points, *, point_ids=None):
+    """Project live A/B user locks into a copy of MatchReport scoring.
+
+    Supply point_ids from live IDs to report IDs when the two documents use
+    different IDs. Skipped points have no A/B lock to publish.
+    """
+    report_ids = {row["point_id"] for row in scoring["published"]["points"]}
+    locks = {}
+    for point in points:
+        winner = point.get("winner")
+        if point.get("winner_src") not in USER_WINNER_SOURCES or winner not in ("A", "B"):
+            continue
+        live_id = point["id"]
+        report_id = live_id if point_ids is None else point_ids[live_id]
+        if not isinstance(report_id, str) or not report_id:
+            raise ValueError("point_ids must map live points to MatchReport string IDs")
+        if report_id in locks:
+            raise ValueError(f"more than one live lock maps to report point {report_id!r}")
+        if report_id not in report_ids:
+            raise KeyError(report_id)
+        locks[report_id] = point
+
+    out = copy.deepcopy(scoring)
+    published = {p["point_id"]: p for p in out["published"]["points"]}
+    overrides = out["user_overrides"]
+    existing = {row["point_id"]: row for row in overrides if row["scope"] == "point_winner"}
+    override_ids = {row["id"] for row in overrides}
+    for report_id, point in locks.items():
+        row = published[report_id]
+        winner = point["winner"]
+        if report_id in existing:
+            existing[report_id]["value"] = winner
+        else:
+            model = row["winner"]
+            prior = point.get("model_value_at_lock", model.get("value") if model.get("source") == "model" else None)
+            override_id = f"point-winner-{report_id}"
+            while override_id in override_ids:
+                override_id += "-lock"
+            override_ids.add(override_id)
+            overrides.append({
+                "id": override_id, "scope": "point_winner", "point_id": report_id,
+                "value": winner, "source": "user", "locked": True,
+                "model_value_at_lock": prior if prior in ("A", "B") else None,
+            })
+        row["winner"] = {"state": "measured", "confidence": 1.0, "source": "user", "value": winner, "locked": True}
+    return out
+
+
 def project_locked(current, model_value):
     """Cell to keep when a model rescore arrives.
 
@@ -139,26 +189,52 @@ def apply_model_rescore(scoring, updates):
     return out
 
 
-def bin_bounce_heatmap(points, *, bin_x_m, bin_y_m, confidence=1.0):
-    """Count court-metre (x, y) bounce pairs in occupied MatchReport cells.
+def bin_bounce_heatmap(
+    points, *, bin_x_m, bin_y_m, confidence=1.0,
+    margin_m=None, court_width_m=None, court_length_m=None, no_bounce_points=(),
+):
+    """Count court-metre bounces and optional non-bouncing shot endpoints.
 
-    Bins start at the near-left court origin and include their lower edges.
-    Skip negative and nonfinite coordinates. Return cells ordered by (ix, iy).
-    Confidence applies to the count over the supplied points.
+    Without a margin, bins start at the near-left court origin and negative
+    coordinates are skipped. A margin moves the origin to (-margin_m, -margin_m)
+    and requires court width and length in metres. Include the expanded edges and
+    count court lines as in. Split bins by kind and in-court status when needed.
+    Skip nonfinite coordinates in either mode.
     """
     if not (0 < bin_x_m < math.inf and 0 < bin_y_m < math.inf):
         raise ValueError("heatmap bin widths must be positive and finite")
     if not 0 <= confidence <= 1:
         raise ValueError("heatmap confidence must be between zero and one")
 
+    if margin_m is not None:
+        if not 0 <= margin_m < math.inf:
+            raise ValueError("heatmap margin must be nonnegative and finite")
+        if court_width_m is None or court_length_m is None or not (0 < court_width_m < math.inf and 0 < court_length_m < math.inf):
+            raise ValueError("heatmap margin requires positive finite court width and length")
+        max_x_m = court_width_m + margin_m
+        max_y_m = court_length_m + margin_m
+        if not math.isfinite(max(max_x_m, max_y_m) + margin_m):
+            raise ValueError("heatmap extent including margin must be finite")
+
     counts = Counter()
-    for x_m, y_m in points:
-        if 0 <= x_m < math.inf and 0 <= y_m < math.inf:
-            counts[math.floor(x_m / bin_x_m), math.floor(y_m / bin_y_m)] += 1
+    for kind, samples in (("bounce", points), ("no_bounce", no_bounce_points)):
+        if margin_m is None:
+            counts.update(
+                (math.floor(x_m / bin_x_m), math.floor(y_m / bin_y_m), kind, None)
+                for x_m, y_m in samples
+                if 0 <= x_m < math.inf and 0 <= y_m < math.inf
+            )
+        else:
+            for x_m, y_m in samples:
+                if -margin_m <= x_m <= max_x_m and -margin_m <= y_m <= max_y_m:
+                    ix = math.floor((x_m + margin_m) / bin_x_m)
+                    iy = math.floor((y_m + margin_m) / bin_y_m)
+                    in_court = bool(0 <= x_m <= court_width_m and 0 <= y_m <= court_length_m)
+                    counts[ix, iy, kind, in_court] += 1
 
     return [
         {
-            "kind": "bounce",
+            "kind": kind,
             "player_id": None,
             "ix": ix,
             "iy": iy,
@@ -166,6 +242,27 @@ def bin_bounce_heatmap(points, *, bin_x_m, bin_y_m, confidence=1.0):
             "state": "measured",
             "confidence": float(confidence),
             "source": "physics",
+            **({"in_court": in_court} if in_court is not None else {}),
         }
-        for (ix, iy), count in sorted(counts.items())
+        for (ix, iy, kind, in_court), count in sorted(counts.items())
     ]
+
+
+def make_shot(*, shot_id, point_id, stroke, hit_id=None, player_id=None, side=None, direction=None, image=None, court=None):
+    """Assemble a shot row from independent, schema-shaped observations.
+
+    Missing side and direction become model abstentions. The enclosing report
+    schema checks the stroke vocabulary for the sport.
+    """
+    abstain = {"value": None, "state": "abstain", "confidence": 0.0, "source": "model"}
+    return {
+        "id": shot_id,
+        "point_id": point_id,
+        "hit_id": hit_id,
+        "player_id": player_id,
+        "stroke": copy.deepcopy(stroke),
+        "side": copy.deepcopy(abstain if side is None else side),
+        "direction": copy.deepcopy(abstain if direction is None else direction),
+        "image": copy.deepcopy(image),
+        "court": copy.deepcopy(court),
+    }

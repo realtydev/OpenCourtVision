@@ -8,6 +8,8 @@ import os
 import time
 import uuid
 
+from ..scoring.rules import USER_WINNER_SOURCES
+
 KINDS = ("bounce", "point_winner", "player_id", "score_check", "cut_off")
 
 
@@ -27,7 +29,7 @@ def build_queue(session, n=12):
     items = []
     struggle = (session.get("quality") or {}).get("struggle_tags") or []
     for p in session.get("points") or []:
-        if p.get("winner_confidence", 1.0) < 0.85 or p.get("winner_src") != "user":
+        if p.get("winner_src") not in USER_WINNER_SOURCES:
             items.append(dict(id=f"pw-{p['id']}", kind="point_winner", point=p["id"], t=p.get("first_hit", 0),
                               confidence=float(p.get("winner_confidence", 0.5)),
                               prompt="Who won this point?", options=["A", "B", "skip"],
@@ -50,10 +52,18 @@ def build_queue(session, n=12):
 
 def apply_fix(session, item_id, value, source="user"):
     """Record one fix as a labelled example. source: user | watch | confirm.
-    Returns the example dict. Never stores faces or names."""
+    Returns the example and, for a point winner, the updated score timeline.
+    The caller saves the session. The fix record stays a labelled example."""
     item = next((x for x in session.get("review") or [] if x["id"] == item_id), None)
     if item is None:
         raise KeyError(item_id)
+    if item["kind"] == "point_winner":
+        from ..api.engine import rescore_corrections
+        from ..api.types import MatchResult
+
+        meta = {key: session.get(key) for key in ("sport", "format_preset", "first_server")}
+        match = MatchResult(points=session.get("points") or [], uncertain_queue=session["review"], meta=meta)
+        points, _, (timeline, _) = rescore_corrections(match, [{"item_id": item_id, "value": value, "source": source}])
     ex = dict(schema="vamos.fix.v1", id=str(uuid.uuid4()), item_id=item_id, kind=item["kind"],
               point=item.get("point"), t=item.get("t"), value=value, source=source,
               struggle_tags=item.get("struggle_tags") or [],
@@ -61,16 +71,20 @@ def apply_fix(session, item_id, value, source="user"):
               # privacy: no face embeddings, no biometric templates, no real names
               privacy=dict(faces=False, biometrics=False, names=False))
     path = os.path.join(session["paths"]["fixes"], f"{ex['id']}.json")
-    json.dump(ex, open(path, "w"), indent=2)
+    with open(path, "w") as f:
+        json.dump(ex, f, indent=2)
     # reflect into session points
-    for p in session.get("points") or []:
-        if p["id"] != item.get("point"): continue
-        if item["kind"] == "point_winner":
-            p["winner"] = value; p["winner_src"] = source; p["winner_confidence"] = 1.0
-        elif item["kind"] == "bounce":
-            p["bounce"] = value; p["bounce_confidence"] = 1.0
-        elif item["kind"] == "player_id":
-            p["player_id"] = value; p["player_id_confidence"] = 1.0
+    if item["kind"] == "point_winner":
+        session["points"] = points
+        session["score_timeline"] = timeline
+        ex["score_timeline"] = timeline
+    else:
+        for p in session.get("points") or []:
+            if p["id"] != item.get("point"): continue
+            if item["kind"] == "bounce":
+                p["bounce"] = value; p["bounce_confidence"] = 1.0
+            elif item["kind"] == "player_id":
+                p["player_id"] = value; p["player_id_confidence"] = 1.0
     session["review"] = [x for x in session["review"] if x["id"] != item_id]
     session.setdefault("n_fixes", 0)
     session["n_fixes"] += 1

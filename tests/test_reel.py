@@ -1,15 +1,20 @@
+import os
+import pickle
+
 import numpy as np
+import pytest
 
-from opencourtvision.reel.ball import detect, path, track, zoom_at
+from opencourtvision.reel import ball, reel
+from opencourtvision.reel.ball import detect, path, recover_weak_observations, track, zoom_at
 
 
-def _frames(n=120, w=1280, h=720):
+def _frames(n=120, w=1280, h=720, *, weak_range=range(0)):
     """Grey court with a yellow ball moving left->right along a parabola."""
     for i in range(n):
         f = np.full((h, w, 3), 90, np.uint8)
         x = 100 + i * 9
         y = int(200 + 0.02 * (i - 60) ** 2)
-        f[y - 3:y + 4, x - 3:x + 4] = (40, 230, 230)  # BGR yellow
+        f[y - 3:y + 4, x - 3:x + 4] = (185, 208, 208) if i in weak_range else (40, 230, 230)
         yield f
 
 
@@ -30,6 +35,133 @@ def test_path_bounded_and_smooth():
     assert np.isfinite(cx).all()
     assert np.abs(np.diff(cx)).max() <= 20.0 + 1e-6  # velocity limit
     assert cx[-1] > cx[0]
+
+
+def _weak_gap(start=30, stop=74):
+    i = np.arange(150)
+    truth = np.column_stack((115 + 2.85 * i + .009 * i**2, 272 + 40 * np.sin(i / 42)))
+    pos = truth.copy()
+    pos[start:stop] = np.nan
+    conf = np.full(len(pos), 0.6)
+    conf[start:stop] = 0.0
+    candidates = [[] for _ in pos]
+    for j in range(start, stop):
+        candidates[j] = [(truth[j, 0] + 1.25, truth[j, 1] - 0.25, 30)]
+    return pos, conf, candidates
+
+
+def test_weak_recovery_returns_measured_centroids_on_a_changing_speed_arc():
+    pos, conf, candidates = _weak_gap()
+    raw = pos.copy()
+
+    recovered = recover_weak_observations(pos, conf, candidates, 60, (1280, 720))
+
+    assert np.flatnonzero(np.isfinite(recovered).all(axis=1)).tolist() == list(range(30, 74))
+    np.testing.assert_array_equal(recovered[30:74], [frame[0][:2] for frame in candidates[30:74]])
+    np.testing.assert_array_equal(pos, raw)
+
+
+@pytest.mark.parametrize(("start", "stop"), [(0, 30), (110, 150), (25, 87)])
+def test_weak_recovery_requires_a_short_two_sided_bracket(start, stop):
+    pos, conf, candidates = _weak_gap(start, stop)
+    assert np.isnan(recover_weak_observations(pos, conf, candidates, 60, (1280, 720))).all()
+
+
+@pytest.mark.parametrize("flank", ["low_confidence", "noisy", "reversal", "displaced"])
+def test_weak_recovery_abstains_with_incompatible_flanks(flank):
+    pos, conf, candidates = _weak_gap()
+    if flank == "low_confidence":
+        conf[76] = 0.3
+    elif flank == "noisy":
+        pos[27, 1] += 20
+    elif flank == "reversal":
+        pos[74:, 0] = pos[74, 0] - 4 * np.arange(len(pos) - 74)
+    else:
+        pos[74:, 0] += 80
+
+    assert np.isnan(recover_weak_observations(pos, conf, candidates, 60, (1280, 720))).all()
+
+
+@pytest.mark.parametrize("distractor", ["missing_frame", "crossing", "ambiguous", "discontinuous"])
+def test_weak_recovery_requires_one_continuous_observed_candidate_in_each_frame(distractor):
+    pos, conf, candidates = _weak_gap()
+    if distractor == "missing_frame":
+        candidates[60] = []
+    elif distractor == "crossing":
+        for i in range(30, 74):
+            x, y, area = candidates[i][0]
+            candidates[i] = [(x, y + 3 * (i - 51), area)]
+    else:
+        x, y, area = candidates[60][0]
+        other = (x - 5, y, area)
+        candidates[60] = [other, (x, y, area)] if distractor == "ambiguous" else [other]
+
+    assert np.isnan(recover_weak_observations(pos, conf, candidates, 60, (1280, 720))).all()
+
+
+@pytest.fixture
+def reel_config(monkeypatch, tmp_path):
+    monkeypatch.setattr(ball, "decode", lambda *args: _frames(n=100, weak_range=range(30, 57)))
+    return dict(
+        source=str(tmp_path / "synthetic.mp4"),
+        output=str(tmp_path / "unused.mp4"),
+        source_size=[1280, 720],
+        fps=60,
+        plan_only=True,
+        hwaccel=None,
+        moments=[dict(name="cached", start=0.0, end=100 / 60)],
+    )
+
+
+def test_weak_cache_can_be_reused_when_switching_from_wide_to_auto(reel_config, tmp_path, monkeypatch):
+    cache_dir = tmp_path / "cache"
+    reel_config["det_cache"] = str(cache_dir)
+    reel_config["moments"][0]["mode"] = "wide"
+    wide = reel.build(reel_config, str(tmp_path))
+    assert wide["cached"]["camera_weak_observations"] == 0
+
+    reel_config["moments"][0]["mode"] = "auto"
+    monkeypatch.setattr(ball, "decode", lambda *args: pytest.fail("reused detection cache expected"))
+    reused = reel.build(reel_config, str(tmp_path))
+    with monkeypatch.context() as uncached:
+        uncached.setattr(ball, "decode", lambda *args: _frames(n=100, weak_range=range(30, 57)))
+        uncached.delitem(reel_config, "det_cache")
+        fresh = reel.build(reel_config, str(tmp_path))
+    assert reused["cached"]["camera_weak_observations"] == fresh["cached"]["camera_weak_observations"] == 27
+    assert reused["cached"]["player_fallback"] == fresh["cached"]["player_fallback"] == 0
+    assert reused["ball_frames"] == fresh["ball_frames"]
+
+    cache_file, = cache_dir.glob("*.pkl")
+    hsv, tracknet, activity, debug, boxes = pickle.loads(cache_file.read_bytes())
+    assert len(hsv) == len(tracknet) == len(activity) == len(boxes) == 100
+    assert isinstance(debug, dict)
+
+    with monkeypatch.context() as verified:
+        verified.setattr(reel, "verified_contacts", lambda *args: [1.0])
+        with_contacts = reel.build(reel_config, str(tmp_path))
+    assert with_contacts["cached"]["camera_weak_observations"] == 0
+
+    # A refreshed legacy cache can be newer than an existing optional sidecar.
+    stat = cache_file.stat()
+    os.utime(cache_file, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    stale_sidecar = reel.build(reel_config, str(tmp_path))
+    assert stale_sidecar["cached"]["camera_weak_observations"] == 0
+    assert stale_sidecar["ball_frames"] == fresh["ball_frames"]
+
+    cache_file.with_name(cache_file.name + ".weak-v1").unlink()
+    legacy = reel.build(reel_config, str(tmp_path))
+    assert legacy["cached"]["camera_weak_observations"] == 0
+    assert legacy["ball_frames"] == fresh["ball_frames"]
+
+
+def test_moment_name_can_match_the_weak_observation_field(reel_config, tmp_path):
+    reel_config["moments"] = [
+        dict(name="camera_weak_observations", start=0.0, end=100 / 60),
+        dict(name="next", start=2.0, end=2 + 100 / 60),
+    ]
+    stats = reel.build(reel_config, str(tmp_path))
+    assert stats["camera_weak_observations"]["camera_weak_observations"] == 27
+    assert stats["next"]["camera_weak_observations"] == 27
 
 
 def test_zoom_ramps():

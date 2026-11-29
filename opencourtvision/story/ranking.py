@@ -102,7 +102,8 @@ def build(segs, lb, start, changeover_after_idx=(), score=None, pose_confirmed=(
     med = float(np.median([p['excitement'] for p in real])) if real else 0
     rise = [(mom[p['idx']] - mom[max(0, p['idx'] - w)], p) for p in real if p['excitement'] > med and 0 < p['idx'] < n - 1]
     add('turning point', max(rise, key=lambda x: x[0])[1] if rise else None, 'biggest rise in rolling excitement (momentum run)')
-    add('longest rally', max(real, key=lambda p: p['hits']), 'most hits')
+    longest = max(real, key=lambda p: (p['hits'], p['rally_span']), default=None)
+    add('longest rally', longest, 'most hits, then longest rally span')
     conf = [p for p in real if p['reaction_beat_ok']]      # O5: standalone reaction beat only once pose confirms it
     add('loudest reaction', max(conf, key=lambda p: p['react']) if conf else None, "post-point reaction (pose-confirmed)")
     add('peak', next((p for p in rank if p in real), None), 'highest excitement score')

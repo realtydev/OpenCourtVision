@@ -4113,9 +4113,14 @@
         "kind": {
           "enum": [
             "bounce",
+            "no_bounce",
             "shot_origin",
             "player_path"
           ]
+        },
+        "in_court": {
+          "type": "boolean",
+          "description": "True for a row of points on or within the court rectangle, false for a row of points outside it."
         },
         "player_id": {
           "oneOf": [
@@ -4689,6 +4694,11 @@
         },
         "plane": {
           "const": "court"
+        },
+        "margin_m": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Optional padding on every side in court metres. The grid starts at (-margin_m, -margin_m)."
         },
         "bin_m": {
           "type": "object",

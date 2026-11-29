@@ -135,6 +135,11 @@ over a blurred fill) when players don't fit even at full height during a fast ne
 and gets no caption when the trigger does not pass. TrackNet weights are **not** shipped; point
 `--tracknet` at a checkout that provides `model.BallTrackerNet` and `model_best.pt`.
 
+For moments without verified contacts, the crop can follow a continuous chain of faint yellow contours bracketed by
+confident detections. Long gaps without supporting contours use player framing. Each moment's
+`camera_weak_observations` count in `ball_stats.json` reports those extra camera samples separately from raw detection
+coverage. To collect this evidence for an older detection cache, rerun with a fresh `det_cache` directory.
+
 ### Ball engine v2 *(Step 1 of the engine rewrite; `opencourtvision/ball/`)*
 
 ```bash
@@ -243,19 +248,19 @@ flowchart LR
 
 `python benchmarks/run_eval.py` generates synthetic clips (ffmpeg `testsrc` video plus decaying 2–5 kHz "pops"
 at known times over noise, with distractor thumps and chatter in the noisy clip) and reports hit precision, recall
-and F1 at ±50 ms, timing error, rally count, and match-start error. No real footage is used. Current output:
+and F1 at ±50 ms, timing error, rally count, and match-start error. Example output from synthetic clips follows.
 
 ```
 clip | gt_hits | detected | precision | recall | f1 | timing_err_ms_mean | timing_err_ms_max | gt_rallies | detected_rallies | detect_runtime_s
-hits_clean | 36 | 36 | 1.0 | 1.0 | 1.0 | 3.3 | 8.0 | 5 | 5 | 0.14
-hits_noisy | 36 | 15 | 1.0 | 0.417 | 0.588 | 3.4 | 8.0 | 5 | 5 | 0.13
-match_sim | 234 | 234 | 1.0 | 1.0 | 1.0 | 3.5 | 8.0 | 23 | 23 | 0.64
+hits_clean | 36 | 36 | 1.0 | 1.0 | 1.0 | 3.3 | 8.0 | 5 | 5 | 0.09
+hits_noisy | 36 | 24 | 1.0 | 0.667 | 0.800 | 3.3 | 8.0 | 5 | 5 | 0.10
+match_sim | 234 | 234 | 1.0 | 1.0 | 1.0 | 3.5 | 8.0 | 23 | 23 | 0.60
 
 match start (match_sim): truth 281.48 s | warmup_cutoff 281.48 s (err +0.0 s, conf high) | rhythm estimate 171.41 s (err -110.07 s)
 ```
 
-Known weaknesses that this exposes: recall drops sharply at low SNR (`hits_noisy`), and the standalone rhythm
-estimator fires early when its 5-minute window still overlaps the warmup. Improving either is a good first task.
+Recall remains lower on the noisy clip. The standalone rhythm estimator fires early when its 5-minute window
+still overlaps the warmup.
 
 ### Ball engine v2: proxy benchmark (17 Oct 2026 match, SwingVision 960×540 export, box CPU)
 

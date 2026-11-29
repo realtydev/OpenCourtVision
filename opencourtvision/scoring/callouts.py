@@ -50,17 +50,19 @@ def parse_callout(text):
         return ("ad_n", (ORD[m.group(2)], m.group(3)))
     # Whisper usually writes tennis scores as digits ("30-15", "15 all", "15-0"): accept 0/15/30/40 as numerals too.
     ws = [NUM[w] if w in NUM else int(w) for w in re.findall(r"[a-záéíóúñ]+|\d+", t) if w in NUM or w in DIGITS]
-    if len(ws) == 1 and ws[0] != 40 and re.search(r"\b(all|iguales)\b", t):
-        return ("pts", (ws[0], ws[0]))                       # "quince iguales", "treinta iguales", "thirty all"
+    if len(ws) == 1 and ws[0] != 40 and re.search(r"\b(all|iguales|todas)\b", t):
+        return ("pts", (ws[0], ws[0]))                       # "quince iguales", "treinta todas", "thirty all"
     if re.search(r"\b(deuce|iguales|cuarenta iguales)\b", t):
         return ("deuce", None)
     m = re.search(r"\b(ad(vantage)?|ventaja)\b\s*(in|out|server|receiver|resto|saque)?", t)
     if m:
         return ("ad", m.group(3))
+    if len(ws) >= 2 and ws[0] == ws[1] == 40:
+        return ("deuce", None)                              # "forty forty", "40-40"
     if len(ws) >= 2:
         return ("pts", (ws[0], ws[1]))
-    if len(ws) == 1 and ws[0] == 40 and re.search(r"\ball\b", t):
-        return ("deuce", None)
+    if len(ws) == 1 and ws[0] == 40 and re.search(r"\b(all|todas)\b", t):
+        return ("deuce", None)                              # "forty all", "cuarenta todas"
     return None
 
 
