@@ -82,6 +82,7 @@ def test_prepare_redacts_local_metadata_and_validate_replays_tennis_labels(datas
     ({"source_url": "https://www.youtube.com/watch?v=another0001"}, "matching YouTube"),
     ({"video_kind": "partial_or_practice"}, "requires a full"),
     ({"license_checked_on": "20261128"}, "YYYY-MM-DD"),
+    ({"license_checked_on": "2026-02-30"}, "invalid licence check date"),
     ({"video_id": "../../match"}, "matching YouTube"),
 ])
 def test_manifest_rejects_bad_provenance_before_touching_labels(dataset, change, error):
