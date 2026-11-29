@@ -14,8 +14,8 @@ import numpy as np
 
 from benchmarks.run_eval import match_hits
 from opencourtvision.ball import physics3d
-from opencourtvision.research.unconstrained.court_ball import _native_far_roi, track_native
 from opencourtvision.ball.own.heatnet import HeatNetTracker
+from opencourtvision.research.unconstrained.court_ball import _native_far_roi, track_native
 from opencourtvision.research.unconstrained.court_video import court_view_from_video
 
 
