@@ -1,0 +1,129 @@
+# OCV UI and platforms
+
+The user-visible product name is **OCV**. This document is the plan for a best-in-class, AI-native app around the OpenCourtVision engine. An earlier prototype UI existed under a previous product name; it is **reference only**, not the specification. Useful flows to keep in mind: import a match, run the local engine, correct and label points, browse a score timeline, and export highlights. The look, information architecture, and product ambition are new.
+
+The GitHub repository name remains OpenCourtVision. Historical mentions of the old name may appear in docs only.
+
+## Vision
+
+OCV should feel like a modern coaching partner, not a research tool with a form around it.
+
+- A **coach-style assistant** you can ask about your match. Answers are grounded in that match's events and stats, and they cite points with timestamps so you can jump to the rally.
+- **Automatic insights** after each match: what stood out, what slipped, and what to try next, still grounded in local data.
+- **Natural-language search** over points, for example "show my double faults on break points."
+- **Polished design.** Visual design gets its own pass (design tokens and theming first, so a later design system can land without a rewrite).
+
+AI features are optional. The core app works offline with those settings off. No paid service is required, and no API keys belong in the repository.
+
+## Screenshots
+
+Design direction mockups rendered from synthetic example data (MatchReport v2); not live app output. Players appear as Player A/B.
+
+### overview-mac.png
+
+![Overview of OpenCourtVision’s one-shot match report on a Mac window, showing processing, score, heatmaps, stats, highlights and a US-region report. Design mockup built on synthetic fixture data, not a live app screenshot.](media/ui/overview-mac.png)
+
+Contact sheet of the one-shot match report on Mac (processing, summary, score timeline, heatmaps, stats, highlights, export, trust, and a US-region report).
+
+### overview-iphone.png
+
+![Overview of the same one-shot match report on iPhone. Design mockup built on synthetic fixture data, not a live app screenshot.](media/ui/overview-iphone.png)
+
+The same report flow on iPhone, including processing, in-play Deuce summary, score lock, heatmaps, stats, highlights, and a US-region report.
+
+### mac-match-summary.png
+
+![OpenCourtVision Mac report summary. The match is in play at deuce, the score is locked by the user, and three coaching cards sit below. Mockup on synthetic fixture data.](media/ui/mac-match-summary.png)
+
+In-play match summary on Mac. Hero score reads Deuce; the score is locked by the user; three “What to work on” cards sit below.
+
+### mac-score-locked.png
+
+![OpenCourtVision Mac score timeline. Point 8 is locked by the user; later points follow from that lock. Mockup on synthetic fixture data.](media/ui/mac-score-locked.png)
+
+Score timeline with a user lock on point #08. Later points in the game are marked “From the lock.”
+
+### mac-heatmap-tennis.png
+
+![OpenCourtVision Mac heatmap of bounce placements on a drawn tennis court, with measured and unsure marks. Mockup on synthetic fixture data.](media/ui/mac-heatmap-tennis.png)
+
+Tennis bounce placements on an abstract court (measured dots and one unsure hollow).
+
+### mac-stats-tennis.png
+
+![OpenCourtVision Mac stats screen with rally totals, a shot-mix bar, and player rows, including Unsure and Not called values. Mockup on synthetic fixture data.](media/ui/mac-stats-tennis.png)
+
+Rally tiles, shot-mix bar, and a two-player table for Player A and Player B.
+
+### mac-highlights.png
+
+![OpenCourtVision Mac highlights screen with an abstract court preview and a list of starred and automatic highlights. Mockup on synthetic fixture data. No real footage.](media/ui/mac-highlights.png)
+
+Highlight reel with an abstract court placeholder and a list of Long rally, Break point, and Starred clips.
+
+### mac-trust-confidence.png
+
+![OpenCourtVision Mac trust screen listing each stat with its confidence, including Unsure, Not called, and a few Check this hints. Mockup on synthetic fixture data.](media/ui/mac-trust-confidence.png)
+
+“How sure” / Trust view, explaining Unsure vs Not called, with Check this only on lower-confidence cells.
+
+### mac-us-report.png
+
+![OpenCourtVision Mac report for a United States match, final score 2–0 with a 7–5 tiebreak, locked by the user, with placements and stats still shown while line calls and ball speed stay off. Mockup on synthetic fixture data.](media/ui/mac-us-report.png)
+
+Complete US-region report. Player A won 2–0, tiebreak 7–5, locked by the user.
+
+### iphone-label-review.png
+
+![OpenCourtVision iPhone point-review screen. An abstract court, a 30–15 score between A and B, and a Check this hint on the model’s winner. Mockup, placeholders only, no real footage.](media/ui/iphone-label-review.png)
+
+Point-review / label-feedback flow on iPhone: abstract court placeholder, A/B score 30–15, and a Confirm point control.
+
+## What already exists (inventory)
+
+These are starting points and flow references, not a mandate to clone the old interface.
+
+- **Unmerged web prototype** on branch `feature/web-beta` (`apps/web` plus a small Python server). Invite-only shell with a match page: file picker, analyse, reel list, best points, score timeline, and a one-tap correction queue. Useful as a flow reference. Not on `main`. Port only MIT-clean, local-only ideas. Do not carry over accounts, geo-gates, hosted collectors, or prototype styling.
+- **Point labeler / trainer** already on `main` in `tools/labeler/`. Local stdlib server on `127.0.0.1`. Keyboard-first review of a match video: correct point start and end, winner, server, and running score; notes; favourite stars and a favourites pass. Saves `ocv.point_labels.v1`, which feeds `opencourtvision.labels.points` and evals.
+- **SwiftUI Mac + Watch shell** already on `main` under `apps/` (directory still uses the old product name). Import, points table, fix queue, highlights export, a personal-model screen, and Watch score taps. No third-party Swift package dependencies. User-visible names will change to OCV in a later phase. A native iPhone target can share that SwiftUI code. Device installs need Apple signing, which is still being arranged.
+- **Maintainer bounce labeler** in `tools/bounce_marker/`. Local helper only. It must not ship private default paths or private labels.
+- **Early design mocks** (setup, reel, corrections, skills dashboard, rewards and badges, weekly focus, Clip of the Week). Use them as product ideas. Do not commit mock assets that may include private stills.
+
+## Platforms
+
+Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Order of work:
+
+1. **`ocv ui` — local web UI on Mac, Windows, and Linux.** Bind `127.0.0.1` by default. Use `pathlib`, a portable `ffmpeg` lookup, and no OS-specific paths. This is the foundation.
+2. **Responsive, installable PWA** so a phone on the same network can open the UI (a fast path to iPhone and Android). Default bind stays loopback; same-network access is an explicit opt-in later.
+3. **Rebrand the existing SwiftUI Mac + Watch app to OCV** (user-visible strings, app name, and bundle display names).
+4. **Native iPhone** from the shared SwiftUI code. Apple signing for iPhone and Watch builds is still being arranged.
+5. **Android** by wrapping the web UI (Capacitor or Trusted Web Activity, MIT/Apache licences only), unless a native app is later justified.
+6. **Optional later:** a Tauri desktop wrapper around `ocv ui` (permissive licence only).
+
+## Phases
+
+1. **Foundation (`ocv ui`).** Drag-and-drop or file-picker import; auto-run the existing local pipeline with progress; point-review trainer (scrub, correct start/end, winner, score, labels); save `ocv.point_labels.v1` and a `labels/` event-schema export for `ocv eval` and training; score timeline and points list; optional highlights hook. Clean APIs so AI features can slot in. A thin, stubbed, off-by-default AI hook (no model, no keys, no network required). Cheap gamification hooks (favourites; local match and label counts). Design tokens / theming. Responsive layout. Brand: OCV.
+2. **AI-native coach, insights, and search.** The assistant, automatic post-match insights, and natural-language point search. LLM access uses a pluggable provider interface. The default is local, free, and opt-in (for example Ollama or another local model). A user may optionally supply their own API key for a remote provider. Search uses local embeddings. All of this is optional. The core stays usable offline with AI off. No paid service is required. No keys in the repo.
+3. **Richer match review and installable PWA.** Reel player, best-points list, one-tap correction queue, sport switcher; PWA / same-network access behind an explicit flag.
+4. **Skills dashboard and rewards.** "Your game" stats, weekly focus, week streak, badges (First match, 10 matches, Trusted labeller, long rally, Clip of the Week, Most improved). Local-first. No invented "power" ratings. No paid upsell.
+5. **Native Apple rebrand, then iPhone.** OCV naming on Mac and Watch; then a native iPhone target. Signing is still being arranged.
+6. **Privacy and optional sharing** (later). Consent, delete-my-data, and any hosted collector stay out of the early phases.
+7. **Android wrap** (Capacitor or TWA, MIT/Apache only) unless native is justified; optional Tauri wrapper.
+8. **Later social layer.** Clip of the Week voting, leaderboards, and prizes (no purchase required, no paid entitlements), if and when that is a product decision.
+
+Each implementation phase should land as its own reviewable pull request with tests. Synthetic or already-committed fixtures only in CI. Real match footage and real-match labels stay out of the repository.
+
+Opt-in training-data contributions: planned, gated on a consent and privacy phase.
+
+## AI architecture
+
+- Provider interface: local default (opt-in), optional user-owned remote key, no vendor hard-wiring, no secrets committed.
+- Retrieval and search over the match's own events, labels, and stats; citations include point timestamps.
+- Local embeddings for natural-language search.
+- Feature flags / settings: assistant, insights, and search can be turned off. Import, analysis, correction, and label export must work with those flags off and with no network.
+
+## Branding and licences
+
+- UI, app names, and bundle display names: **OCV**.
+- MIT code, permissive dependencies only. No AGPL, no Ultralytics, no non-commercial runtime dependencies.
+- No default home-directory data paths. Use `$OCV_DATA` or an explicit argument.

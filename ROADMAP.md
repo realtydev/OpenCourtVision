@@ -76,4 +76,12 @@ The design, the data model, and the starter issues are in [`docs/multi_angle.md`
 - Detection recall drops sharply in noisy audio, and the standalone match-start estimator fires early.
 - Direction, formation, outcome and in/out are schema and eval only. No predictor exists for them yet.
 - `pipeline.py` still uses its own per-file caches. Moving it onto `StageCache` is pending.
-- Everything is Mac/Python today. There is no mobile code.
+- The engine is Python and already runs on desktop. A SwiftUI Mac + Watch shell lives in `apps/`; a local web UI and further mobile apps are planned in [`docs/ui-plan.md`](docs/ui-plan.md).
+
+## UI and platforms
+
+The engine is getting a first-class **OCV** app. See [`docs/ui-plan.md`](docs/ui-plan.md) for the full plan.
+
+The earlier prototype UI is reference only, not the specification. The product is a polished, AI-native coaching app: a coach-style assistant grounded in a match's events and stats (citing points with timestamps), automatic insights after each match, and natural-language search over points. AI is optional, defaults to a local opt-in provider, and the core works offline without it. No paid service is required, and no API keys belong in the repository.
+
+A SwiftUI Mac + Watch shell already lives in `apps/` (the tree still uses an older product name; user-visible names become OCV in a later phase). A point labeler is in `tools/labeler/`. The first new surface is a local `ocv ui` that runs on Mac, Windows, and Linux. Next come the AI features, an installable PWA for phones, native iPhone, and an Android wrap of the web UI. Apple signing for iPhone and Watch builds is still being arranged.

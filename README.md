@@ -12,6 +12,22 @@ An older public mirror (`voantony/opencourtvision-oss`) is still AGPL and is not
 
 Real singles footage with the court-line overlay from the pipeline and a score overlay. Ball tracking is not shown.
 
+## App preview
+
+Design direction mockups rendered from synthetic example data (MatchReport v2); not live app output. Players appear as Player A/B.
+
+![Overview of OpenCourtVision’s one-shot match report on a Mac window, showing processing, score, heatmaps, stats, highlights and a US-region report. Design mockup built on synthetic fixture data, not a live app screenshot.](docs/media/ui/overview-mac.png)
+
+Contact sheet of the one-shot match report on Mac (processing, summary, score timeline, heatmaps, stats, highlights, export, trust, and a US-region report).
+
+![OpenCourtVision iPhone point-review screen. An abstract court, a 30–15 score between A and B, and a Check this hint on the model’s winner. Mockup, placeholders only, no real footage.](docs/media/ui/iphone-label-review.png)
+
+Point-review / label-feedback flow on iPhone: abstract court placeholder, A/B score 30–15, and a Confirm point control.
+
+![OpenCourtVision Mac report summary. The match is in play at deuce, the score is locked by the user, and three coaching cards sit below. Mockup on synthetic fixture data.](docs/media/ui/mac-match-summary.png)
+
+In-play match summary on Mac. Hero score reads Deuce; the score is locked by the user; three “What to work on” cards sit below.
+
 ## Help wanted
 
 The headline challenge is ball tracking on far-camera amateur footage. On real fence recordings, the current tracker finds the ball in a minority of frames and can lock onto white shoes. If you play or film racquet sports and want to help, start there.
