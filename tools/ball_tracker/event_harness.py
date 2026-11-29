@@ -4,6 +4,9 @@ Measures what point-winner and edit actually need: hit / bounce recall and timin
 stratified by court depth (near/mid/far) and surface (tennis hard, padel), plus on-device latency,
 plus a bad-footage condition column (clean + synthetic degradations from robust.perturb).
 
+Hit recall and timing use one-to-one matches on the rounded source-frame grid.
+Each hit prediction can contribute to at most one reference contact.
+
 Private labels/footage stay on the Mac; this script writes SUMMARY numbers only (--out).
 
   python tools/ball_tracker/event_harness.py \\
@@ -26,10 +29,12 @@ import warnings
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 import common as C  # noqa: E402
 import physball_eval as PE  # noqa: E402
 
+from benchmarks.run_eval import pair_hits  # noqa: E402
 from opencourtvision.robust.perturb import bad_footage_suite, degrade_candidates  # noqa: E402
 
 
@@ -76,19 +81,16 @@ def summarise_event(row):
 
 
 def score_hits(evs, shots, t0, fps, y_net, win=3):
-    """SV shots vs reported hit events (or any reported frame near the shot for raw arms)."""
+    """Match hit events one-to-one to labelled contact frames."""
+    hit_frames = [round(e["t"] * fps) for e in evs if e.get("kind") == "hit"]
+    shot_frames = [round((s["t"] - t0) * fps) for s in shots]
+    offsets = {j: hit_frames[i] - shot_frames[j] for i, j in pair_hits(hit_frames, shot_frames, win)}
     row = event_row()
-    hits = [e for e in evs if e.get("kind") == "hit"]
-    for s in shots:
-        k = int(round((s["t"] - t0) * fps))
-        depth = "far" if s.get("hit_xy") and s["hit_xy"][1] > 11.885 else ("near" if s.get("hit_xy") else "unknown")
-        # prefer event list; fall back to closest hit-kind
-        best = None
-        for e in hits:
-            dk = int(round(e["t"] * fps)) - k
-            if abs(dk) <= win and (best is None or abs(dk) < abs(best)):
-                best = dk
-        bump(row, depth, best is not None, best)
+    for i, shot in enumerate(shots):
+        xy = shot.get("hit_xy")
+        depth = "unknown" if not xy else ("far" if xy[1] > 11.885 else "near")
+        offset = offsets.get(i)
+        bump(row, depth, offset is not None, offset)
     return row
 
 
