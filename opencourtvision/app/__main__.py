@@ -44,13 +44,14 @@ def main(argv=None):
     p = sub.add_parser("tiers")
     p = sub.add_parser("highlights", help="one-click Highlights only: reel (9:16 + 16:9) + best clips, no scoring")
     p.add_argument("video"); p.add_argument("--out", help="output folder (default: <video>_highlights next to it)")
-    p.add_argument("--sport", default="tennis", choices=("tennis", "padel", "pickleball"))
+    p.add_argument("--sport", default="auto", choices=("auto", "tennis", "padel", "pickleball"),
+                   help="auto: detect pickleball court markings, otherwise use tennis (default)")
     p.add_argument("--preset", default="social", choices=("social", "recruiting"),
                    help="social: 9:16 + 16:9 reel and clips; recruiting: 3-5 min 16:9 coach cut with a title card")
     p.add_argument("--style", default="vamos_clean_v1"); p.add_argument("--title", help="intro line, e.g. 'Genetes · Ibiza'")
     p.add_argument("--focus", help="9:16 crop: center (default), near, far, auto, or a 0-1 x position")
     p.add_argument("--aspect", action="append", choices=("9:16", "16:9"), help="social only; default both")
-    p.add_argument("--no-motion", action="store_true", help="audio only (skip the low-res live-play check)")
+    p.add_argument("--no-motion", action="store_true", help="skip automatic sport detection and the low-res live-play check")
     p.add_argument("--region"); p.add_argument("--work")
     p.add_argument("--name"); p.add_argument("--class-year"); p.add_argument("--ranking", help="e.g. 'UTR 9.5'")
     p.add_argument("--contact", help="email / phone shown on the recruiting title card")
