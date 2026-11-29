@@ -124,6 +124,19 @@ Manual corrections and favourites are the learning signal: they feed highlight r
 
 The loop stays human-reviewed: corrections improve the engine through the existing labels-and-eval flow, never by silent auto-training. Labels stay on the user's device by default, under the same contribution rules as the rest of the plan.
 
+## Gamified labeling and community feed (later)
+
+Later-phase direction — social layer, phases 6/8 territory, only after opt-in sharing exists; not near-term work. A feed of games other users have shared, where people can watch, edit, and label points.
+
+- **Community labeling:** anyone watching a shared game can correct point boundaries, winners, and scores, and add labels.
+- **Consensus is the quality signal:** labels and segmentation that many independent labelers agree on are valued above one-off labels.
+- **Leaderboard:** labelers earn standing for accurate, consensus-backed contributions.
+- **Featured surfacing:** popular games and points rise and get featured in the feed.
+
+The point is a positive feedback loop for training models: labels improve the models; better models make better highlights and scoring; better highlights and scoring draw more engagement; more engagement produces more labels.
+
+Guardrails, as with the rest of the plan: sharing is opt-in only; consent wording is required before anything is shared or collected; labels stay local by default; no faces or biometrics; nothing is collected until Antony explicitly approves it.
+
 ## Bring your own storage
 
 This section is **plan / design direction**, not a shipped feature. Nothing here is in the current app or in phase 1 `ocv ui` (which has not shipped yet).
