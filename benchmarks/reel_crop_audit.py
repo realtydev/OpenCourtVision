@@ -1,0 +1,125 @@
+"""Audit source-frame ball labels against a continuous reel crop."""
+
+import argparse
+import csv
+import json
+from math import hypot, isfinite
+from pathlib import Path
+
+ROUNDING_SLACK = 2.
+
+
+def pan_conflict(frame, x, retained, max_width, max_pan_px_per_frame):
+    """Return the strongest pairwise conflict under relaxed horizontal pan and width limits."""
+    strongest = None
+    for anchor, anchor_x in retained:
+        distance = abs(x - anchor_x)
+        # Allow two source pixels of crop-render rounding at each endpoint.
+        limit = max_width + abs(frame - anchor) * max_pan_px_per_frame + 2 * ROUNDING_SLACK
+        excess = distance - limit
+        if excess > 1e-6 and (strongest is None or excess > strongest["excess_px"]):
+            strongest = dict(anchor=anchor, anchor_x=anchor_x, distance_px=distance, limit_px=limit, excess_px=excess)
+    return strongest
+
+
+def reachable_edge(frame, side, retained, n, source_width, max_width, pan_step, acceleration_step):
+    """Bound the reachable edge while allowing the widest viewport at every frame."""
+    import numpy as np
+    from scipy.optimize import linprog
+    from scipy.sparse import diags, vstack
+
+    velocity = diags((-1, 1), (0, 1), shape=(n - 1, n), dtype=float)
+    acceleration = diags((1, -2, 1), (0, 1, 2), shape=(n - 2, n), dtype=float)
+    limits = np.repeat([pan_step, acceleration_step], [2 * (n - 1), 2 * (n - 2)])
+    half = max_width / 2 + ROUNDING_SLACK
+    # Wider viewports and relaxed source bounds can only increase reachability.
+    bounds = [(0, source_width)] * n
+    for i, x in retained:
+        bounds[i] = (max(0, x - half), min(source_width, x + half))
+    objective = np.zeros(n)
+    objective[frame] = -side
+    solution = linprog(objective, A_ub=vstack((velocity, -velocity, acceleration, -acceleration)), b_ub=limits,
+                       bounds=bounds, method="highs")
+    if not solution.success:
+        return dict(status="retained_labels_infeasible" if solution.status == 2 else "solver_unresolved")
+    return dict(status="bounded", source_x=float(solution.x[frame] + side * half))
+
+
+def audit(moment, source_size, output_size, labels, fps, pan_limit, position_tolerance, acceleration_limit=None):
+    """Score visible labels. Label frame numbers are zero-based on the moment's pre-ramp grid."""
+    sw, sh = source_size
+    ow, oh = output_size
+    positions = moment["positions_source_px"]
+    plan = moment["render_transform"]
+    rows, retained = [], []
+    sides = {}
+    for frame, x, y in sorted(labels):
+        if not (0 <= frame < len(positions) and 0 <= x < sw and 0 <= y < sh):
+            raise ValueError(f"Invalid ball label at frame {frame}")
+        detected = positions[frame]
+        error = None if detected is None else hypot(detected[0] - x, detected[1] - y)
+        if moment["wide"]:
+            horizontal = vertical = True
+        else:
+            # The center of an integer source sample lies half a pixel inside its cell.
+            scaled_x = (x + .5 - plan["win_x"][frame]) * plan["sw"][frame] / plan["cw0"] - plan["ox"][frame]
+            scaled_y = (y + .5) * plan["sh"][frame] / sh - plan["oy"][frame]
+            horizontal, vertical = 0 <= scaled_x < ow, 0 <= scaled_y < oh
+            if not horizontal:
+                sides[frame] = -1 if scaled_x < 0 else 1
+        if horizontal and vertical:
+            retained.append((frame, x))
+        rows.append(dict(frame=frame, x=x, y=y, horizontal=horizontal, vertical=vertical,
+                         detector_error_px=error, detector_matched=error is not None and error <= position_tolerance))
+    for row in rows:
+        if not row["horizontal"]:
+            width = plan["cw0"]
+            step = width * pan_limit / fps
+            frame, x = row["frame"], row["x"]
+            row["pan_conflict"] = pan_conflict(frame, x, retained, width, step)
+            if acceleration_limit is not None and len(positions) >= 3 and retained:
+                side = sides[frame]
+                edge = reachable_edge(frame, side, retained, len(positions), sw, width, step,
+                                      width * acceleration_limit / fps**2)
+                if edge["status"] == "bounded":
+                    edge["conflict"] = side * (x - edge["source_x"]) > 1e-6
+                row["acceleration_bound"] = edge
+    return dict(visible=len(rows), retained=len(retained), matched=sum(r["detector_matched"] for r in rows),
+                proven_conflicts=sum(r.get("pan_conflict") is not None or r.get("acceleration_bound", {}).get("conflict", False)
+                                     for r in rows), frames=rows)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--trajectory", type=Path, required=True, help="crop_trajectory.json from ocv-reel")
+    ap.add_argument("--moment", required=True)
+    ap.add_argument("--labels", type=Path, required=True, help="Frame,Visibility,X,Y CSV, indexed on the moment grid")
+    ap.add_argument("--pan-limit", type=float, required=True,
+                    help="upper bound across this continuous shot, in full-height crop widths per second")
+    ap.add_argument("--acceleration-limit", type=float,
+                    help="optional upper bound in full-height crop widths per second squared")
+    ap.add_argument("--position-tolerance", type=float, default=20., help="matching tolerance in source pixels")
+    args = ap.parse_args()
+    if not isfinite(args.pan_limit) or args.pan_limit <= 0:
+        ap.error("--pan-limit must be positive and finite")
+    if args.acceleration_limit is not None and (not isfinite(args.acceleration_limit) or args.acceleration_limit <= 0):
+        ap.error("--acceleration-limit must be positive and finite")
+    if not isfinite(args.position_tolerance) or args.position_tolerance < 0:
+        ap.error("--position-tolerance must be nonnegative and finite")
+    trail = json.loads(args.trajectory.read_text())
+    if trail["schema"] != "ocv.reel_crop_trajectory.v1":
+        ap.error("unsupported trajectory schema")
+    selected = [m for m in trail["moments"] if m["name"] == args.moment]
+    if len(selected) != 1:
+        ap.error("--moment must name exactly one exported shot")
+    with args.labels.open(newline="") as source:
+        labels = [(int(row["Frame"]), float(row["X"]), float(row["Y"])) for row in csv.DictReader(source)
+                  if int(row["Visibility"]) == 1]
+    if len({frame for frame, _, _ in labels}) != len(labels):
+        ap.error("labels contain repeated visible frames")
+    print(json.dumps(audit(selected[0], trail["source_size"], trail["output_size"], labels,
+                           trail["fps"], args.pan_limit, args.position_tolerance, args.acceleration_limit), indent=2))
+
+
+if __name__ == "__main__":
+    main()

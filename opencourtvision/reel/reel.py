@@ -180,6 +180,13 @@ def build(cfg, work, out=None, tracknet_dir=None):
         raise ValueError("TrackNetV3 weights and backend options require the projected tracker")
     projected_mode = tracker == "projected"
     projected = None
+    track_cache = None
+    if cfg.get("projected_track_cache"):
+        if not projected_mode:
+            raise ValueError("projected_track_cache requires the projected tracker")
+        from .projected_cache import ProjectedTrackCache
+
+        track_cache = ProjectedTrackCache(cfg["projected_track_cache"], src, weights, device, coreml_cache, hw)
     tn = ball.TrackNet(tracknet_dir) if tracknet_dir and not projected_mode else None
     aligned = projected_mode or bool(cfg.get("crop_trajectory"))
     frame_clock = {"aligned": True} if aligned else {}
@@ -193,6 +200,14 @@ def build(cfg, work, out=None, tracknet_dir=None):
     dbg, segs, jerk_samples, jerk_samples_r, n_wide, h_all = [], [], [], [], 0, []
     wide_flags = []
     clip_checks = {}
+
+    def track_projected(start, end):
+        nonlocal projected
+        from ..ball.fixed_camera import ANALYSIS_SIZE, ProjectedBallTracker
+
+        if projected is None:
+            projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
+        return projected.track(ball.decode(src, start, end, *ANALYSIS_SIZE, FPS, hw, **frame_clock), FPS)
     for k, m in enumerate(resolve_moments(cfg, rallies, events)):
         name, a, b, ramps, punch = m["name"], m["a"], m["b"], m["ramps"], m["punch"]
         if aligned:
@@ -208,17 +223,21 @@ def build(cfg, work, out=None, tracknet_dir=None):
         weak_candidates = None
         if projected_mode:
             # Player motion and projected tracking read independent aligned frame streams.
+            cached = track_cache.moment_path(a, b, FPS) if track_cache is not None else None
+            detected = track_cache.read(cached) if cached is not None else None
+            hit = detected is not None
             with ThreadPoolExecutor(max_workers=1) as worker:
                 frames = ball.decode(src, a, b, AW, AH, FPS, hw, **frame_clock)
                 motion = worker.submit(ball.detect, frames, a, FPS, [a + (b - a) * 0.5],
                                        with_boxes=True, detect_ball=False)
-                from ..ball.fixed_camera import ANALYSIS_SIZE, ProjectedBallTracker
-
-                if projected is None:
-                    projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
-                dw, dh = ANALYSIS_SIZE
-                detected = projected.track(ball.decode(src, a, b, dw, dh, FPS, hw, **frame_clock), FPS)
+                if not hit:
+                    detected = track_projected(a, b)
                 _, act, fd, _, boxes = motion.result()
+            if hit and detected.shape != (len(act), 2):
+                detected = track_projected(a, b)
+                hit = False
+            if cached is not None and not hit and detected.shape == (len(act), 2) and len(act):
+                track_cache.write(cached, detected)
         elif dc and os.path.exists(dc):
             with open(dc, "rb") as f:
                 hsv_pos, tn_pos, act, fd, boxes = pickle.load(f)
@@ -277,6 +296,9 @@ def build(cfg, work, out=None, tracknet_dir=None):
                 stats["n_" + key] = stats.get("n_" + key, 0) + int(arr.sum())
             conf = ball.frame_confidence(hsv_pos, tn_pos)
         else:
+            from ..ball.fixed_camera import ANALYSIS_SIZE
+
+            dw, dh = ANALYSIS_SIZE
             if detected.shape != (n, 2):
                 raise RuntimeError(f"moment {name}: expected {n} projected frames, got {len(detected)}")
             pos = detected * [AW / dw, AH / dh]
@@ -284,6 +306,8 @@ def build(cfg, work, out=None, tracknet_dir=None):
             pos[~observed] = np.nan
             conf = np.where(observed, ball.MIN_BALL_CONF, 0.0)
             stats.setdefault("det", {})[name] = dict(projected=round(float(observed.mean()), 3))
+            if cached is not None:
+                stats["det"][name]["projected_cache_hit"] = hit
         camera_pos, camera_conf = pos, conf
         weak_count = 0
         if use_weak and weak_candidates:

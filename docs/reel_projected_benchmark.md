@@ -48,3 +48,35 @@ With a 20 px position tolerance after normalizing to 1920 × 1080, ball F1 was 3
 The recovery pass finds compact moving ball pixels near contact and rejects detections between a supported offscreen exit and return. With no verified contacts, the camera can anticipate a measured excursion. It accepts a correction only when it retains prior observations inside the crop, passes the camera motion limits, and preserves the player-framing counts of the input camera path. On match166, the correction keeps the labeled leftward flight at frames 210, 215, and 220 in frame. The ball is tracked at frame 192 and remains outside the crop. In the seven-clip comparison, no previously retained labeled ball centers were cut. Player-edge slicing went up by two frames on match107 and one frame on match174, and down by ten frames on match166. These counts use motion boxes as a proxy for player positions. [RacketVision match166](https://huggingface.co/datasets/linfeng302/RacketVision/blob/85157ca21faa2abca96d837dd2b963738029bcc8/tennis/videos/match166_000.mp4)
 
 The benchmark with the original five synthetic scenes gives the same default-mode metrics as upstream `7316497`. On the clean control in the added stress panel, localization within 5 source pixels goes from 148/150 to 149/150, and both renders keep all 150 visible centers inside the crop.
+
+## Distinguish a crop limit from a tracker miss
+
+Run the crop audit with the publisher CSV on the same zero-based frame grid as the exported moment. Supply an upper pan bound for that continuous shot. The audit checks both crop axes and measures detector error independently. Its optional conflict witness proves that two visible ball centers require more horizontal travel than the widest crop and the pan cap can allow, with four source pixels of tolerance for renderer rounding.
+
+```sh
+python -m benchmarks.reel_crop_audit \
+  --trajectory work/reel-projected/crop_trajectory.json \
+  --moment match166 --labels /path/to/000_ball.csv \
+  --pan-limit 0.5 --acceleration-limit 1.35
+```
+
+On match166, the tracker locates frame 192 within **3.2 source pixels**. Keeping its ball center and frame 210's ball center in the same uninterrupted 9:16 shot would require bridging **832 px**. The 608 px viewport, 18 frames of maximum pan at 25 fps, and rounding allowance give **830.88 px**. The acceleration check allows maximum width throughout the shot and retains all 38 previously framed labels. Even with those relaxed width bounds, the right edge at frame 192 reaches only **x=1629.6** against the label at **x=1658**. A missing witness leaves the cause unresolved. The test applies to continuous crops at the supplied motion bounds. [Publisher's clip](https://huggingface.co/datasets/linfeng302/RacketVision/blob/85157ca21faa2abca96d837dd2b963738029bcc8/tennis/videos/match166_000.mp4)
+
+[Related work on ball tracking and virtual camera paths](reel_tracking_prior_art.md)
+
+## Faint-flight and repeat-render checks
+
+The faint-ball pass tests localized brightness changes against short flight hypotheses and requires nearby detector support before replacing an existing observation. It recovered all four remaining visible-position errors on the two development doubles clips, bringing match174 to **96.55% F1** and match187 to **97.73%**. It uses existing analysis frames and adds no TrackNet windows.
+
+Four other clips were selected by camera view and match format before checking tracker output. The change leaves their reviewed positions and crop results unchanged. The doubles results below remain below the target. [RacketVision source folder, pinned revision](https://huggingface.co/datasets/linfeng302/RacketVision/tree/85157ca21faa2abca96d837dd2b963738029bcc8/tennis/videos)
+
+| Independently selected clip | Ball F1 | Labeled ball centers in crop |
+|---|---:|---:|
+| match22 doubles | 89.80% | 43/50 |
+| match213 doubles | 71.64% | 31/31 |
+| match200 singles | 96.00% | 50/50 |
+| match212 singles | 98.99% | 49/49 |
+
+A follow-up diagnostic supplied hand-selected source-resolution tiles for 12 missed visible positions on the two doubles clips. The same checkpoint produced a candidate within 20 source pixels on **1/12** using its eight strongest components above 0.15. That diagnostic uses known failure regions and is separate from the independent scores.
+
+On the four-clip timing panel, rebuilding the same moments with `--projected-track-cache` took **14.2 s**, compared with **15.8 s** for aligned legacy in the same pass. The first projected run with an empty position cache took **26.9 s** on Apple M4 with exported Core ML models available. The cold and warm projected runs produced identical ball positions and crop transforms. The cache fingerprints source footage, checkpoint, tracker code, decode settings and analysis frame timing. The warm result applies to repeat edits of the same moments.

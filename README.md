@@ -254,6 +254,10 @@ before the speed ramps, with `null` for a missed ball. The per-frame transform d
 (`win_x`, `cw0`), scaled size (`sw`, `sh`), and output crop offset (`ox`, `oy`). Wide moments show the full
 source and have a `null` transform. See the [rendered comparison and benchmark](docs/reel_projected_benchmark.md).
 
+Pass `--projected-track-cache work/projected-tracks` to reuse positions when rebuilding the same moment from the
+same footage and checkpoint. Changes to labels, camera settings, captions, or output filenames can reuse the positions.
+The reel still analyzes player motion and renders the output each time. `ball_stats.json` reports a cache hit per moment.
+
 ### Ball engine v2 *(Step 1 of the engine rewrite; `opencourtvision/ball/`)*
 
 ```bash
