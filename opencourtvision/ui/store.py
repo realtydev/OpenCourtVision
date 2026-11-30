@@ -1,10 +1,16 @@
 """Match store for `ocv ui`: registers local videos and persists match state.
 
-Local-only. No network, no accounts. A match is a directory under
-<data>/matches/<id>/ holding match.json, the uploaded source video (if any),
-result.json, labels, and the pipeline work dir. Path-registered videos are
-never copied; they must live under an allowed root (the data dir, plus any
---allow-root entries) and probe as video.
+Local-only by default. No network, no accounts. A match is a directory under
+<data>/matches/<id>/ holding the uploaded source video (if any) and the
+pipeline work dir; the match's JSON blobs -- match.json, result.json and the
+labels doc -- are persisted through the configured storage backend
+(opencourtvision.storage, issue #271) under the same relative layout
+(matches/<id>/...). With no storage configured that backend is LocalStorage
+rooted at the data dir, so the on-disk files are exactly what they have
+always been; opting into an S3-compatible backend (settings.json / --storage)
+moves only those JSON blobs, never the videos or work dirs. Path-registered
+videos are never copied; they must live under an allowed root (the data dir,
+plus any --allow-root entries) and probe as video.
 """
 import datetime
 import json
@@ -14,6 +20,8 @@ import uuid
 
 from ..ffmpeg import duration as probe_duration
 from ..ffmpeg import video_codec as probe_codec
+from ..labels.points import parse_point_labels
+from ..storage import make_storage
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 MAX_UPLOAD_BYTES = 64 * 1024 * 1024 * 1024
@@ -37,12 +45,20 @@ def _utcnow():
 
 
 class MatchStore:
-    """Owns <data>/matches/<id>/ and the match.json record inside each one."""
+    """Owns <data>/matches/<id>/ and the match.json record inside each one.
 
-    def __init__(self, data_dir, allow_roots=()):
+    `storage` is the backend the JSON blobs (match records, results, labels)
+    are persisted through; it defaults to local storage rooted at the data
+    dir, which is the historical on-disk layout. The server builds the
+    configured backend (see opencourtvision.storage.config) and passes it in.
+    """
+
+    def __init__(self, data_dir, allow_roots=(), storage=None):
         self.data_dir = os.path.abspath(os.path.expanduser(data_dir))
         self.matches_dir = os.path.join(self.data_dir, "matches")
         os.makedirs(self.matches_dir, exist_ok=True)
+        self.storage = storage if storage is not None else make_storage(
+            {"backend": "local", "root": self.data_dir})
         self.allow_roots = [os.path.realpath(os.path.abspath(os.path.expanduser(r)))
                             for r in (allow_roots or ())]
         self.allow_roots.append(os.path.realpath(self.data_dir))
@@ -66,28 +82,74 @@ class MatchStore:
     def work_dir(self, match_id):
         return os.path.join(self.match_dir(match_id), "work")
 
+    # -- storage keys --------------------------------------------------------
+    # The blob keys mirror the on-disk layout under the data dir, so the
+    # default LocalStorage(root=data_dir) writes exactly the paths above.
+    def _record_key(self, match_id):
+        return f"matches/{match_id}/match.json"
+
+    def _result_key(self, match_id):
+        return f"matches/{match_id}/result.json"
+
+    def _labels_key(self, match_id, video_name):
+        stem, _ = os.path.splitext(video_name)
+        return f"matches/{match_id}/{stem}.labels.json"
+
     # -- persistence -------------------------------------------------------
     def _load_all(self):
-        if not os.path.isdir(self.matches_dir):
-            return
-        for match_id in sorted(os.listdir(self.matches_dir)):
-            path = self.record_path(match_id)
-            if not os.path.isfile(path):
+        for key in self.storage.list_keys("matches/"):
+            parts = key.split("/")
+            if len(parts) != 3 or parts[2] != "match.json":
                 continue
+            match_id = parts[1]
             try:
-                with open(path) as f:
-                    rec = json.load(f)
+                rec = json.loads(self.storage.get_bytes(key))
                 if isinstance(rec, dict) and rec.get("id") == match_id:
                     self._matches[match_id] = rec
             except (OSError, ValueError):
                 continue
 
     def _save(self, rec):
-        path = self.record_path(rec["id"])
-        tmp = path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(rec, f, indent=1, sort_keys=True)
-        os.replace(tmp, path)
+        self.storage.put_text(self._record_key(rec["id"]),
+                              json.dumps(rec, indent=1, sort_keys=True))
+
+    def save_result(self, match_id, result):
+        """Persist an analysis result dict as the match's result blob."""
+        self.storage.put_text(self._result_key(match_id),
+                              json.dumps(result, indent=1, sort_keys=True))
+
+    def load_result(self, match_id):
+        """The match's parsed result dict, or None when absent or unreadable."""
+        try:
+            raw = self.storage.get_bytes(self._result_key(match_id))
+        except OSError:
+            return None
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return None
+
+    def read_labels(self, match_id, video_name):
+        """The match's raw labels doc bytes, or None when no labels exist yet."""
+        try:
+            return self.storage.get_bytes(self._labels_key(match_id, video_name))
+        except FileNotFoundError:
+            return None
+
+    def write_labels(self, match_id, video_name, obj):
+        """Validate a labels doc and persist it through the storage backend.
+
+        Mirrors ui.labels.save_labels: parse_point_labels validation (raises
+        ValueError on invalid docs), the previous doc kept as a .bak blob,
+        and the same serialization. Returns the doc as passed in.
+        """
+        parse_point_labels(obj)  # raises ValueError on invalid docs
+        key = self._labels_key(match_id, video_name)
+        if self.storage.exists(key):
+            bak_key = key[: -len(".labels.json")] + ".labels.bak.json"
+            self.storage.put_bytes(bak_key, self.storage.get_bytes(key))
+        self.storage.put_text(key, json.dumps(obj, indent=1))
+        return obj
 
     # -- queries -----------------------------------------------------------
     def get(self, match_id):

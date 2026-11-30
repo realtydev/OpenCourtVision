@@ -52,7 +52,7 @@ def _validate_native_cadence(times_s, fps, frame_count):
     return times
 
 
-def track_native(tracker, frames, times_s, camera, config, *, far_pass=False, batch=8):
+def track_native(tracker, frames, times_s, camera, config, *, far_pass=False, batch=8, include_raw=False):
     """Fit checked flights to HeatNet candidates on one fixed-camera source window.
 
     Inputs are successive native BGR frames, presentation seconds, and an
@@ -63,7 +63,9 @@ def track_native(tracker, frames, times_s, camera, config, *, far_pass=False, ba
     The optional second pass uses the same tracker on a source-pixel crop.
     Crop candidates compete with full-frame candidates in the existing flight
     fit. Both arms return the normal physics3d result and original exposure
-    times. See conf for measured inliers versus model-filled positions.
+    times. See conf for inlier-backed versus model-filled positions. With
+    include_raw, raw_pos contains the strongest candidate per exposure before
+    fitting, including the crop candidates when enabled.
     """
     times = _validate_native_cadence(times_s, config.fps, len(frames))
     width, height = camera.image_size
@@ -86,7 +88,14 @@ def track_native(tracker, frames, times_s, camera, config, *, far_pass=False, ba
     for values, row in zip(candidates, full):
         if row:
             values[:len(row)] = row
-    return dict(physics3d.track(camera, candidates, config), times_s=times.copy())
+    result = dict(physics3d.track(camera, candidates, config), times_s=times.copy())
+    if include_raw:
+        raw = np.full((len(times), 2), np.nan)
+        for i, row in enumerate(full):
+            if row:
+                raw[i] = max(row, key=lambda point: point[2])[:2]
+        result["raw_pos"] = raw
+    return result
 
 
 def _native_far_roi(camera):
