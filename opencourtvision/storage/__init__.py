@@ -13,15 +13,21 @@ the user's own bucket endpoint. Config dicts that try to carry raw credentials a
     storage = make_storage({"backend": "s3", "bucket": "ocv",
                             "endpoint_url": "https://...r2.cloudflarestorage.com"})
     storage.put_bytes("matches/m1/result.json", b"{}")
+
+The app (`ocv ui`) resolves its backend from config -- the data dir's
+settings.json, $OCV_STORAGE, or the --storage flag -- via
+storage.config.make_storage_for_data_dir; see config.py for the order.
 """
 from .base import StorageBackend, StorageError, validate_key
+from .config import describe_storage, make_storage_for_data_dir, read_storage_config
 from .credentials import CredentialStore, EnvCredentialStore, KeyringCredentialStore, MemoryCredentialStore
 from .local import LocalStorage
 from .s3 import S3Storage
 
 __all__ = ["CredentialStore", "EnvCredentialStore", "KeyringCredentialStore", "LocalStorage",
            "MemoryCredentialStore", "S3Storage", "StorageBackend", "StorageError",
-           "make_storage", "validate_key"]
+           "describe_storage", "make_storage", "make_storage_for_data_dir",
+           "read_storage_config", "validate_key"]
 
 _CREDENTIAL_KEYS = ("access_key_id", "secret_access_key", "aws_access_key_id",
                     "aws_secret_access_key", "session_token", "password", "token")

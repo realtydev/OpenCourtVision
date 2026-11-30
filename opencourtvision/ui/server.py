@@ -3,8 +3,10 @@
 Binds 127.0.0.1 only. Serves the single-page UI, registers local videos
 (upload or path), runs the existing pipeline as a background job, serves
 points / score timeline / labels, and applies one-tap corrections via
-opencourtvision.api.engine.reinfer. No accounts, no upload to anywhere,
-no telemetry, no network calls besides localhost.
+opencourtvision.api.engine.reinfer. No accounts, no telemetry, no network
+calls besides localhost. Match JSON blobs persist through the configured
+storage backend (local by default; an S3-compatible backend is opt-in,
+issue #271 -- see opencourtvision.storage.config).
 """
 import json
 import os
@@ -17,9 +19,10 @@ from urllib.parse import urlsplit
 
 from ..api import engine as api_engine
 from ..api.types import Correction, InvalidCorrection
+from ..storage.config import describe_storage, make_storage_for_data_dir
 from .ai import AIHook
 from .jobs import JobRunner
-from .labels import probe_fps, save_labels, to_event_export
+from .labels import probe_fps, to_event_export
 from .store import MAX_UPLOAD_BYTES, MatchStore
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -164,14 +167,7 @@ def make_handler(store, runner, static_dir, ai_hook):
                 return self._send(200, f.read(), ctype)
 
         def _load_result(self, match):
-            path = store.result_path(match["id"])
-            if not os.path.isfile(path):
-                return None
-            try:
-                with open(path) as f:
-                    return json.load(f)
-            except (OSError, ValueError):
-                return None
+            return store.load_result(match["id"])
 
         def _match(self, match_id):
             match = store.get(match_id)
@@ -231,6 +227,8 @@ def make_handler(store, runner, static_dir, ai_hook):
                 return self._send(200, {"ok": True})
             if parts == ["api", "ai", "status"]:
                 return self._send(200, ai_hook.status())
+            if parts == ["api", "storage"]:
+                return self._send(200, describe_storage(store.storage))
             if parts == ["api", "matches"]:
                 return self._send(200, [self._summary(m) for m in store.list()])
             if len(parts) >= 3 and parts[0] == "api" and parts[1] == "matches":
@@ -245,18 +243,16 @@ def make_handler(store, runner, static_dir, ai_hook):
                         return self._err(404, "not analyzed yet")
                     return self._send(200, {"points": result.get("points") or []})
                 if len(parts) == 4 and parts[3] == "labels":
-                    path = store.labels_path(match["id"], match["video_name"])
-                    if not os.path.isfile(path):
+                    raw = store.read_labels(match["id"], match["video_name"])
+                    if raw is None:
                         return self._err(404, "no labels yet")
-                    with open(path, "rb") as f:
-                        return self._send(200, f.read())
+                    return self._send(200, raw)
                 if len(parts) == 5 and parts[3] == "labels" and parts[4] == "export":
-                    path = store.labels_path(match["id"], match["video_name"])
-                    if not os.path.isfile(path):
+                    raw = store.read_labels(match["id"], match["video_name"])
+                    if raw is None:
                         return self._err(404, "no labels yet")
                     try:
-                        with open(path) as f:
-                            doc = json.load(f)
+                        doc = json.loads(raw)
                         export = to_event_export(doc, match["video_name"], probe_fps(match["source"]))
                     except ValueError as e:
                         return self._err(400, f"invalid labels: {e}")
@@ -311,16 +307,14 @@ def make_handler(store, runner, static_dir, ai_hook):
                 obj, err = self._read_json(MAX_LABELS_BYTES)
                 if err:
                     return self._err(400, err)
-                path = store.labels_path(match["id"], match["video_name"])
                 try:
-                    save_labels(path, obj)
+                    saved = store.write_labels(match["id"], match["video_name"], obj)
                 except ValueError as e:
                     return self._err(400, f"invalid labels: {e}")
-                with open(path) as f:
-                    saved = json.load(f)
                 confirmed = sum(1 for s in saved.get("points", [])
                                 if s.get("kind") == "point" and s.get("winner") in ("A", "B"))
                 store.update(match["id"], labels_confirmed=confirmed)
+                path = store.labels_path(match["id"], match["video_name"])
                 return self._send(200, {"ok": True, "path": os.path.basename(path)})
             if len(parts) == 4 and parts[0] == "api" and parts[1] == "matches" and parts[3] == "reinfer":
                 match = self._match(parts[2])
@@ -342,8 +336,7 @@ def make_handler(store, runner, static_dir, ai_hook):
                 except (InvalidCorrection, ValueError) as e:
                     return self._err(400, f"invalid correction: {e}")
                 updated_dict = updated.to_dict()
-                with open(store.result_path(match["id"]), "w") as f:
-                    json.dump(updated_dict, f, indent=1, sort_keys=True)
+                store.save_result(match["id"], updated_dict)
                 return self._send(200, updated_dict)
             if len(parts) == 4 and parts[0] == "api" and parts[1] == "jobs" and parts[3] == "cancel":
                 job = runner.cancel(parts[2])
@@ -439,11 +432,19 @@ def make_handler(store, runner, static_dir, ai_hook):
     return H
 
 
-def create_server(host, port, data_dir, allow_roots=(), engine="real", static_dir=None):
-    """Build (but do not start) the UI server. Host must be 127.0.0.1."""
+def create_server(host, port, data_dir, allow_roots=(), engine="real", static_dir=None,
+                  storage=None):
+    """Build (but do not start) the UI server. Host must be 127.0.0.1.
+
+    `storage` is the backend the match JSON blobs persist through; when None
+    it is built from the data dir's storage config (opencourtvision.storage
+    .config), which defaults to local storage under the data dir.
+    """
     if host != "127.0.0.1":
         raise ValueError("--host must be 127.0.0.1 (local-only)")
-    store = MatchStore(data_dir, allow_roots)
+    if storage is None:
+        storage = make_storage_for_data_dir(data_dir)
+    store = MatchStore(data_dir, allow_roots, storage=storage)
     runner = JobRunner(store, default_engine=engine)
     handler = make_handler(store, runner, static_dir or STATIC_DIR, AIHook())
     server = ThreadingHTTPServer((host, port), handler)
@@ -452,11 +453,19 @@ def create_server(host, port, data_dir, allow_roots=(), engine="real", static_di
 
 
 def serve(host="127.0.0.1", port=8766, data_dir=None, allow_roots=(), engine="real",
-          no_open=False, static_dir=None):
-    """Start the UI server on 127.0.0.1 and serve until Ctrl-C."""
+          no_open=False, static_dir=None, storage_config=None):
+    """Start the UI server on 127.0.0.1 and serve until Ctrl-C.
+
+    `storage_config` (the `ocv ui --storage` JSON) overrides the data dir's
+    configured storage backend; see opencourtvision.storage.config.
+    """
     if data_dir is None:
         data_dir = os.environ.get("OCV_DATA") or os.path.join(os.getcwd(), ".ocv-ui-data")
-    server = create_server(host, port, data_dir, allow_roots, engine, static_dir)
+    storage = None
+    if storage_config is not None:
+        storage = make_storage_for_data_dir(data_dir, config=storage_config)
+    server = create_server(host, port, data_dir, allow_roots, engine, static_dir,
+                           storage=storage)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"OCV ui: {url}\nData:   {os.path.abspath(data_dir)}\nCtrl-C to stop.", flush=True)
     if not no_open:
