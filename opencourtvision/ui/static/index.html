@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OCV — Match Review</title>
-<link rel="stylesheet" href="tokens.css">
-<script src="app.js" defer></script>
+<link rel="stylesheet" href="/static/tokens.css">
+<script src="/static/app.js" defer></script>
+<script src="/static/pages.js" defer></script>
 </head>
 <body>
 
@@ -15,240 +16,351 @@
   <span class="health-pill" id="healthPill" data-state="unknown">Server: checking…</span>
 </header>
 
-<main class="page">
+<div class="app-shell">
+  <nav class="app-nav" aria-label="Pages">
+    <a href="#/" data-page="library">Library</a>
+    <a href="#/match" data-page="match" id="navMatch">Match</a>
+    <a href="#/highlights" data-page="highlights">Highlights</a>
+    <a href="#/trainer" data-page="trainer">Trainer</a>
+    <a href="#/skills" data-page="skills">Skills</a>
+    <a href="#/settings" data-page="settings">Settings</a>
+  </nav>
 
-  <!-- Import + matches -->
-  <section class="panel" id="importPanel" aria-labelledby="importHeading">
-    <h2 id="importHeading">Import a match</h2>
-    <p class="muted">Add a match video from this computer, or register a video file that is already on this machine. Files stay local — nothing is uploaded anywhere else.</p>
+  <main class="page">
 
-    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Drop a video file here, or press Enter to choose a file">
-      <strong>Drop a video file here</strong><br>
-      or <button type="button" class="btn btn-secondary" id="browseBtn">Choose a video file</button>
-      <input type="file" id="fileInput" accept="video/*" class="visually-hidden">
-    </div>
-    <div class="progress-wrap" id="uploadProgressWrap" hidden>
-      <label for="uploadProgress" class="muted">Uploading…</label>
-      <progress id="uploadProgress" max="100" value="0">0%</progress>
-      <span class="mono" id="uploadProgressText">0%</span>
-    </div>
-    <p class="status-line" id="importStatus" data-kind="info" role="status" aria-live="polite"></p>
-
-    <div class="or-divider" aria-hidden="true">— or —</div>
-
-    <form id="pathForm">
-      <div class="field">
-        <label for="pathInput">Video path on this machine</label>
-        <input type="text" id="pathInput" placeholder="/local/path/to/match.mp4" autocomplete="off" spellcheck="false">
+    <!-- ============ Library (default home) ============ -->
+    <section class="page-view" id="page-library" aria-labelledby="libraryHeading">
+      <div class="page-head">
+        <h1 id="libraryHeading">Library</h1>
+        <button type="button" class="btn" id="importOpenBtn">Import a match</button>
       </div>
-      <button type="submit" class="btn" id="registerBtn">Register path</button>
-    </form>
-
-    <h3 style="margin-top:1.5rem">Matches</h3>
-    <p class="muted" id="matchesEmpty">No matches yet. Import a video to start one.</p>
-    <ul class="match-list" id="matchList"></ul>
-    <div class="btn-row">
-      <button type="button" class="btn btn-secondary" id="refreshMatchesBtn">Refresh matches</button>
-    </div>
-  </section>
-
-  <!-- Job progress -->
-  <section class="panel" id="jobPanel" aria-labelledby="jobHeading">
-    <h2 id="jobHeading">Analysis <span class="panel-hint">— run point detection on the selected match</span></h2>
-    <p class="muted" id="jobHint">Select or import a match first.</p>
-
-    <form id="analyzeForm">
-      <div class="field-row">
-        <div class="field">
-          <label for="modeSelect">Mode</label>
-          <select id="modeSelect">
-            <option value="match" selected>Match (full)</option>
-            <option value="rallies">Rallies only</option>
+      <p class="muted">Every match on this machine. Files stay local — nothing is uploaded anywhere else.</p>
+      <div class="toolbar">
+        <div class="field toolbar-search">
+          <label for="librarySearch">Search matches</label>
+          <input type="text" id="librarySearch" placeholder="Name, team, or status…" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field toolbar-sort">
+          <label for="librarySort">Sort</label>
+          <select id="librarySort">
+            <option value="newest" selected>Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="name">Name A–Z</option>
+            <option value="points">Most points</option>
           </select>
         </div>
-        <div class="field">
-          <label for="sportSelect">Sport</label>
-          <select id="sportSelect">
-            <option value="tennis" selected>Tennis</option>
-            <option value="padel">Padel</option>
-            <option value="pickleball">Pickleball</option>
-          </select>
+        <button type="button" class="btn btn-secondary" id="refreshMatchesBtn">Refresh matches</button>
+      </div>
+      <p class="muted" id="matchesEmpty">No matches yet. Import a video to start one.</p>
+      <p class="muted" id="matchesNoResult" hidden>No matches match that search.</p>
+      <ul class="match-list" id="matchList"></ul>
+      <p class="status-line" id="importStatus" data-kind="info" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- ============ Match ============ -->
+    <section class="page-view" id="page-match" aria-labelledby="matchHeading" hidden>
+      <h1 id="matchHeading" class="visually-hidden">Match</h1>
+
+      <section class="panel span-2" id="videoPanel" aria-labelledby="videoHeading">
+        <h2 id="videoHeading">Video</h2>
+        <div class="video-wrap">
+          <video id="video" controls preload="metadata" playsinline></video>
         </div>
-        <div class="field">
-          <label for="firstServerSelect">First server</label>
-          <select id="firstServerSelect">
-            <option value="A" selected>Team A</option>
-            <option value="B">Team B</option>
-          </select>
+        <div class="scrubber-row">
+          <button type="button" class="btn btn-secondary" id="playPauseBtn">Play</button>
+          <input type="range" id="scrubber" min="0" max="0" step="0.1" value="0" aria-label="Seek">
+          <span class="time-readout"><span id="timeCurrent">0:00.0</span> / <span id="timeDuration">0:00.0</span></span>
+        </div>
+        <div class="transport">
+          <button type="button" class="btn btn-secondary" id="prevPointBtn">‹ Prev point (P)</button>
+          <button type="button" class="btn btn-secondary" id="nextPointBtn">Next point (N) ›</button>
+          <button type="button" class="btn btn-secondary" id="setStartBtn">Set start to playhead [</button>
+          <button type="button" class="btn btn-secondary" id="setEndBtn">Set end to playhead ]</button>
+        </div>
+        <p class="muted" id="videoHint">No video loaded yet.</p>
+      </section>
+
+      <div class="tabs" role="tablist" aria-label="Match sections">
+        <button type="button" class="tab-btn" role="tab" data-tab="overview" id="tabBtn-overview">Overview</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="points" id="tabBtn-points">Points</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="review" id="tabBtn-review">Review</button>
+        <button type="button" class="tab-btn" role="tab" data-tab="highlights" id="tabBtn-highlights">Highlights</button>
+      </div>
+
+      <div class="tab-panel" id="tab-overview" role="tabpanel">
+        <div class="column">
+          <section class="panel" aria-labelledby="summaryHeading">
+            <h2 id="summaryHeading">Match summary</h2>
+            <p class="empty-note" id="summaryEmpty">Select or import a match first.</p>
+            <dl class="summary-list" id="matchSummary" hidden></dl>
+          </section>
+          <section class="panel" aria-labelledby="timelineHeading">
+            <h2 id="timelineHeading">Score timeline</h2>
+            <p class="empty-note" id="timelineEmpty">No score timeline yet.</p>
+            <div class="table-scroll">
+              <table class="timeline" id="timelineTable" hidden>
+                <thead>
+                  <tr><th class="num">Point</th><th class="num">Time</th><th>Winner</th><th class="num">Before</th><th class="num">After</th><th>Status</th></tr>
+                </thead>
+                <tbody id="timelineBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+        <div class="column">
+          <section class="panel" id="jobPanel" aria-labelledby="jobHeading">
+            <h2 id="jobHeading">Analysis <span class="panel-hint">— run point detection on the selected match</span></h2>
+            <p class="muted" id="jobHint">Select or import a match first.</p>
+            <form id="analyzeForm">
+              <div class="field-row">
+                <div class="field">
+                  <label for="modeSelect">Mode</label>
+                  <select id="modeSelect">
+                    <option value="match" selected>Match (full)</option>
+                    <option value="rallies">Rallies only</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="sportSelect">Sport</label>
+                  <select id="sportSelect">
+                    <option value="tennis" selected>Tennis</option>
+                    <option value="padel">Padel</option>
+                    <option value="pickleball">Pickleball</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="firstServerSelect">First server</label>
+                  <select id="firstServerSelect">
+                    <option value="A" selected>Team A</option>
+                    <option value="B">Team B</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="teamAInput">Team A</label>
+                  <input type="text" id="teamAInput" value="A" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="teamBInput">Team B</label>
+                  <input type="text" id="teamBInput" value="B" autocomplete="off">
+                </div>
+              </div>
+              <div class="field">
+                <label for="finalInput">Final score (optional)</label>
+                <input type="text" id="finalInput" placeholder="e.g. 6-4 6-3" autocomplete="off">
+              </div>
+              <div class="btn-row">
+                <button type="submit" class="btn" id="analyzeBtn" disabled>Analyze</button>
+                <button type="button" class="btn btn-danger" id="cancelJobBtn" disabled>Cancel job</button>
+              </div>
+            </form>
+            <div id="jobStatus" hidden>
+              <p style="margin-top:1rem"><span class="badge" id="jobStatusBadge" data-tone="info">queued</span>
+              <span id="jobStageText" class="muted"></span></p>
+              <div class="progress-wrap">
+                <progress id="jobProgress" max="100" value="0">0%</progress>
+                <span class="mono" id="jobProgressText">0%</span>
+              </div>
+              <p class="status-line" id="jobError" data-kind="error" role="status"></p>
+            </div>
+            <p class="status-line" id="jobStatusLine" data-kind="info" role="status" aria-live="polite"></p>
+          </section>
         </div>
       </div>
-      <div class="field-row">
-        <div class="field">
-          <label for="teamAInput">Team A</label>
-          <input type="text" id="teamAInput" value="A" autocomplete="off">
+
+      <div class="tab-panel" id="tab-points" role="tabpanel" hidden>
+        <section class="panel" aria-labelledby="pointsHeading">
+          <h2 id="pointsHeading">Points <span class="panel-hint" id="pointsCount"></span></h2>
+          <p class="empty-note" id="pointsEmpty">No points yet — run analysis on a match.</p>
+          <ol class="points-list" id="pointsList"></ol>
+        </section>
+      </div>
+
+      <div class="tab-panel" id="tab-review" role="tabpanel" hidden>
+        <div class="column">
+          <section class="panel" aria-labelledby="reviewHeading">
+            <h2 id="reviewHeading">Review point <span class="panel-hint" id="reviewPointLabel">— none selected</span></h2>
+            <p class="muted" id="reviewHint">Click a point in the list to review it here.</p>
+            <div class="review-grid" id="reviewForm" hidden>
+              <div class="field-row">
+                <div class="field">
+                  <label for="reviewStart">Start (s)</label>
+                  <input type="number" id="reviewStart" step="0.1" min="0">
+                </div>
+                <div class="field">
+                  <label for="reviewEnd">End (s)</label>
+                  <input type="number" id="reviewEnd" step="0.1" min="0">
+                </div>
+              </div>
+              <div>
+                <span class="field"><label>Winner</label></span>
+                <div class="winner-toggle" role="group" aria-label="Point winner">
+                  <button type="button" class="btn btn-secondary" id="winnerABtn" aria-pressed="false">A wins <span class="kbd-hint">(A)</span></button>
+                  <button type="button" class="btn btn-secondary" id="winnerBBtn" aria-pressed="false">B wins <span class="kbd-hint">(B)</span></button>
+                  <button type="button" class="btn btn-secondary" id="winnerSkipBtn" aria-pressed="false">Skip / unsure</button>
+                </div>
+                <p class="kbd-hint" id="suggestionText"></p>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="reviewKind">Kind</label>
+                  <select id="reviewKind">
+                    <option value="point">Point</option>
+                    <option value="non_point">Non-point</option>
+                    <option value="">Unset</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="reviewSide">Side</label>
+                  <select id="reviewSide">
+                    <option value="">Unset</option>
+                    <option value="deuce">Deuce</option>
+                    <option value="ad">Ad</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="reviewNotes">Notes</label>
+                <textarea id="reviewNotes" placeholder="Anything worth recording about this point…"></textarea>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-secondary" id="favBtn" aria-pressed="false">☆ Favourite (F)</button>
+                <button type="button" class="btn" id="markReviewedBtn">Mark reviewed (Enter)</button>
+              </div>
+              <p class="kbd-hint">Shortcuts: <kbd>A</kbd>/<kbd>B</kbd> winner · <kbd>Space</kbd> play/pause · <kbd>N</kbd>/<kbd>P</kbd> next/prev point · <kbd>[</kbd> / <kbd>]</kbd> start/end to playhead · <kbd>F</kbd> favourite · <kbd>Enter</kbd> accept suggestion / mark reviewed.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="saveLabelsBtn" disabled>Save labels</button>
+              <button type="button" class="btn btn-secondary" id="exportLabelsBtn" disabled>Export labels (JSON)</button>
+            </div>
+            <p class="status-line" id="labelsStatus" data-kind="info" role="status" aria-live="polite"></p>
+          </section>
+          <section class="panel" aria-labelledby="contributeHeading">
+            <h2 id="contributeHeading">Contribute labels</h2>
+            <div class="contribute-box">
+              <p><strong>Coming later — off.</strong></p>
+              <p>Sharing labels with others is not available in this local-only version. Your labels stay on this machine.</p>
+              <button type="button" class="btn" disabled aria-disabled="true" title="Not available yet">Contribute labels — coming later</button>
+            </div>
+          </section>
         </div>
-        <div class="field">
-          <label for="teamBInput">Team B</label>
-          <input type="text" id="teamBInput" value="B" autocomplete="off">
+        <div class="column">
+          <section class="panel queue-card" aria-labelledby="queueHeading">
+            <h2 id="queueHeading">Needs a second look</h2>
+            <p class="empty-note" id="queueEmpty">Nothing in the correction queue.</p>
+            <div id="queueItem" hidden>
+              <p id="queuePrompt"></p>
+              <p class="muted mono" id="queueMeta"></p>
+              <div class="queue-options" id="queueOptions"></div>
+              <p class="status-line" id="queueStatus" data-kind="info" role="status" aria-live="polite"></p>
+            </div>
+          </section>
         </div>
       </div>
-      <div class="field">
-        <label for="finalInput">Final score (optional)</label>
-        <input type="text" id="finalInput" placeholder="e.g. 6-4 6-3" autocomplete="off">
+
+      <div class="tab-panel" id="tab-highlights" role="tabpanel" hidden>
+        <section class="panel" aria-labelledby="highlightsHeading">
+          <h2 id="highlightsHeading">Highlights</h2>
+          <p class="empty-note" id="highlightsEmpty">No highlights yet.</p>
+          <ul class="highlights-list" id="highlightsList"></ul>
+          <p class="muted" id="reelPlanText" hidden></p>
+        </section>
       </div>
+    </section>
+
+    <!-- ============ Highlights (across matches) ============ -->
+    <section class="page-view" id="page-highlights" aria-labelledby="allHighlightsHeading" hidden>
+      <div class="page-head">
+        <h1 id="allHighlightsHeading">Highlights</h1>
+      </div>
+      <p class="muted">Best points and reels across every analyzed match. Clips come from the engine output of each match — nothing here is invented.</p>
+      <p class="empty-note" id="allHighlightsEmpty">No highlights yet — analyze a match first.</p>
+      <div id="allHighlightsList"></div>
+    </section>
+
+    <!-- ============ Trainer (fix queue across matches) ============ -->
+    <section class="page-view" id="page-trainer" aria-labelledby="trainerHeading" hidden>
+      <div class="page-head">
+        <h1 id="trainerHeading">Trainer</h1>
+      </div>
+      <p class="muted">Uncertain calls across all matches, most uncertain first. One tap fixes a call and re-runs the scoring for that match. Fixes save as ocv.point_labels.v1 labels through the match Review tab; one-tap fixes here apply a correction directly.</p>
+      <p class="empty-note" id="trainerEmpty">Nothing in the fix queue — every analyzed call is confident, or no match is analyzed yet.</p>
+      <div id="trainerList"></div>
+      <p class="status-line" id="trainerStatus" data-kind="info" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- ============ Skills ============ -->
+    <section class="page-view" id="page-skills" aria-labelledby="skillsHeading" hidden>
+      <div class="page-head">
+        <h1 id="skillsHeading">Skills</h1>
+      </div>
+      <p class="muted">Your game, measured. Every number below is counted from the engine output of your analyzed matches. Stats the engine does not measure yet (serve speed, shot mix, player movement) are not shown at all — no estimates, no invented ratings.</p>
+      <p class="empty-note" id="skillsEmpty">No analyzed matches yet — analyze a match to see measured stats.</p>
+      <div class="stat-grid" id="skillsGrid" hidden></div>
+      <section class="panel" id="skillsPerMatchPanel" hidden>
+        <h2>Per match</h2>
+        <div class="table-scroll">
+          <table class="timeline" id="skillsTable">
+            <thead>
+              <tr><th>Match</th><th class="num">Points</th><th class="num">A won</th><th class="num">B won</th><th class="num">Unsure</th><th class="num">Favourites</th><th class="num">Verified</th><th class="num">Longest rally</th></tr>
+            </thead>
+            <tbody id="skillsTableBody"></tbody>
+          </table>
+        </div>
+        <p class="muted" id="skillsSource"></p>
+      </section>
+    </section>
+
+    <!-- ============ Settings ============ -->
+    <section class="page-view" id="page-settings" aria-labelledby="settingsHeading" hidden>
+      <div class="page-head">
+        <h1 id="settingsHeading">Settings</h1>
+      </div>
+      <section class="panel" aria-labelledby="settingsServerHeading">
+        <h2 id="settingsServerHeading">Server</h2>
+        <dl class="summary-list" id="settingsList"></dl>
+        <p class="muted">OCV runs local-only on 127.0.0.1. No data leaves this machine.</p>
+      </section>
+      <section class="panel" aria-labelledby="settingsAboutHeading">
+        <h2 id="settingsAboutHeading">About this UI</h2>
+        <p class="muted">Library, Match, Highlights, Trainer, Skills and Settings live on this page. The AI assistant hook is stubbed and off by default (see <span class="mono">/api/ai/status</span>). Labels are saved in ocv.point_labels.v1 format.</p>
+      </section>
+    </section>
+
+  </main>
+</div>
+
+<!-- ============ Import modal ============ -->
+<div class="modal-backdrop" id="importModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="importHeading">
+    <section class="panel" id="importPanel">
+      <h2 id="importHeading">Import a match</h2>
+      <p class="muted">Add a match video from this computer, or register a video file that is already on this machine. Files stay local — nothing is uploaded anywhere else.</p>
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Drop a video file here, or press Enter to choose a file">
+        <strong>Drop a video file here</strong><br>
+        or <button type="button" class="btn btn-secondary" id="browseBtn">Choose a video file</button>
+        <input type="file" id="fileInput" accept="video/*" class="visually-hidden">
+      </div>
+      <div class="progress-wrap" id="uploadProgressWrap" hidden>
+        <label for="uploadProgress" class="muted">Uploading…</label>
+        <progress id="uploadProgress" max="100" value="0">0%</progress>
+        <span class="mono" id="uploadProgressText">0%</span>
+      </div>
+      <div class="or-divider" aria-hidden="true">— or —</div>
+      <form id="pathForm">
+        <div class="field">
+          <label for="pathInput">Video path on this machine</label>
+          <input type="text" id="pathInput" placeholder="/local/path/to/match.mp4" autocomplete="off" spellcheck="false">
+        </div>
+        <button type="submit" class="btn" id="registerBtn">Register path</button>
+      </form>
       <div class="btn-row">
-        <button type="submit" class="btn" id="analyzeBtn" disabled>Analyze</button>
-        <button type="button" class="btn btn-danger" id="cancelJobBtn" disabled>Cancel job</button>
+        <button type="button" class="btn btn-secondary" id="importCloseBtn">Close</button>
       </div>
-    </form>
-
-    <div id="jobStatus" hidden>
-      <p style="margin-top:1rem"><span class="badge" id="jobStatusBadge" data-tone="info">queued</span>
-      <span id="jobStageText" class="muted"></span></p>
-      <div class="progress-wrap">
-        <progress id="jobProgress" max="100" value="0">0%</progress>
-        <span class="mono" id="jobProgressText">0%</span>
-      </div>
-      <p class="status-line" id="jobError" data-kind="error" role="status"></p>
-    </div>
-    <p class="status-line" id="jobStatusLine" data-kind="info" role="status" aria-live="polite"></p>
-  </section>
-
-  <!-- Video -->
-  <section class="panel span-2" id="videoPanel" aria-labelledby="videoHeading">
-    <h2 id="videoHeading">Video</h2>
-    <div class="video-wrap">
-      <video id="video" controls preload="metadata" playsinline></video>
-    </div>
-    <div class="scrubber-row">
-      <button type="button" class="btn btn-secondary" id="playPauseBtn">Play</button>
-      <input type="range" id="scrubber" min="0" max="0" step="0.1" value="0" aria-label="Seek">
-      <span class="time-readout"><span id="timeCurrent">0:00.0</span> / <span id="timeDuration">0:00.0</span></span>
-    </div>
-    <div class="transport">
-      <button type="button" class="btn btn-secondary" id="prevPointBtn">‹ Prev point (P)</button>
-      <button type="button" class="btn btn-secondary" id="nextPointBtn">Next point (N) ›</button>
-      <button type="button" class="btn btn-secondary" id="setStartBtn">Set start to playhead [</button>
-      <button type="button" class="btn btn-secondary" id="setEndBtn">Set end to playhead ]</button>
-    </div>
-    <p class="muted" id="videoHint">No video loaded yet.</p>
-  </section>
-
-  <div class="column">
-    <!-- Points -->
-    <section class="panel" aria-labelledby="pointsHeading">
-      <h2 id="pointsHeading">Points <span class="panel-hint" id="pointsCount"></span></h2>
-      <p class="empty-note" id="pointsEmpty">No points yet — run analysis on a match.</p>
-      <ol class="points-list" id="pointsList"></ol>
-    </section>
-
-    <!-- Score timeline -->
-    <section class="panel" aria-labelledby="timelineHeading">
-      <h2 id="timelineHeading">Score timeline</h2>
-      <p class="empty-note" id="timelineEmpty">No score timeline yet.</p>
-      <div class="table-scroll">
-        <table class="timeline" id="timelineTable" hidden>
-          <thead>
-            <tr><th class="num">Point</th><th class="num">Time</th><th>Winner</th><th class="num">Before</th><th class="num">After</th><th>Status</th></tr>
-          </thead>
-          <tbody id="timelineBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Highlights -->
-    <section class="panel" aria-labelledby="highlightsHeading">
-      <h2 id="highlightsHeading">Highlights</h2>
-      <p class="empty-note" id="highlightsEmpty">No highlights yet.</p>
-      <ul class="highlights-list" id="highlightsList"></ul>
-      <p class="muted" id="reelPlanText" hidden></p>
     </section>
   </div>
-
-  <div class="column">
-    <!-- Point review -->
-    <section class="panel" aria-labelledby="reviewHeading">
-      <h2 id="reviewHeading">Review point <span class="panel-hint" id="reviewPointLabel">— none selected</span></h2>
-      <p class="muted" id="reviewHint">Click a point in the list to review it here.</p>
-      <div class="review-grid" id="reviewForm" hidden>
-        <div class="field-row">
-          <div class="field">
-            <label for="reviewStart">Start (s)</label>
-            <input type="number" id="reviewStart" step="0.1" min="0">
-          </div>
-          <div class="field">
-            <label for="reviewEnd">End (s)</label>
-            <input type="number" id="reviewEnd" step="0.1" min="0">
-          </div>
-        </div>
-        <div>
-          <span class="field"><label>Winner</label></span>
-          <div class="winner-toggle" role="group" aria-label="Point winner">
-            <button type="button" class="btn btn-secondary" id="winnerABtn" aria-pressed="false">A wins <span class="kbd-hint">(A)</span></button>
-            <button type="button" class="btn btn-secondary" id="winnerBBtn" aria-pressed="false">B wins <span class="kbd-hint">(B)</span></button>
-            <button type="button" class="btn btn-secondary" id="winnerSkipBtn" aria-pressed="false">Skip / unsure</button>
-          </div>
-          <p class="kbd-hint" id="suggestionText"></p>
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="reviewKind">Kind</label>
-            <select id="reviewKind">
-              <option value="point">Point</option>
-              <option value="non_point">Non-point</option>
-              <option value="">Unset</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="reviewSide">Side</label>
-            <select id="reviewSide">
-              <option value="">Unset</option>
-              <option value="deuce">Deuce</option>
-              <option value="ad">Ad</option>
-            </select>
-          </div>
-        </div>
-        <div class="field">
-          <label for="reviewNotes">Notes</label>
-          <textarea id="reviewNotes" placeholder="Anything worth recording about this point…"></textarea>
-        </div>
-        <div class="btn-row">
-          <button type="button" class="btn btn-secondary" id="favBtn" aria-pressed="false">☆ Favourite (F)</button>
-          <button type="button" class="btn" id="markReviewedBtn">Mark reviewed (Enter)</button>
-        </div>
-        <p class="kbd-hint">Shortcuts: <kbd>A</kbd>/<kbd>B</kbd> winner · <kbd>Space</kbd> play/pause · <kbd>N</kbd>/<kbd>P</kbd> next/prev point · <kbd>[</kbd> / <kbd>]</kbd> start/end to playhead · <kbd>F</kbd> favourite · <kbd>Enter</kbd> accept suggestion / mark reviewed.</p>
-      </div>
-      <div class="btn-row">
-        <button type="button" class="btn" id="saveLabelsBtn" disabled>Save labels</button>
-        <button type="button" class="btn btn-secondary" id="exportLabelsBtn" disabled>Export labels (JSON)</button>
-      </div>
-      <p class="status-line" id="labelsStatus" data-kind="info" role="status" aria-live="polite"></p>
-    </section>
-
-    <!-- Correction queue -->
-    <section class="panel queue-card" aria-labelledby="queueHeading">
-      <h2 id="queueHeading">Needs a second look</h2>
-      <p class="empty-note" id="queueEmpty">Nothing in the correction queue.</p>
-      <div id="queueItem" hidden>
-        <p id="queuePrompt"></p>
-        <p class="muted mono" id="queueMeta"></p>
-        <div class="queue-options" id="queueOptions"></div>
-        <p class="status-line" id="queueStatus" data-kind="info" role="status" aria-live="polite"></p>
-      </div>
-    </section>
-
-    <!-- Contribute placeholder (disabled by design) -->
-    <section class="panel" aria-labelledby="contributeHeading">
-      <h2 id="contributeHeading">Contribute labels</h2>
-      <div class="contribute-box">
-        <p><strong>Coming later — off.</strong></p>
-        <p>Sharing labels with others is not available in this local-only version. Your labels stay on this machine.</p>
-        <button type="button" class="btn" disabled aria-disabled="true" title="Not available yet">Contribute labels — coming later</button>
-      </div>
-    </section>
-  </div>
-
-</main>
+</div>
 
 <footer class="app-footer">OCV — local-only match review. No data leaves this machine.</footer>
 
