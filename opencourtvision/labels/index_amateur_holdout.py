@@ -23,7 +23,8 @@ def _probe(path, *options):
     ]
 
 
-def _clock(path):
+def probe_holdout_clock(path):
+    """Read the selected video size, time base, and container origin in ticks."""
     result = subprocess.run(
         _probe(path, "-show_entries", "stream=width,height,time_base:format=start_time", "-of", "json"),
         check=True, capture_output=True,
@@ -92,7 +93,7 @@ def index_view(view_id, path):
     if not path.is_file():
         raise ValueError("video must be a local file")
     before = path.stat()
-    image_size, time_base, media_zero_pts = _clock(path)
+    image_size, time_base, media_zero_pts = probe_holdout_clock(path)
     pts = _decoded_pts(path, image_size, media_zero_pts)
     digest = hashlib.sha256()
     with path.open("rb") as source:
