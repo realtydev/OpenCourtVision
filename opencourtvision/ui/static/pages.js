@@ -92,6 +92,7 @@ window.OCVPages = (function () {
       return;
     }
     showPage(r.page);
+    if (r.page !== "trainer") pauseTrainerVideo();
     if (r.page === "library") loadMatches();
     if (r.page === "highlights") loadHighlightsPage();
     if (r.page === "trainer") loadTrainerPage();
@@ -101,6 +102,7 @@ window.OCVPages = (function () {
 
   function initRouter() {
     window.addEventListener("hashchange", route);
+    initTrainer();
     var search = $("librarySearch");
     if (search) search.addEventListener("input", function () {
       state.libraryQuery = search.value;
@@ -248,9 +250,9 @@ window.OCVPages = (function () {
     return labels[value] || String(value);
   }
 
-  /* ---------- Trainer page ---------- */
+  /* ---------- Trainer page: fix queue (correction mode) ---------- */
 
-  async function loadTrainerPage() {
+  async function loadTrainerFixQueue() {
     var empty = $("trainerEmpty");
     var list = $("trainerList");
     if (!list) return;
@@ -329,11 +331,547 @@ window.OCVPages = (function () {
         { corrections: [correction] }
       );
       setStatus($("trainerStatus"), "Correction applied — result updated.", "ok");
-      await loadTrainerPage();
+      await loadTrainerFixQueue();
       if (state.matchId === item.match_id) await loadMatchDetail();
     } catch (err) {
       setStatus($("trainerStatus"), "Correction failed: " + err.message, "error");
     }
+  }
+
+  /* ---------- Trainer page: mode switch ---------- */
+
+  var trainerMode = "label";
+  var trainerLabelsLoaded = false;
+
+  function loadTrainerPage() {
+    applyTrainerMode();
+    if (trainerMode === "fix") {
+      loadTrainerFixQueue();
+    } else if (!trainerLabelsLoaded) {
+      loadTrainerLabels();
+    } else {
+      renderTrainerStage();
+      renderTrainerQueue();
+      updateTrainerProgress();
+    }
+  }
+
+  function applyTrainerMode() {
+    var labelBtn = $("trainerModeLabelBtn");
+    var fixBtn = $("trainerModeFixBtn");
+    var labelWrap = $("trainerLabelWrap");
+    var fixWrap = $("trainerFixWrap");
+    if (labelBtn) labelBtn.setAttribute("aria-pressed", trainerMode === "label" ? "true" : "false");
+    if (fixBtn) fixBtn.setAttribute("aria-pressed", trainerMode === "fix" ? "true" : "false");
+    if (labelWrap) labelWrap.hidden = trainerMode !== "label";
+    if (fixWrap) fixWrap.hidden = trainerMode !== "fix";
+    if (trainerMode !== "label") pauseTrainerVideo();
+  }
+
+  function setTrainerMode(mode) {
+    if (mode !== "label" && mode !== "fix") return;
+    trainerMode = mode;
+    loadTrainerPage();
+  }
+
+  function initTrainer() {
+    var labelBtn = $("trainerModeLabelBtn");
+    if (labelBtn) labelBtn.addEventListener("click", function () { setTrainerMode("label"); });
+    var fixBtn = $("trainerModeFixBtn");
+    if (fixBtn) fixBtn.addEventListener("click", function () { setTrainerMode("fix"); });
+    var callA = $("trainerCallA");
+    if (callA) callA.addEventListener("click", function () { callTrainerWinner("A"); });
+    var callB = $("trainerCallB");
+    if (callB) callB.addEventListener("click", function () { callTrainerWinner("B"); });
+    var sugg = $("trainerSuggestion");
+    if (sugg) sugg.addEventListener("click", acceptTrainerSuggestion);
+    var skip = $("trainerSkipBtn");
+    if (skip) skip.addEventListener("click", skipTrainerPoint);
+    var replay = $("trainerReplayBtn");
+    if (replay) replay.addEventListener("click", playTrainerClip);
+    var fav = $("trainerFavBtn");
+    if (fav) fav.addEventListener("click", toggleTrainerFavourite);
+    var prev = $("trainerPrevBtn");
+    if (prev) prev.addEventListener("click", function () { stepTrainer(-1); });
+    var next = $("trainerNextBtn");
+    if (next) next.addEventListener("click", function () { stepTrainer(1); });
+    var video = $("trainerVideo");
+    if (video) video.addEventListener("timeupdate", function () {
+      if (tq.clipEnd !== null && video.currentTime >= tq.clipEnd) {
+        video.pause();
+        tq.clipEnd = null;
+      }
+    });
+    document.addEventListener("keydown", trainerKeydown);
+  }
+
+  function pauseTrainerVideo() {
+    var video = $("trainerVideo");
+    if (video && !video.paused) video.pause();
+  }
+
+  function trainerKeydown(e) {
+    if (current !== "trainer" || trainerMode !== "label") return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isEditingTarget(e.target)) return;
+    var tag = e.target && e.target.tagName;
+    var key = e.key;
+    if ((key === " " || key === "Enter") && tag === "BUTTON") return;
+    if (key === " " || key === "Spacebar") {
+      e.preventDefault();
+      var video = $("trainerVideo");
+      if (video) {
+        if (video.paused) { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); }
+        else video.pause();
+      }
+      return;
+    }
+    var k = key && key.length === 1 ? key.toLowerCase() : key;
+    if (k === "a") callTrainerWinner("A");
+    else if (k === "b") callTrainerWinner("B");
+    else if (key === "Enter") acceptTrainerSuggestion();
+    else if (k === "s") skipTrainerPoint();
+    else if (k === "r") playTrainerClip();
+    else if (k === "f") toggleTrainerFavourite();
+    else if (k === "n") stepTrainer(1);
+    else if (k === "p") stepTrainer(-1);
+  }
+
+  /* ---------- Trainer: call-the-point labeling ----------
+     One point at a time across every analyzed match: the clip plays,
+     the human taps the winner, the label saves through the existing
+     POST /labels endpoint (ocv.point_labels.v1) and the next point
+     rolls in. Points the engine could not call come first. */
+
+  var tq = {
+    entries: {},       // matchId -> { summary, points, labels, detail, timeline }
+    order: [],         // matchIds with points, in queue order
+    items: [],         // [{ matchId, idx }] — session queue, unsure first per match
+    pos: -1,
+    clipEnd: null,
+    saving: false,
+    videoMatchId: null,
+    showToken: 0,
+  };
+
+  function enginePointStart(p) {
+    var v = p ? (p.start !== undefined && p.start !== null ? p.start : p.first_hit) : null;
+    return v === undefined || v === null ? null : Number(v);
+  }
+
+  function enginePointEnd(p) {
+    var v = p ? (p.end !== undefined && p.end !== null ? p.end : p.last_hit) : null;
+    return v === undefined || v === null ? null : Number(v);
+  }
+
+  function trainerClipBounds(entry, idx) {
+    var p = entry.points[idx] || {};
+    var lp = entry.labels && entry.labels.points ? entry.labels.points[idx] : null;
+    var start = lp && lp.start !== null && lp.start !== undefined ? Number(lp.start) : enginePointStart(p);
+    var end = lp && lp.end !== null && lp.end !== undefined ? Number(lp.end) : enginePointEnd(p);
+    return { start: start, end: end };
+  }
+
+  function trainerLabelPoint(points, idx) {
+    var p = points[idx] || {};
+    return {
+      idx: idx,
+      start: enginePointStart(p),
+      end: enginePointEnd(p),
+      kind: "point",
+      winner: p.winner !== undefined && p.winner !== null ? p.winner : null,
+      winner_src: null,
+      server: null,
+      side: null,
+      score_before: null,
+      notes: "",
+      favorite: !!p.favorite,
+      fav_seen: false,
+    };
+  }
+
+  function buildTrainerLabels(summary, points) {
+    var teams = (summary && summary.teams) || ["A", "B"];
+    return {
+      schema: "ocv.point_labels.v1",
+      video: {
+        name: (summary && summary.video_name) || "",
+        duration: summary && summary.duration !== undefined ? summary.duration : null,
+      },
+      match: { teams: [String(teams[0] || "A"), String(teams[1] || "B")], first_server: "A" },
+      points: points.map(function (p, i) { return trainerLabelPoint(points, i); }),
+      decoded: {},
+      labeler: {},
+    };
+  }
+
+  async function loadTrainerEntry(summary) {
+    var id = summary.id;
+    var points;
+    try {
+      var data = await apiGet("/api/matches/" + encodeURIComponent(id) + "/points");
+      points = data && Array.isArray(data.points) ? data.points : [];
+    } catch (err) { return null; }
+    if (!points.length) return null;
+    var labels = null;
+    try { labels = await apiGet("/api/matches/" + encodeURIComponent(id) + "/labels"); }
+    catch (err) { labels = null; }
+    if (!labels || !Array.isArray(labels.points)) labels = buildTrainerLabels(summary, points);
+    points.forEach(function (p, i) {
+      if (!labels.points[i]) labels.points[i] = trainerLabelPoint(points, i);
+    });
+    return { summary: summary, points: points, labels: labels, detail: null, timeline: null };
+  }
+
+  async function loadTrainerLabels() {
+    setStatus($("trainerLabelStatus"), "Loading points to label…", "info");
+    var matches;
+    try {
+      matches = await apiGet("/api/matches");
+    } catch (err) {
+      setStatus($("trainerLabelStatus"), "Could not load matches: " + err.message, "error");
+      return;
+    }
+    tq.entries = {}; tq.order = []; tq.items = [];
+    var summaries = (Array.isArray(matches) ? matches : []).filter(function (m) { return (m.n_points || 0) > 0; });
+    for (var s = 0; s < summaries.length; s++) {
+      var entry = await loadTrainerEntry(summaries[s]);
+      if (!entry) continue;
+      tq.entries[summaries[s].id] = entry;
+      tq.order.push(summaries[s].id);
+      var unsure = [], suggested = [];
+      entry.points.forEach(function (p, i) {
+        var lp = entry.labels.points[i];
+        if (lp && lp.winner_src === "user") return;
+        if (!p.winner) unsure.push(i); else suggested.push(i);
+      });
+      var mid = summaries[s].id;
+      unsure.concat(suggested).forEach(function (i) { tq.items.push({ matchId: mid, idx: i }); });
+    }
+    trainerLabelsLoaded = true;
+    tq.pos = tq.items.length ? 0 : -1;
+    renderTrainerStats();
+    renderTrainerQueue();
+    updateTrainerProgress();
+    setStatus($("trainerLabelStatus"), "", "info");
+    showTrainerItem(tq.pos, true);
+  }
+
+  function trainerTotals() {
+    var total = 0, labelled = 0;
+    tq.order.forEach(function (id) {
+      var entry = tq.entries[id];
+      if (!entry) return;
+      total += entry.points.length;
+      entry.points.forEach(function (p, i) {
+        var lp = entry.labels.points[i];
+        if (lp && lp.winner_src === "user") labelled++;
+      });
+    });
+    return { total: total, labelled: labelled, toGo: total - labelled, matches: tq.order.length };
+  }
+
+  function renderTrainerStats() {
+    var t = trainerTotals();
+    var grid = $("trainerStats");
+    if (grid) grid.hidden = t.total === 0;
+    if ($("trainerStatLabelled")) $("trainerStatLabelled").textContent = String(t.labelled);
+    if ($("trainerStatToGo")) $("trainerStatToGo").textContent = String(t.toGo);
+    if ($("trainerStatMatches")) $("trainerStatMatches").textContent = String(t.matches);
+  }
+
+  function updateTrainerProgress() {
+    var t = trainerTotals();
+    var hero = $("trainerProgress");
+    if (hero) hero.textContent = t.total > 0 ? "— " + t.labelled + " of " + t.total + " points reviewed" : "";
+    var bar = $("trainerProgressBar");
+    var pct = t.total > 0 ? Math.round((t.labelled / t.total) * 100) : 0;
+    if (bar) { bar.max = 100; bar.value = pct; bar.textContent = pct + "%"; }
+    var text = $("trainerProgressText");
+    if (text) text.textContent = t.total > 0 ? t.labelled + " labelled · " + t.toGo + " to go" : "";
+    renderTrainerStats();
+  }
+
+  function trainerTeamName(entry, id) {
+    if (!id) return "";
+    if (entry) {
+      var result = entry.detail && entry.detail.result;
+      var players = result && result.players;
+      if (Array.isArray(players)) {
+        for (var i = 0; i < players.length; i++) {
+          if (players[i] && players[i].id === id && players[i].team) return String(players[i].team);
+        }
+      }
+      var teamLists = [
+        result && result.meta && result.meta.teams,
+        entry.labels && entry.labels.match && entry.labels.match.teams,
+        entry.summary && entry.summary.teams,
+      ];
+      for (var j = 0; j < teamLists.length; j++) {
+        var teams = teamLists[j];
+        if (Array.isArray(teams) && teams.length) {
+          if (id === "A") return String(teams[0] || "A");
+          if (id === "B") return String(teams[1] || "B");
+        }
+      }
+    }
+    return String(id);
+  }
+
+  function trainerScoreText(st) {
+    if (!st) return "";
+    if (typeof fmtScoreState === "function") {
+      try {
+        var f = fmtScoreState(st);
+        if (f && f.call && f.call !== "–") return String(f.call);
+      } catch (err) { /* fall back to the raw call */ }
+    }
+    return st.call ? String(st.call) : "";
+  }
+
+  function trainerConfidence(p) {
+    if (!p || p.winner_confidence === null || p.winner_confidence === undefined) return "";
+    if (typeof fmtPct === "function") return fmtPct(p.winner_confidence);
+    return Math.round(Number(p.winner_confidence) * 100) + "%";
+  }
+
+  function currentTrainerItem() {
+    if (tq.pos < 0 || tq.pos >= tq.items.length) return null;
+    var item = tq.items[tq.pos];
+    var entry = tq.entries[item.matchId];
+    if (!entry) return null;
+    return { item: item, entry: entry, point: entry.points[item.idx] || {}, label: entry.labels.points[item.idx] || null };
+  }
+
+  function trainerItemCalled(item) {
+    var entry = tq.entries[item.matchId];
+    var lp = entry && entry.labels.points[item.idx];
+    return !!(lp && lp.winner_src === "user");
+  }
+
+  async function showTrainerItem(pos, autoplay) {
+    var stage = $("trainerStage");
+    var empty = $("trainerLabelEmpty");
+    if (pos < 0 || pos >= tq.items.length) {
+      tq.pos = -1;
+      if (stage) stage.hidden = true;
+      renderTrainerEmpty();
+      return;
+    }
+    tq.pos = pos;
+    var item = tq.items[pos];
+    var entry = tq.entries[item.matchId];
+    var token = ++tq.showToken;
+    if (entry && !entry.detail) {
+      try {
+        entry.detail = await apiGet("/api/matches/" + encodeURIComponent(item.matchId));
+      } catch (err) { entry.detail = {}; }
+      entry.timeline = (entry.detail && entry.detail.result && entry.detail.result.score_timeline) || [];
+      if (token !== tq.showToken) return;
+    }
+    if (empty) empty.hidden = true;
+    if (stage) stage.hidden = false;
+    renderTrainerStage();
+    renderTrainerQueue();
+    if (autoplay) playTrainerClip();
+  }
+
+  function renderTrainerEmpty() {
+    var empty = $("trainerLabelEmpty");
+    if (!empty) return;
+    var total = trainerTotals().total;
+    empty.hidden = false;
+    $("trainerLabelEmptyTitle").textContent = total > 0 ? "All caught up" : "No points to label yet";
+    $("trainerLabelEmptyText").textContent = total > 0
+      ? "Every point across your analyzed matches has a call. Analyze another match to keep going."
+      : "Analyze a match and its points land here, ready to call.";
+  }
+
+  function renderTrainerStage() {
+    var cur = currentTrainerItem();
+    if (!cur) return;
+    var entry = cur.entry, idx = cur.item.idx, p = cur.point, lp = cur.label || {};
+    $("trainerPointLabel").textContent = "Point " + (idx + 1);
+    var matchName = (entry.detail && entry.detail.name) || entry.summary.name || entry.summary.id;
+    $("trainerPointSub").textContent = matchName + " · " + (tq.pos + 1) + " of " + tq.items.length + " to call";
+    var row = entry.timeline && entry.timeline[idx] ? entry.timeline[idx] : null;
+    var scoreText = "";
+    if (lp.score_before !== null && lp.score_before !== undefined && lp.score_before !== "") {
+      scoreText = typeof lp.score_before === "object" ? (lp.score_before.call || "") : String(lp.score_before);
+    }
+    if (!scoreText && row && row.before) scoreText = trainerScoreText(row.before);
+    var scoreChip = $("trainerCtxScore");
+    if (scoreChip) {
+      scoreChip.hidden = !scoreText;
+      scoreChip.textContent = scoreText ? "Score " + scoreText : "";
+    }
+    var serverId = lp.server || (row && row.before && row.before.server) || p.server || null;
+    var serverChip = $("trainerCtxServer");
+    if (serverChip) {
+      serverChip.hidden = !serverId;
+      serverChip.textContent = serverId ? trainerTeamName(entry, serverId) + " to serve" : "";
+    }
+    var bounds = trainerClipBounds(entry, idx);
+    var timeChip = $("trainerCtxTime");
+    if (timeChip) {
+      timeChip.hidden = bounds.start === null;
+      timeChip.textContent = bounds.start !== null
+        ? fmtTime(bounds.start) + (bounds.end !== null ? " – " + fmtTime(bounds.end) : "")
+        : "";
+    }
+    var sugg = $("trainerSuggestion");
+    var hasSuggestion = !!p.winner && lp.winner_src !== "user";
+    if (sugg) {
+      sugg.hidden = !hasSuggestion;
+      sugg.disabled = tq.saving;
+      if (hasSuggestion) {
+        var conf = trainerConfidence(p);
+        sugg.textContent = "OCV thinks " + trainerTeamName(entry, p.winner) + " won" +
+          (conf ? " (" + conf + ")" : "") + " — accept";
+      }
+    }
+    $("trainerCallAName").textContent = trainerTeamName(entry, "A");
+    $("trainerCallBName").textContent = trainerTeamName(entry, "B");
+    var callA = $("trainerCallA"), callB = $("trainerCallB");
+    callA.setAttribute("aria-pressed", lp.winner === "A" ? "true" : "false");
+    callB.setAttribute("aria-pressed", lp.winner === "B" ? "true" : "false");
+    callA.disabled = tq.saving;
+    callB.disabled = tq.saving;
+    var fav = $("trainerFavBtn");
+    fav.setAttribute("aria-pressed", lp.favorite ? "true" : "false");
+    fav.textContent = (lp.favorite ? "★" : "☆") + " Favourite (F)";
+    var video = $("trainerVideo");
+    if (video && tq.videoMatchId !== cur.item.matchId) {
+      tq.videoMatchId = cur.item.matchId;
+      video.src = "/api/matches/" + encodeURIComponent(cur.item.matchId) + "/video";
+    }
+    updateTrainerProgress();
+  }
+
+  function playTrainerClip() {
+    var cur = currentTrainerItem();
+    var video = $("trainerVideo");
+    if (!cur || !video) return;
+    var bounds = trainerClipBounds(cur.entry, cur.item.idx);
+    if (bounds.start === null) return;
+    tq.clipEnd = bounds.end !== null ? bounds.end + 0.4 : null;
+    try { video.currentTime = bounds.start; } catch (err) { /* metadata not loaded yet */ }
+    var played = video.play();
+    if (played && played.catch) played.catch(function () {});
+  }
+
+  async function persistTrainerLabels(entry) {
+    try {
+      await apiPostJson("/api/matches/" + encodeURIComponent(entry.summary.id) + "/labels", entry.labels);
+      return true;
+    } catch (err) {
+      setStatus($("trainerLabelStatus"),
+        "Save failed: " + err.message + " — your call is still on screen; tap the winner again to retry.", "error");
+      return false;
+    }
+  }
+
+  async function callTrainerWinner(winner) {
+    var cur = currentTrainerItem();
+    if (!cur || !cur.label || tq.saving) return;
+    cur.label.winner = winner;
+    cur.label.winner_src = "user";
+    cur.point.winner = winner;
+    tq.saving = true;
+    renderTrainerStage();
+    var ok = await persistTrainerLabels(cur.entry);
+    tq.saving = false;
+    if (!ok) { renderTrainerStage(); return; }
+    setStatus($("trainerLabelStatus"),
+      "Point " + (cur.item.idx + 1) + " called for " + trainerTeamName(cur.entry, winner) + " — saved.", "ok");
+    updateTrainerProgress();
+    renderTrainerQueue();
+    var next = -1, i;
+    for (i = tq.pos + 1; i < tq.items.length && next === -1; i++) {
+      if (!trainerItemCalled(tq.items[i])) next = i;
+    }
+    if (next === -1) {
+      for (i = 0; i < tq.pos && next === -1; i++) {
+        if (!trainerItemCalled(tq.items[i])) next = i;
+      }
+    }
+    if (next !== -1) showTrainerItem(next, true);
+    else showTrainerItem(-1, false);
+  }
+
+  function acceptTrainerSuggestion() {
+    var cur = currentTrainerItem();
+    if (!cur || !cur.point.winner) return;
+    if (cur.label && cur.label.winner_src === "user") return;
+    callTrainerWinner(cur.point.winner);
+  }
+
+  function skipTrainerPoint() {
+    if (tq.pos < 0) return;
+    if (tq.pos + 1 < tq.items.length) showTrainerItem(tq.pos + 1, true);
+    else setStatus($("trainerLabelStatus"), "Last point in the queue — press P to go back, or call this one.", "info");
+  }
+
+  function stepTrainer(delta) {
+    if (tq.pos < 0) {
+      if (tq.items.length) showTrainerItem(0, true);
+      return;
+    }
+    var next = tq.pos + delta;
+    if (next < 0 || next >= tq.items.length) return;
+    showTrainerItem(next, true);
+  }
+
+  async function toggleTrainerFavourite() {
+    var cur = currentTrainerItem();
+    if (!cur || !cur.label || tq.saving) return;
+    cur.label.favorite = !cur.label.favorite;
+    cur.point.favorite = cur.label.favorite;
+    tq.saving = true;
+    renderTrainerStage();
+    var ok = await persistTrainerLabels(cur.entry);
+    tq.saving = false;
+    if (ok) {
+      setStatus($("trainerLabelStatus"),
+        cur.label.favorite ? "Marked as a favourite — saved." : "Favourite removed — saved.", "ok");
+    }
+    renderTrainerStage();
+    renderTrainerQueue();
+  }
+
+  function renderTrainerQueue() {
+    var panel = $("trainerQueuePanel");
+    var list = $("trainerQueueList");
+    if (!panel || !list) return;
+    panel.hidden = tq.items.length === 0;
+    list.innerHTML = "";
+    tq.items.forEach(function (item, pos) {
+      var entry = tq.entries[item.matchId];
+      if (!entry) return;
+      var p = entry.points[item.idx] || {};
+      var lp = entry.labels.points[item.idx] || {};
+      var bounds = trainerClipBounds(entry, item.idx);
+      var li = document.createElement("li");
+      li.setAttribute("aria-current", pos === tq.pos ? "true" : "false");
+      var stateHtml;
+      if (lp.winner_src === "user") {
+        stateHtml = '<span class="badge" data-tone="success">You called ' + esc(trainerTeamName(entry, lp.winner)) + "</span>";
+      } else if (p.winner) {
+        var conf = trainerConfidence(p);
+        stateHtml = '<span class="badge" data-tone="accent">OCV: ' + esc(trainerTeamName(entry, p.winner)) +
+          (conf ? " " + esc(conf) : "") + "</span>";
+      } else {
+        stateHtml = '<span class="badge" data-tone="warn">Unsure — needs a call</span>';
+      }
+      li.innerHTML =
+        '<span class="point-num">#' + (item.idx + 1) + "</span>" +
+        '<span class="point-body"><strong>' + esc((entry.summary && entry.summary.name) || item.matchId) + "</strong>" +
+        (lp.favorite ? ' <span class="fav-star" title="Favourite">★</span>' : "") +
+        "<br>" + stateHtml + "</span>" +
+        '<span class="point-times">' + (bounds.start !== null ? esc(fmtTime(bounds.start)) : "") + "</span>";
+      li.addEventListener("click", function () { showTrainerItem(pos, true); });
+      list.appendChild(li);
+    });
   }
 
   /* ---------- Skills page ---------- */
