@@ -71,8 +71,10 @@ Green CI alone is not enough. Every PR waits for the **full-suite QA** check (`m
 
 Several agents build and QA in parallel. They do not step on each other:
 
-- The builder never QAs their own PR. The check is done by an agent who
-  did not build the change.
+- Anyone can complete the QA, including the submitter. The check is the
+  same whoever runs it: the full suite on the exact head, claimed first,
+  with the counts posted. What matters is that the run happened on that
+  head, not who ran it.
 - Claim before you run. Whoever starts QA posts a comment on the PR first:
   `QAing head <sha> — <agent>`. That is the lock: no other agent starts the
   suite on that PR until the claim clears (result posted or head changed).
