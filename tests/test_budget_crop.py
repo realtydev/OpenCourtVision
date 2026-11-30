@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from benchmarks import budget_crop
+from opencourtvision.ball._fixed_camera import budget_crop
 
 
 def _crossing():

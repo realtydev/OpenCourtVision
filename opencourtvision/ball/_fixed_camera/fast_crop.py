@@ -5,7 +5,7 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
-from benchmarks.crop_recovery import _rebound_candidates, _runs
+from .crop_recovery import _rebound_candidates, _runs
 
 
 def _forecast(track, steps):

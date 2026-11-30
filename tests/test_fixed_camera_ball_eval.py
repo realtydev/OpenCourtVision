@@ -7,7 +7,7 @@ from benchmarks.eval_fixed_camera_ball import ball_labels, measure_bounces, pool
 def test_coreml_native_median_matches_tracknet_for_odd_and_even_samples(count):
     import numpy as np
 
-    from benchmarks.coreml_tracknet import _median_background
+    from opencourtvision.ball._fixed_camera.coreml_tracknet import _median_background
     from opencourtvision.ball.tracknet3 import TrackNetV3
 
     detector = object.__new__(TrackNetV3)
@@ -24,7 +24,7 @@ def test_coreml_native_median_matches_tracknet_for_odd_and_even_samples(count):
 def test_coreml_packing_matches_tracknet_fp16_values_with_partial_window(size, height, width):
     import numpy as np
 
-    from benchmarks.coreml_tracknet import _pack_input
+    from opencourtvision.ball._fixed_camera.coreml_tracknet import _pack_input
     from opencourtvision.ball.tracknet3 import SEQ_LEN, TrackNetV3
 
     detector = object.__new__(TrackNetV3)
@@ -195,7 +195,7 @@ def test_gap_estimation_preserves_an_empty_track():
 def test_center_crop_bounce_uses_only_a_coherent_observed_rebound():
     import numpy as np
 
-    from benchmarks.crop_recovery import recover_from_center_crop
+    from opencourtvision.ball._fixed_camera.crop_recovery import recover_from_center_crop
 
     class CropDetector:
         bg = "full-frame background"

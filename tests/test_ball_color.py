@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from benchmarks.ball_color import refine_with_ball_color
+from opencourtvision.ball._fixed_camera.ball_color import refine_with_ball_color
 
 
 def test_verifies_peaks_against_colour_learned_from_this_clip():

@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 from scipy.signal import savgol_filter
 
-from ..ffmpeg import ffmpeg_bin, is_macos
+from ..ffmpeg import ffmpeg_bin, is_macos, zero_based_fps_filter
 
 BALL_LOST_FRAMES = 6      # spec §5.2: ball lost > 6 frames -> player-fit framing
 MIN_BALL_CONF = 0.5       # frames below this ball confidence count as lost (not in the spec; see frame_confidence)
@@ -28,12 +28,16 @@ STREAK_ALIGNMENT_MIN = np.cos(np.pi / 6)  # 30 degrees between the streak axis a
 FLANK_MAX_RESIDUAL_PX = 2
 
 
-def decode(src, a, b, aw=1280, ah=720, fps=60, hwaccel=None):
+def decode(src, a, b, aw=1280, ah=720, fps=60, hwaccel=None, *, aligned=False):
     """Yield BGR frames of src[a:b] scaled to aw x ah at fps."""
     hw = ["-hwaccel", hwaccel] if hwaccel else []
+    scale = f"scale={aw}:{ah}"
+    # Input -t can still decode frames past the cut when packet and display order differ.
+    filters = f"{zero_based_fps_filter(fps)},trim=end={b - a:.3f},{scale}" if aligned else scale
+    output_rate = ["-fps_mode", "passthrough"] if aligned else ["-r", str(fps)]
     cmd = [ffmpeg_bin(), "-nostdin", "-loglevel", "error", "-xerror", *hw,
-           "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src, "-vf", f"scale={aw}:{ah}",
-           "-r", str(fps), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+           "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src, "-vf", filters,
+           *output_rate, "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
     frame_bytes = aw * ah * 3
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as process:
         try:
@@ -80,7 +84,8 @@ def _ball_candidates(mask, limit=None, *, collect_streaks=False):
     return candidates, streaks
 
 
-def detect(frames, a=0.0, fps=60, dbg_times=(), keep_small=False, with_boxes=False, *, weak_candidates=None):
+def detect(frames, a=0.0, fps=60, dbg_times=(), keep_small=False, with_boxes=False, *, weak_candidates=None,
+           detect_ball=True):
     """Ball candidates per frame [(x, y, area)], player-activity centre x per frame, debug frames, 640x360 frames (for TrackNet).
     with_boxes=True also returns, per frame, the player-sized moving blobs as [(x0, x1, area, y0, y1)] (analysis px).
     An optional weak_candidates list collects faint round contours and thin streaks on frames without strong blobs.
@@ -97,19 +102,20 @@ def detect(frames, a=0.0, fps=60, dbg_times=(), keep_small=False, with_boxes=Fal
         if g2 is not None:
             mot = cv2.absdiff(g, g2)
             mm = (mot > 18).astype(np.uint8)
-            hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)
-            ym = cv2.inRange(hsv, (22, 80, 130), (45, 255, 255))
-            moving = cv2.dilate(mm, np.ones((3, 3), np.uint8))
-            c, weak = _ball_candidates(moving & (ym > 0).astype(np.uint8), collect_streaks=weak_candidates is not None)
-            if weak_candidates is not None and not c:
-                weak_mask = cv2.inRange(hsv, (22, 20, 130), (45, 79, 255)) & moving
-                if cv2.countNonZero(weak_mask):
-                    low_saturation, faint_streaks = _ball_candidates(
-                        weak_mask, limit=WEAK_CANDIDATE_LIMIT, collect_streaks=True,
-                    )
-                    weak.extend(low_saturation or faint_streaks)
-                    if len(weak) > WEAK_CANDIDATE_LIMIT:
-                        weak = []
+            if detect_ball:
+                hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)
+                ym = cv2.inRange(hsv, (22, 80, 130), (45, 255, 255))
+                moving = cv2.dilate(mm, np.ones((3, 3), np.uint8))
+                c, weak = _ball_candidates(moving & (ym > 0).astype(np.uint8), collect_streaks=weak_candidates is not None)
+                if weak_candidates is not None and not c:
+                    weak_mask = cv2.inRange(hsv, (22, 20, 130), (45, 79, 255)) & moving
+                    if cv2.countNonZero(weak_mask):
+                        low_saturation, faint_streaks = _ball_candidates(
+                            weak_mask, limit=WEAK_CANDIDATE_LIMIT, collect_streaks=True,
+                        )
+                        weak.extend(low_saturation or faint_streaks)
+                        if len(weak) > WEAK_CANDIDATE_LIMIT:
+                            weak = []
             # activity centre: big moving blobs (players)
             big = cv2.morphologyEx(mm, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
             n2, _, st2, cen2 = cv2.connectedComponentsWithStats(big, 8)

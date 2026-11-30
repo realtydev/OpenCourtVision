@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from benchmarks.anchored_rebounds import recover_anchored_rebounds, recover_projected_rebounds
+from opencourtvision.ball._fixed_camera.anchored_rebounds import recover_anchored_rebounds, recover_projected_rebounds
 
 
 def _scene(*, confirm=True, bounce=True):

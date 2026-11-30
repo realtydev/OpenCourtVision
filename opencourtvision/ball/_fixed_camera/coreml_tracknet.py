@@ -1,4 +1,4 @@
-"""Optional Apple Neural Engine backend for the fixed-camera benchmark."""
+"""Optional Apple Neural Engine backend for fixed-camera ball tracking."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -58,7 +58,7 @@ class CoreMLTrackNet(TrackNetV3):
         try:
             import coremltools as ct
         except ImportError as exc:
-            raise ValueError("install coremltools to use the optional Core ML benchmark backend") from exc
+            raise ValueError("install coremltools to use the optional Core ML ball tracker backend") from exc
 
         super().__init__(weights=weights, device="cpu", input_size=input_size)
         width, height = self.input_size

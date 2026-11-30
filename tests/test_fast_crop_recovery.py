@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from benchmarks.fast_crop import recover_from_fast_crop
+from opencourtvision.ball._fixed_camera.fast_crop import recover_from_fast_crop
 
 
 def _dropout(rebound=True):

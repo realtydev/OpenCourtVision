@@ -168,7 +168,26 @@ def build(cfg, work, out=None, tracknet_dir=None):
     PRE, POST = 0.35, 0.45
     hw = cfg.get("hwaccel", ball.default_hwaccel())
     vcodec = cfg.get("vcodec", "h264_videotoolbox" if is_macos() else "libx264")
-    tn = ball.TrackNet(tracknet_dir) if tracknet_dir else None
+    tracker = cfg.get("ball_tracker", "legacy")
+    if tracker not in ("legacy", "projected"):
+        raise ValueError(f"unknown reel ball tracker: {tracker!r}")
+    weights = cfg.get("tracknet_weights")
+    device, coreml_cache = cfg.get("tracknet_device"), cfg.get("tracknet_coreml_cache")
+    if device and coreml_cache:
+        raise ValueError("choose either a TrackNet device or a Core ML cache")
+    if tracker == "legacy" and any((weights, device, coreml_cache)):
+        raise ValueError("TrackNetV3 weights and backend options require the projected tracker")
+    projected = None
+    if tracker == "projected":
+        from ..ball.fixed_camera import ANALYSIS_SIZE, ProjectedBallTracker
+
+        projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
+    tn = ball.TrackNet(tracknet_dir) if tracknet_dir and projected is None else None
+    aligned = projected is not None or bool(cfg.get("crop_trajectory"))
+    frame_clock = {"aligned": True} if aligned else {}
+    # The legacy cache has no media or frame-clock identity.
+    det_cache = None if aligned else cfg.get("det_cache")
+    trajectory = []
     title, end = cfg.get("title", ""), cfg.get("end_card", {})
 
     stats = {"frames": 0, "ball_frames": 0, "ball_in_crop": 0,
@@ -178,9 +197,15 @@ def build(cfg, work, out=None, tracknet_dir=None):
     clip_checks = {}
     for k, m in enumerate(resolve_moments(cfg, rallies, events)):
         name, a, b, ramps, punch = m["name"], m["a"], m["b"], m["ramps"], m["punch"]
+        if aligned:
+            # Match the millisecond seek and duration passed to FFmpeg in both passes.
+            duration = round(b - a, 3)
+            a = round(a, 3)
+            b = a + duration
+            m["a"], m["b"] = a, b
         ct = verified_contacts(events, a, b)
-        use_weak = not ct and not m.get("end_card") and m.get("mode") != "wide"
-        dc = os.path.join(cfg["det_cache"], f"det_{name}_{a:.2f}_{b:.2f}.pkl") if cfg.get("det_cache") else None
+        use_weak = projected is None and not ct and not m.get("end_card") and m.get("mode") != "wide"
+        dc = os.path.join(det_cache, f"det_{name}_{a:.2f}_{b:.2f}.pkl") if det_cache else None
         weak_cache = f"{dc}.weak-v3" if dc else None
         weak_candidates = None
         if dc and os.path.exists(dc):
@@ -211,30 +236,46 @@ def build(cfg, work, out=None, tracknet_dir=None):
         else:
             # Capture evidence for later camera re-checks when saving a reusable cache.
             weak_candidates = [] if use_weak or weak_cache else None
-            cands, act, fd, small, boxes = ball.detect(ball.decode(src, a, b, AW, AH, FPS, hw), a, FPS, [a + (b - a) * 0.5],
-                                                       keep_small=tn is not None, with_boxes=True, weak_candidates=weak_candidates)
-            hsv_pos = ball.track(cands, AW, AH)
-            if len(hsv_pos) == 0:
+            frames = ball.decode(src, a, b, AW, AH, FPS, hw, **frame_clock)
+            cands, act, fd, small, boxes = ball.detect(frames, a, FPS, [a + (b - a) * 0.5],
+                                                       keep_small=tn is not None, with_boxes=True, weak_candidates=weak_candidates,
+                                                       detect_ball=projected is None)
+            if len(act) == 0:
                 raise RuntimeError(f"moment {name}: no frames decoded")
-            tn_pos = tn.run(small) if tn else np.full((len(hsv_pos), 2), np.nan)
-            small = None
+            if projected is None:
+                hsv_pos = ball.track(cands, AW, AH)
+                tn_pos = tn.run(small) if tn else np.full((len(hsv_pos), 2), np.nan)
+                small = None
             if dc:
-                os.makedirs(cfg["det_cache"], exist_ok=True)
+                os.makedirs(det_cache, exist_ok=True)
                 with open(dc, "wb") as f:
                     pickle.dump((hsv_pos, tn_pos, act, fd, boxes), f)
                     f.flush()
                     detector_mtime = os.fstat(f.fileno()).st_mtime_ns
                 _write_weak_cache(weak_cache, detector_mtime, weak_candidates)
-        n = len(hsv_pos)
+        n = len(act)
         boxes, box_src = load_player_boxes(cfg.get("player_boxes"), name, a, n, boxes, FPS)
-        pos = np.where(np.isnan(tn_pos), hsv_pos, tn_pos)  # fuse: TrackNet first, HSV fills gaps
-        hd, td, fdz = ~np.isnan(hsv_pos[:, 0]), ~np.isnan(tn_pos[:, 0]), ~np.isnan(pos[:, 0])
-        both = hd & td
-        agree = float(np.mean(np.hypot(*(hsv_pos[both] - tn_pos[both]).T) < 25)) if both.any() else None
-        stats.setdefault("det", {})[name] = dict(hsv=round(float(hd.mean()), 3), tracknet=round(float(td.mean()), 3), fused=round(float(fdz.mean()), 3), agree_within_25px=agree)
-        for key, arr in (("hsv", hd), ("tracknet", td), ("fused", fdz)):
-            stats["n_" + key] = stats.get("n_" + key, 0) + int(arr.sum())
-        conf = ball.frame_confidence(hsv_pos, tn_pos)
+        if projected is None:
+            pos = np.where(np.isnan(tn_pos), hsv_pos, tn_pos)  # fuse: TrackNet first, HSV fills gaps
+            hd, td, fdz = ~np.isnan(hsv_pos[:, 0]), ~np.isnan(tn_pos[:, 0]), ~np.isnan(pos[:, 0])
+            both = hd & td
+            agree = float(np.mean(np.hypot(*(hsv_pos[both] - tn_pos[both]).T) < 25)) if both.any() else None
+            stats.setdefault("det", {})[name] = dict(hsv=round(float(hd.mean()), 3), tracknet=round(float(td.mean()), 3),
+                                                    fused=round(float(fdz.mean()), 3), agree_within_25px=agree)
+            for key, arr in (("hsv", hd), ("tracknet", td), ("fused", fdz)):
+                stats["n_" + key] = stats.get("n_" + key, 0) + int(arr.sum())
+            conf = ball.frame_confidence(hsv_pos, tn_pos)
+        else:
+            dw, dh = ANALYSIS_SIZE
+            frames = ball.decode(src, a, b, dw, dh, FPS, hw, **frame_clock)
+            detected = projected.track(frames, FPS)
+            if detected.shape != (n, 2):
+                raise RuntimeError(f"moment {name}: expected {n} projected frames, got {len(detected)}")
+            pos = detected * [AW / dw, AH / dh]
+            observed = np.isfinite(pos).all(axis=1)
+            pos[~observed] = np.nan
+            conf = np.where(observed, ball.MIN_BALL_CONF, 0.0)
+            stats.setdefault("det", {})[name] = dict(projected=round(float(observed.mean()), 3))
         camera_pos, camera_conf = pos, conf
         weak_count = 0
         if use_weak and weak_candidates:
@@ -354,8 +395,16 @@ def build(cfg, work, out=None, tracknet_dir=None):
             clip_checks[name] = dict(preserve=pq, source_edge=gp["source_edge"], wide=bool(wide))
         stats["fallback_frames"] = stats.get("fallback_frames", 0) + int(fbm.sum())
         plan = camera.crop_render(x, y, cw, ch, SW, SH)
+        if aligned:
+            source_pos = pos * [SW / AW, SH / AH]
+            trajectory.append(dict(
+                name=name, source_start_s=a, wide=bool(wide),
+                positions_source_px=[row.tolist() if np.isfinite(row).all() else None for row in source_pos],
+                render_transform=None if wide else {key: value.tolist() if isinstance(value, np.ndarray) else value
+                                                    for key, value in plan.items()},
+            ))
         with open(os.path.join(work, f"cmd_{name}.txt"), "w") as f:
-            f.write("\n".join(camera.crop_render_cmds(plan, FPS)) + "\n")
+            f.write("\n".join(camera.crop_render_cmds(plan, FPS, **frame_clock)) + "\n")
         for dt, (i, img) in fd.items():
             im = img.copy()
             X, Wd = x[i] / S, cw[i] / S
@@ -376,8 +425,8 @@ def build(cfg, work, out=None, tracknet_dir=None):
             cur = h + POST
         parts.append((cur, b - a, 1.0))
         parts = [p for p in parts if p[1] - p[0] > 0.02]
-        head = (camera.wide_filter(FPS, len(parts)) if wide else
-                camera.crop_render_head(plan, f"cmd_{name}.txt", SH, FPS, len(parts)))
+        head = (camera.wide_filter(FPS, len(parts), **frame_clock) if wide else
+                camera.crop_render_head(plan, f"cmd_{name}.txt", SH, FPS, len(parts), **frame_clock))
         fc = [head + "".join(f"[vs{i}]" for i in range(len(parts))),
               "[0:a]aresample=48000,asplit=" + str(len(parts)) + "".join(f"[as{i}]" for i in range(len(parts)))]
         cat = ""
@@ -443,8 +492,13 @@ def build(cfg, work, out=None, tracknet_dir=None):
     stats.update(camera.framing_checks(clip_checks, stats.get("pct_frames_far_player_out_of_frame"), cam))
     stats["pct_frames_wide"] = round(100 * stats.get("wide_frames", 0) / max(1, stats["frames"]), 1)
     stats["wide_moments"] = n_wide
-    for key in ("hsv", "tracknet", "fused"):
-        stats["pct_detect_" + key] = round(100 * stats.get("n_" + key, 0) / max(1, stats["frames"]), 1)
+    if projected is None:
+        for key in ("hsv", "tracknet", "fused"):
+            stats["pct_detect_" + key] = round(100 * stats.get("n_" + key, 0) / max(1, stats["frames"]), 1)
+    if aligned:
+        with open(os.path.join(work, "crop_trajectory.json"), "w") as f:
+            json.dump(dict(schema="ocv.reel_crop_trajectory.v1", source_size=[SW, SH], output_size=[1080, 1920],
+                           fps=float(FPS), ball_tracker=tracker, moments=trajectory), f, allow_nan=False)
     json.dump(stats, open(os.path.join(work, "ball_stats.json"), "w"), indent=1)
     print(json.dumps(stats))
     return stats

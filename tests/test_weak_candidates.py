@@ -1,6 +1,6 @@
 import numpy as np
 
-from benchmarks.weak_candidates import WeakCandidateTrackNet
+from opencourtvision.ball._fixed_camera.weak_candidates import WeakCandidateTrackNet
 from opencourtvision.ball.tracknet3 import TrackNetV3
 
 

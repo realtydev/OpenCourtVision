@@ -5,7 +5,7 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
-from benchmarks.ball_color import _sample
+from .ball_color import _sample
 
 
 def _confidence(peaks, point, radius):

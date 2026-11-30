@@ -52,7 +52,7 @@ import time
 
 import numpy as np
 
-from ..ffmpeg import filter_path
+from ..ffmpeg import filter_path, zero_based_fps_filter
 
 CAMERA = dict(
     h_default=0.75, h_wide=1.0, h_tight=0.65,        # crop height / source height
@@ -339,10 +339,12 @@ def wide_trigger(spread_px, hits, fps, SH=2160, cfg=CAMERA):
     return ok, f"players wider than the full-height crop on {frac:.0%} of frames, fastest run {best} hits"
 
 
-def wide_filter(fps, nsplit, out_w=1080, out_h=1920, blur=30):
+def wide_filter(fps, nsplit, out_w=1080, out_h=1920, blur=30, *, aligned=False):
     """ffmpeg filter head for wide mode: full 16:9 frame letterboxed into 9:16 over a blurred, cropped fill."""
-    return (f"[0:v]split=2[wbg][wfg];[wbg]scale=-2:{out_h},crop={out_w}:{out_h},boxblur={blur}:3[wbb];"
-            f"[wfg]scale={out_w}:-2[wfs];[wbb][wfs]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={fps},split={nsplit}")
+    pre_fps = f"{zero_based_fps_filter(fps)}," if aligned else ""
+    post_fps = "" if aligned else f"fps={fps},"
+    return (f"[0:v]{pre_fps}split=2[wbg][wfg];[wbg]scale=-2:{out_h},crop={out_w}:{out_h},boxblur={blur}:3[wbb];"
+            f"[wfg]scale={out_w}:-2[wfs];[wbb][wfs]overlay=(W-w)/2:(H-h)/2,setsar=1,{post_fps}split={nsplit}")
 
 
 def crop_render(x, y, cw, ch, SW, SH, out_w=1080, out_h=1920):
@@ -360,16 +362,20 @@ def crop_render(x, y, cw, ch, SW, SH, out_w=1080, out_h=1920):
     return dict(win_x=win_x, sw=sw, sh=sh, ox=ox, oy=oy, cw0=cw0)
 
 
-def crop_render_cmds(plan, fps):
-    return [f"{i / fps:.4f} crop@win x {plan['win_x'][i]}, scale@zoom w {plan['sw'][i]}, scale@zoom h {plan['sh'][i]}, "
-            f"crop@out x {plan['ox'][i]}, crop@out y {plan['oy'][i]};" for i in range(len(plan["win_x"]))]
+def crop_render_cmds(plan, fps, *, aligned=False):
+    # A threshold halfway between CFR ticks is immune to decimal and FFmpeg time-base rounding.
+    times = (f"{max(0, i - 0.5) / fps:.6f}" if aligned else f"{i / fps:.4f}" for i in range(len(plan["win_x"])))
+    return [f"{t} crop@win x {plan['win_x'][i]}, scale@zoom w {plan['sw'][i]}, scale@zoom h {plan['sh'][i]}, "
+            f"crop@out x {plan['ox'][i]}, crop@out y {plan['oy'][i]};" for i, t in enumerate(times)]
 
 
-def crop_render_head(plan, cmd_file, SH, fps, nsplit, out_w=1080, out_h=1920):
+def crop_render_head(plan, cmd_file, SH, fps, nsplit, out_w=1080, out_h=1920, *, aligned=False):
     p = {k: (v[0] if hasattr(v, "__len__") else v) for k, v in plan.items()}
-    return (f"[0:v]sendcmd=f={filter_path(cmd_file)},crop@win=w={p['cw0']}:h={SH}:x={p['win_x']}:y=0:exact=1,"
+    pre_fps = f"{zero_based_fps_filter(fps)}," if aligned else ""
+    post_fps = "" if aligned else f"fps={fps},"
+    return (f"[0:v]{pre_fps}sendcmd=f={filter_path(cmd_file)},crop@win=w={p['cw0']}:h={SH}:x={p['win_x']}:y=0:exact=1,"
             f"scale@zoom=w={p['sw']}:h={p['sh']}:flags=lanczos:eval=frame,"
-            f"crop@out=w={out_w}:h={out_h}:x={p['ox']}:y={p['oy']}:exact=1,setsar=1,fps={fps},split={nsplit}")
+            f"crop@out=w={out_w}:h={out_h}:x={p['ox']}:y={p['oy']}:exact=1,setsar=1,{post_fps}split={nsplit}")
 
 
 QUANT_FLOOR_PX = 2.0   # p95 |d3| of ANY moving crop rounded to whole pixels: why the metric uses the float path

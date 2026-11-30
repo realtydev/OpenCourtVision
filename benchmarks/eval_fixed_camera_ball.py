@@ -13,24 +13,11 @@ from time import perf_counter
 import cv2
 import numpy as np
 
-from benchmarks.anchored_rebounds import recover_anchored_rebounds, recover_projected_rebounds
-from benchmarks.background_observations import reject_background_observations
-from benchmarks.ball_color import refine_with_ball_color
-from benchmarks.bounce_filter import filter_bounces
-from benchmarks.budget_crop import recover_from_budget_crop
-from benchmarks.coreml_tracknet import CoreMLTrackNet
-from benchmarks.crop_recovery import recover_from_center_crop
-from benchmarks.fast_crop import recover_from_fast_crop
-from benchmarks.flight_observations import recover_flight_observations
-from benchmarks.offscreen_lobs import suppress_offscreen_lobs
-from benchmarks.peak_consensus import reconcile_peak_choices
-from benchmarks.residual_localization import bridge_transient_positions, refine_streak_centers
 from benchmarks.run_eval import pair_hits
 from benchmarks.tracker_coverage import ball_coverage, compare_coverage, load_external
-from benchmarks.trajectory_candidates import reselect_trajectory
-from benchmarks.weak_candidates import WeakCandidateTrackNet
+from opencourtvision.ball._fixed_camera.coreml_tracknet import CoreMLTrackNet
 from opencourtvision.ball.bounce import clean_bounces, detect_bounces
-from opencourtvision.ball.gap_estimate import estimate_short_gaps, support_estimates_with_image
+from opencourtvision.ball.fixed_camera import DETAIL_SIZE, DETAIL_VARIANTS, FAST_VARIANTS, RECOVERY_VARIANTS, run_hybrid, run_recovery
 from opencourtvision.ball.live import tracklets
 from opencourtvision.ball.tracker import BallEngine
 from opencourtvision.ball.tracknet3 import SEQ_LEN, TrackNetV3
@@ -38,28 +25,7 @@ from opencourtvision.cli.bench_ball import label_metrics
 from opencourtvision.eval.events import prf
 
 DEFAULT_VARIANTS = ("ocv", "ocv_roi_raw", "tracknet_full", "ocv_full", "ocv_full_live")
-ESTIMATE_VARIANT = "ocv_hybrid_estimated"
-PIXEL_VARIANT = "ocv_hybrid_image_support"
-CROP_VARIANT = "ocv_hybrid_image_crop"
-FAST_CROP_VARIANT = "ocv_hybrid_fast_crop"
-TILE_VARIANT = "ocv_hybrid_budget_crop"
-DETAIL_VARIANT = "ocv_hybrid_detail_crop"
-WEAK_VARIANT = "ocv_hybrid_weak_crop"
-TRAJECTORY_VARIANT = "ocv_hybrid_trajectory_crop"
-COLOR_VARIANT = "ocv_hybrid_trajectory_color"
-RESIDUAL_VARIANT = "ocv_hybrid_residual"
-BOUNDARY_VARIANT = "ocv_hybrid_boundary"
-PROJECTED_REBOUND_VARIANT = "ocv_hybrid_projected_rebound"
-BOUNDARY_VARIANTS = (BOUNDARY_VARIANT, PROJECTED_REBOUND_VARIANT)
-RESIDUAL_VARIANTS = (RESIDUAL_VARIANT, *BOUNDARY_VARIANTS)
-COLOR_VARIANTS = (COLOR_VARIANT, *RESIDUAL_VARIANTS)
-TRAJECTORY_VARIANTS = (TRAJECTORY_VARIANT, *COLOR_VARIANTS)
-LINKED_VARIANTS = (WEAK_VARIANT, *TRAJECTORY_VARIANTS)
-DETAIL_VARIANTS = (DETAIL_VARIANT, *LINKED_VARIANTS)
-FAST_VARIANTS = (FAST_CROP_VARIANT, TILE_VARIANT, *DETAIL_VARIANTS)
-RECOVERY_VARIANTS = (ESTIMATE_VARIANT, PIXEL_VARIANT, CROP_VARIANT, *FAST_VARIANTS)
 VARIANTS = (*DEFAULT_VARIANTS, "ocv_hybrid", *RECOVERY_VARIANTS)
-DETAIL_SIZE = (384, 216)
 
 
 def sha256(path):
@@ -123,88 +89,14 @@ def run_variant(variant, model, frames, fps):
                 if blobs:
                     positions[index] = blobs[0][:2]
         return positions, raw_bounces(positions, fps)
-    mode = {"ocv_full": "tracknet_full", "ocv_full_live": "tracknet_full", "ocv_hybrid": "tracknet_hybrid"}.get(variant, "roi")
+    if variant == "ocv_hybrid":
+        return run_hybrid(model, frames, fps)
+    mode = "tracknet_full" if variant in ("ocv_full", "ocv_full_live") else "roi"
     engine = BallEngine(tracknet=model, fps=fps, tracking_mode=mode,
                         use_live_filter=variant in ("ocv", "ocv_full_live"))
     result = engine.run(frames)
     bounces = raw_bounces(result["pos"], fps) if variant == "ocv_roi_raw" else result["bounces"]
     return result["pos"], bounces
-
-
-class _OriginalPeaks:
-    """Replay the original blob selection without another model forward."""
-
-    bg = True
-
-    def __init__(self, rows):
-        self.rows = iter(rows)
-
-    def detect_with_weak_peaks(self, frames):
-        return [next(self.rows) for _ in frames]
-
-
-def _run_recovery(variant, detector, detail, frames, fps, size):
-    sources = {}
-    rejected = []
-    if variant in LINKED_VARIANTS:
-        wrapper = WeakCandidateTrackNet(detector, collect_peaks=variant in TRAJECTORY_VARIANTS)
-        linked, _ = run_variant("ocv_hybrid", wrapper, frames, fps)
-        observed, bounces = run_variant("ocv_hybrid", _OriginalPeaks(wrapper.original_peaks), frames, fps)
-    else:
-        linked = None
-        observed, bounces = run_variant("ocv_hybrid", detector, frames, fps)
-    pos, recovered = estimate_short_gaps(observed, fps, size)
-    if variant == ESTIMATE_VARIANT:
-        return pos, bounces, observed, {"motion_estimate": recovered}, rejected
-    pos, recovered = support_estimates_with_image(frames, observed, pos, recovered)
-    sources["image_supported_recovery"] = recovered
-    if linked is not None:
-        stronger = np.isfinite(linked).all(axis=1) & np.any(linked != observed, axis=1)
-        pos[stronger] = linked[stronger]
-        sources["motion_linked_heatmap"] = stronger
-    if variant == CROP_VARIANT:
-        crop, mask, bounces = recover_from_center_crop(detector, frames, observed, bounces, fps)
-        pos[mask] = crop[mask]
-        sources["center_crop_observation"] = mask
-    if variant in FAST_VARIANTS:
-        crop, mask, bounces = recover_from_fast_crop(frames, observed, bounces, fps)
-        pos[mask] = crop[mask]
-        sources["fast_crop_observation"] = mask
-        bounces, rejected = filter_bounces(crop, bounces, fps)
-    if variant == TILE_VARIANT:
-        crop, mask = recover_from_budget_crop(detector, frames, observed, fps)
-        pos[mask] = crop[mask]
-        sources["native_tile_observation"] = mask
-    if variant in DETAIL_VARIANTS:
-        crop, mask, _ = recover_from_center_crop(detail, frames, observed, [], fps, crop_size=DETAIL_SIZE, center_y=0.4)
-        pos[mask] = crop[mask]
-        sources["detail_crop_observation"] = mask
-    if variant in TRAJECTORY_VARIANTS:
-        pos, trajectory = reselect_trajectory(frames, wrapper.peak_rows, pos, fps, protected=mask)
-        sources["trajectory_observation"] = trajectory
-        bounces = recover_anchored_rebounds(frames, linked, wrapper.component_rows, bounces, fps)
-    if variant in COLOR_VARIANTS:
-        pos, measured, removed = refine_with_ball_color(frames, pos, wrapper.peak_rows)
-        sources["color_verified_observation"] = measured
-        sources["color_rejected_observation"] = removed
-    if variant in RESIDUAL_VARIANTS:
-        bridged_positions, bridged = bridge_transient_positions(frames, pos, fps)
-        pos, flight = recover_flight_observations(frames, pos, wrapper.peak_rows)
-        pos[bridged] = bridged_positions[bridged]
-        sources["flight_observation"] = flight & ~bridged
-        sources["bridged_transient_observation"] = bridged
-        pos, recentered = refine_streak_centers(frames, pos, fps)
-        sources["streak_center_observation"] = recentered
-        pos, removed = reject_background_observations(frames, pos, wrapper.peak_rows)
-        sources["background_rejected_observation"] = removed
-    if variant in BOUNDARY_VARIANTS:
-        pos, reconciled = reconcile_peak_choices(pos, wrapper.peak_rows, size[0], fps, removed)
-        sources["reconciled_peak_observation"] = reconciled
-        pos, suppressed = suppress_offscreen_lobs(pos, size, fps)
-        sources["offscreen_rejected_observation"] = suppressed
-    if variant == PROJECTED_REBOUND_VARIANT:
-        bounces = recover_projected_rebounds(observed, wrapper.component_rows, bounces, fps)
-    return pos, bounces, observed, sources, rejected
 
 
 def attribute_roi_losses(baseline, trace, labels, tolerance_px):
@@ -380,7 +272,7 @@ def run(manifest, data, weights, device, repeats, variants=DEFAULT_VARIANTS, *, 
                     recovery_sources = {}
                     rejected_bounces = []
                     if variant in RECOVERY_VARIANTS:
-                        pos, bounces, observed, recovery_sources, rejected_bounces = _run_recovery(
+                        pos, bounces, observed, recovery_sources, rejected_bounces = run_recovery(
                             variant, detector, detail, frames, fps, size
                         )
                     else:

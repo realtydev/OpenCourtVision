@@ -1,4 +1,4 @@
-"""Centered TrackNet crop ablation for sustained full-frame dropouts."""
+"""Centered TrackNet crop recovery for sustained full-frame dropouts."""
 
 import numpy as np
 

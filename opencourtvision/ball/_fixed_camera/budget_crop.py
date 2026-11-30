@@ -2,8 +2,9 @@
 
 import numpy as np
 
-from benchmarks.crop_recovery import _runs
 from opencourtvision.ball.tracknet3 import SEQ_LEN, H, W, heatmap_blobs
+
+from .crop_recovery import _runs
 
 _TILE = 128
 _POOL_STRIDE = 8

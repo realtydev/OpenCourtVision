@@ -32,6 +32,10 @@ def cache_dir():
     return os.path.join(os.environ.get("OCV_CACHE", os.path.expanduser("~/.cache/opencourtvision")), "tracknetv3")
 
 
+def resolve_weights(weights=None):
+    return weights or privacy.bundled("tracknetv3/TrackNet_best.pt") or os.path.join(cache_dir(), "TrackNet_best.pt")
+
+
 def _sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -103,7 +107,7 @@ class TrackNetV3:
             raise ValueError("TrackNet input dimensions must be positive multiples of eight")
         if threads: torch.set_num_threads(threads)
         self.device = pick_device(torch, device)
-        weights = weights or privacy.bundled("tracknetv3/TrackNet_best.pt") or os.path.join(cache_dir(), "TrackNet_best.pt")
+        weights = resolve_weights(weights)
         privacy.require_local(weights, "TrackNetV3 ball tracker")
         if not os.path.exists(weights):
             raise FileNotFoundError(f"{weights} not found; run `ocv-fetch-weights tracknetv3` first")

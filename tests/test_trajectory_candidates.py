@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from benchmarks.trajectory_candidates import reselect_trajectory, trajectory_peaks
-from benchmarks.weak_candidates import WeakCandidateTrackNet
+from opencourtvision.ball._fixed_camera.trajectory_candidates import reselect_trajectory, trajectory_peaks
+from opencourtvision.ball._fixed_camera.weak_candidates import WeakCandidateTrackNet
 
 
 def test_bright_moving_weak_peak_replaces_stronger_stationary_clutter():

@@ -33,6 +33,11 @@ REQUIRED_FILTERS = ("drawtext", "loudnorm", "minterpolate", "sendcmd")
 _VERSION_RE = re.compile(r"^ffmpeg version (?:N-|n?(\d+)\.)", re.MULTILINE)
 
 
+def zero_based_fps_filter(fps):
+    """Sample the video on a constant frame grid starting at time zero."""
+    return f"fps={fps}:start_time=0"
+
+
 @lru_cache(maxsize=None)
 def _ffmpeg_major(binary):
     """Major version of `binary` (999 for a git snapshot), or None when undetermined.

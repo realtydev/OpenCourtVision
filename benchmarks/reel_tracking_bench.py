@@ -22,6 +22,12 @@ SCENES = ("reel_clean", "reel_occluded", "reel_low_saturation", "reel_motion_blu
 MATCH_TOLERANCE_PX = 5.0
 
 
+def ball_centers():
+    """The shared 150-frame synthetic flight in source pixels."""
+    i = np.arange(150)
+    return np.column_stack((100 + 4 * i, 200 + np.rint(0.009 * (i - 75) ** 2)))
+
+
 def frames_for_scene(name, truth):
     """Generate frames on demand. A moving player blob gives the camera a fallback."""
     for i, (x, y) in enumerate(truth.astype(int)):
@@ -29,10 +35,12 @@ def frames_for_scene(name, truth):
         player_x = 780 + i % 30
         frame[330:420, player_x:player_x + 35] = (170, 100, 20)
         degraded = 20 <= i < 77
-        if degraded and name == "reel_occluded":
+        if degraded and name in ("reel_occluded", "reel_near_white_occluded"):
             yield frame
             continue
         color = (185, 208, 208) if degraded and name.startswith("reel_low_saturation") else (40, 230, 230)
+        if name.startswith("reel_near_white"):
+            color = (226, 235, 235)
         if degraded and name.startswith(("reel_motion_blur", "reel_low_saturation_blur")):
             # Synthetic elongated image support and negative controls inside the corridor.
             if name.endswith("_perpendicular"):
@@ -79,8 +87,7 @@ def score_tracking(truth, tracked, observed, output_centers, output_size=(1080, 
 
 def evaluate_scene(name):
     """Run production reel planning with only media decoding replaced."""
-    i = np.arange(150)
-    truth = np.column_stack((100 + 4 * i, 200 + np.rint(0.009 * (i - 75) ** 2)))
+    truth = ball_centers()
     tracked = observed = plan = pan_cap_ratio = None
     track, crop_render, follow_pan = ball.track, camera.crop_render, camera.follow_pan
 

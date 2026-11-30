@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from benchmarks.peak_consensus import reconcile_peak_choices
+from opencourtvision.ball._fixed_camera.peak_consensus import reconcile_peak_choices
 
 
 def straight_flight(dx):

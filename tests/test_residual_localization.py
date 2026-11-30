@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from benchmarks.residual_localization import bridge_transient_positions, refine_streak_centers
+from opencourtvision.ball._fixed_camera.residual_localization import bridge_transient_positions, refine_streak_centers
 
 
 def moving_target(streak):

@@ -1,12 +1,13 @@
-"""Benchmark-only TrackNet decoder for moving ball tracks below the usual peak threshold."""
+"""TrackNet decoder for moving ball tracks below the usual peak threshold."""
 
 from math import hypot
 
 import cv2
 import numpy as np
 
-from benchmarks.trajectory_candidates import trajectory_peaks
 from opencourtvision.ball.tracknet3 import SEQ_LEN, heatmap_blobs
+
+from .trajectory_candidates import trajectory_peaks
 
 
 def _peaks(heatmap, scale):

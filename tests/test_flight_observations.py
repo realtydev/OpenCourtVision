@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from benchmarks.flight_observations import recover_flight_observations
+from opencourtvision.ball._fixed_camera.flight_observations import recover_flight_observations
 
 
 @pytest.mark.parametrize("direction", [1, -1])

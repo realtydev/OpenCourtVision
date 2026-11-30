@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from benchmarks.bounce_filter import filter_bounces
+from opencourtvision.ball._fixed_camera.bounce_filter import filter_bounces
 
 
 def _contact(fps, before, after):

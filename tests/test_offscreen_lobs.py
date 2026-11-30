@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from benchmarks.offscreen_lobs import suppress_offscreen_lobs
+from opencourtvision.ball._fixed_camera.offscreen_lobs import suppress_offscreen_lobs
 
 
 def _lob():

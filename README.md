@@ -233,6 +233,27 @@ confident detections. Long gaps without supporting contours use player framing. 
 `camera_weak_observations` count in `ball_stats.json` reports those extra camera samples separately from raw detection
 coverage. To collect this evidence for an older detection cache, rerun with a fresh `det_cache` directory.
 
+For fixed-camera footage, opt in to the projected-rebound tracker with a local TrackNetV3 checkpoint:
+
+```bash
+pip install -e ".[ball]"
+ocv-reel my_reel.json --work work/reel-projected --out exports/reel-projected.mp4 \
+  --ball-tracker projected --tracknet-weights /path/to/TrackNet_best.pt
+```
+
+Set the config's `source_size` to the source video's dimensions. Use `--tracknet-device` to select a PyTorch
+device. On macOS with `coremltools` installed, use `--tracknet-coreml-cache` to select the Core ML backend and
+store its model exports in a local directory. The equivalent JSON keys are `ball_tracker`, `tracknet_weights`,
+`tracknet_device`, and `tracknet_coreml_cache`. Player framing still takes over when the ball is lost.
+
+Projected runs write `crop_trajectory.json` in the work directory. Use `--crop-trajectory` (or
+`"crop_trajectory": true`) to collect the same data with the legacy tracker. Both modes sample analysis and
+rendering on the same constant-rate grid and read the source for detection. The file lists the source size,
+output size, and frame rate. Each moment records its source start and one source-pixel ball position per frame
+before the speed ramps, with `null` for a missed ball. The per-frame transform describes the source window
+(`win_x`, `cw0`), scaled size (`sw`, `sh`), and output crop offset (`ox`, `oy`). Wide moments show the full
+source and have a `null` transform. See the [rendered comparison and benchmark](docs/reel_projected_benchmark.md).
+
 ### Ball engine v2 *(Step 1 of the engine rewrite; `opencourtvision/ball/`)*
 
 ```bash

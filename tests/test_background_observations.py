@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from benchmarks.background_observations import reject_background_observations
+from opencourtvision.ball._fixed_camera.background_observations import reject_background_observations
 
 
 def _at_middle(frames, point, confidence):
