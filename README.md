@@ -331,7 +331,7 @@ flowchart LR
     S --> REP[reports<br/>segments.csv, score_timeline.csv,<br/>swingcut_report.json]
     H --> REP
     H --> L[render.cuts<br/>lossless points-only + highlights]
-    A -. rallies.json .-> REEL[reel.ball + reel.reel<br/>ball track, crop path,<br/>9:16 render]
+    A -.->|rallies.json| REEL[reel.ball + reel.reel<br/>ball track, crop path,<br/>9:16 render]
 ```
 
 | Package | Responsibility |
