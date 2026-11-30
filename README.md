@@ -124,6 +124,20 @@ review and correct points. Corrections save as `ocv.point_labels.v1`
 for the full flow, options (`--port`, `--data`, `--engine`, `--allow-root`),
 and keyboard shortcuts.
 
+Screenshots below use the stub engine and a generated test video.
+
+![Import a match](docs/media/ui/ocv-ui-import.png)
+*Import: drop a video in or register a local path — nothing leaves the machine.*
+
+![Review a point](docs/media/ui/ocv-ui-review.png)
+*Review: video, live score strip, and the point under review — winner, kind, notes, favourites.*
+
+![Score timeline](docs/media/ui/ocv-ui-score-timeline.png)
+*Score timeline: every point's score before and after, with a verified/unverified badge.*
+
+![Highlights](docs/media/ui/ocv-ui-highlights.png)
+*Highlights: your favourites first, then the engine's suggested clips — click any clip to jump to it.*
+
 ### `ocv-swingcut`: full match pipeline
 
 ```bash
@@ -168,6 +182,19 @@ selected sport and its source in `highlights.json`.
 ocv-match-start match.mp4 --out start.json --sheet start_sheet.jpg
 ocv-match-start match.wav --transcript whisper.json      # fuse with the first cluster of spoken score calls
 ```
+
+Use `--structural-observations points.json` for a separate, advisory start
+estimate. Supply a JSON array of observed point starts with `t_s` (source
+seconds), `server` (`A` or `B`), `side` (`deuce` or `ad`), and `ends` (0 or 1 for
+the end occupied by side A). Use null for unobserved fields. The report looks
+for an opening game with one server, alternating sides, and 18–30 seconds
+between starts, followed by the other server opening on deuce at swapped
+ends. If the first observed game boundary lacks that confirmation, the
+result stays null even when a later game changes ends. Pass the same
+option to `ocv-swingcut` in match mode to include the advisory result
+in `swingcut_report.json`. The audio estimate, contact sheet, and cuts
+use their existing inputs. [ITF Rules of Tennis](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf)
+
 
 ### `ocv-reel`: ball-follow 9:16 reel *(WIP)*
 

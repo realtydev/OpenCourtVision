@@ -11,6 +11,7 @@ import numpy as np
 
 from .detection.audio import detect_hits, extract_wav, group_rallies, loudness, read_wav
 from .detection.match_start import warmup_cutoff
+from .detection.structural_start import read_structural_match_start
 from .ffmpeg import duration, keyframes
 from .render.cuts import build_segments, render
 from .scoring.callouts import (
@@ -53,6 +54,8 @@ def add_arguments(ap):
                     help="storefront profile (default env OCV_BUILD_REGION or ROW; a US-variant build is always US)")
     ap.add_argument("--motion", help="motion-energy npz: the live-play keep/drop gate (US smart segmenter, on by default) and "
                     "the vision rally-cue fallback (OCV_VISION_RALLY_CUES=1)")
+    ap.add_argument("--structural-observations", metavar="JSON",
+                    help="add a separate structural start estimate to the match report")
     return ap
 
 
@@ -109,6 +112,8 @@ def run(A):
     P = lambda f: os.path.join(W, f)  # noqa: E731
     T = StageTimer()
     mode = getattr(A, "mode", "match") or "match"
+    structural_path = getattr(A, "structural_observations", None) if mode == "match" else None
+    structural_start = read_structural_match_start(structural_path) if structural_path is not None else None
     # --final is an optional override, not a requirement: the measured score comes from the point winners
     # replayed through the rules (see below). Without it, sets is None and gap fill / changeovers do not
     # depend on a final score.
@@ -242,6 +247,8 @@ def run(A):
                winners_accepted=sum(1 for w in winner_entries if w["winner"] in ("A", "B")),
                winners_abstained=sum(1 for w in winner_entries if w["winner"] not in ("A", "B")),
                score_timeline_winners=replayed, callout_mismatches=mismatches)
+    if structural_path is not None:
+        rep["structural_start"] = structural_start
     json.dump(rep, open(P("swingcut_report.json"), "w"), indent=1, default=str)
     print(json.dumps({k: v for k, v in rep.items() if k != "callouts"}, indent=1, default=str))
     if A.render:

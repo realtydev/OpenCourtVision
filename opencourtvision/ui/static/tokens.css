@@ -144,9 +144,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 }
 .app-header .brand-mark {
   display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
   width: 2rem; height: 2rem; border-radius: 50%;
   background: var(--ocv-highlight); color: var(--ocv-highlight-text);
-  font-size: var(--ocv-text-base); font-weight: 800;
+  font-size: var(--ocv-text-sm); font-weight: 800; letter-spacing: 0;
 }
 .app-header .match-title {
   font-size: var(--ocv-text-lg); font-weight: 600; min-width: 0;
@@ -317,6 +318,10 @@ table.timeline th, table.timeline td {
 table.timeline th { color: var(--ocv-text-muted); font-size: var(--ocv-text-xs); text-transform: uppercase; letter-spacing: 0.04em; }
 table.timeline tr[aria-current="true"] { background: var(--ocv-accent-soft); }
 table.timeline td.num, table.timeline th.num { font-family: var(--ocv-font-mono); }
+/* The Before/After sub-line ("Sets 0–0 · Games 0–0") may wrap: without this
+   the two nowrap sub-lines push the table wider than its panel and the
+   Status column ends up hidden behind a horizontal scroll. */
+table.timeline td .muted { white-space: normal; }
 
 /* ---------- Review panel ---------- */
 
@@ -341,4 +346,212 @@ kbd {
 }
 .contribute-box .btn { margin-top: var(--ocv-space-3); }
 
+/* ---------- Steps ---------- */
+
+.steps {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: var(--ocv-space-2); flex-wrap: wrap;
+  background: var(--ocv-surface); border: 1px solid var(--ocv-border);
+  border-radius: var(--ocv-radius-lg); box-shadow: var(--ocv-shadow-sm);
+  padding: var(--ocv-space-2) var(--ocv-space-3);
+}
+.step {
+  display: inline-flex; align-items: center; gap: var(--ocv-space-2);
+  padding: var(--ocv-space-1) var(--ocv-space-2);
+  border: 1px solid transparent; border-radius: 999px;
+  background: transparent; color: var(--ocv-text-muted);
+  font-weight: 600; font-size: var(--ocv-text-sm);
+}
+.step:hover { background: var(--ocv-surface-muted); color: var(--ocv-text); }
+.step-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  background: var(--ocv-surface-muted); color: var(--ocv-text-muted);
+  font-size: var(--ocv-text-xs); font-weight: 800;
+}
+.step[aria-current="step"] { background: var(--ocv-accent-soft); color: var(--ocv-accent); }
+.step[aria-current="step"] .step-num { background: var(--ocv-accent); color: var(--ocv-on-accent); }
+.step-sep { color: var(--ocv-text-faint); font-size: var(--ocv-text-sm); }
+
+/* ---------- Score strip ---------- */
+
+.score-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--ocv-space-4);
+  margin-top: var(--ocv-space-3); padding: var(--ocv-space-3) var(--ocv-space-4);
+  background: var(--ocv-surface-muted); border-radius: var(--ocv-radius-md);
+}
+.score-label { font-size: var(--ocv-text-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ocv-text-muted); }
+.score-call { font-size: var(--ocv-text-2xl); font-weight: 800; line-height: var(--ocv-leading-tight); }
+.score-sub { font-size: var(--ocv-text-sm); }
+.score-side { display: flex; align-items: center; gap: var(--ocv-space-3); font-size: var(--ocv-text-sm); }
+
+/* ---------- Points filters / trust ---------- */
+
+.chip-row { display: flex; gap: var(--ocv-space-2); flex-wrap: wrap; margin-bottom: var(--ocv-space-3); }
+.chip {
+  padding: var(--ocv-space-1) var(--ocv-space-3); border-radius: 999px;
+  border: 1px solid var(--ocv-border-strong); background: var(--ocv-surface);
+  color: var(--ocv-text); font-size: var(--ocv-text-sm); font-weight: 600;
+}
+.chip:hover { background: var(--ocv-surface-muted); }
+.chip[aria-pressed="true"] { background: var(--ocv-accent); border-color: var(--ocv-accent); color: var(--ocv-on-accent); }
+.trust-line { margin-bottom: var(--ocv-space-2); }
+.subhead { font-size: var(--ocv-text-sm); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ocv-text-muted); margin: var(--ocv-space-3) 0 var(--ocv-space-2); }
+.subhead:first-of-type { margin-top: 0; }
+
 .app-footer { text-align: center; color: var(--ocv-text-faint); font-size: var(--ocv-text-xs); padding: var(--ocv-space-4); }
+
+/* ---------- Multi-page shell (phase 2) ---------- */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  max-width: 1400px;
+  margin: 0 auto;
+  align-items: start;
+}
+.app-shell .page { max-width: none; margin: 0; }
+
+.app-nav {
+  position: sticky;
+  top: 4.5rem;
+  display: grid;
+  gap: var(--ocv-space-1);
+  padding: var(--ocv-space-4) var(--ocv-space-3) var(--ocv-space-4) var(--ocv-space-4);
+}
+.app-nav a {
+  display: block;
+  padding: var(--ocv-space-2) var(--ocv-space-3);
+  border-radius: var(--ocv-radius-sm);
+  text-decoration: none;
+  color: var(--ocv-text);
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.app-nav a:hover { background: var(--ocv-surface-muted); }
+.app-nav a[aria-current="page"] {
+  background: var(--ocv-accent-soft);
+  color: var(--ocv-accent);
+  border-color: var(--ocv-border);
+}
+
+.page-view[hidden] { display: none; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ocv-space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--ocv-space-3);
+}
+.page-head h1 { margin: 0; }
+
+.toolbar {
+  display: flex;
+  gap: var(--ocv-space-3);
+  align-items: end;
+  flex-wrap: wrap;
+  margin-bottom: var(--ocv-space-3);
+}
+.toolbar .field { margin-bottom: 0; }
+.toolbar-search { flex: 1; min-width: 12rem; }
+.toolbar-sort { min-width: 9rem; }
+
+/* Match tabs */
+.tabs {
+  display: flex;
+  gap: var(--ocv-space-1);
+  flex-wrap: wrap;
+  margin-bottom: var(--ocv-space-4);
+  border-bottom: 1px solid var(--ocv-border);
+}
+.tab-btn {
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: var(--ocv-space-2) var(--ocv-space-3);
+  font-weight: 600;
+  color: var(--ocv-text-muted);
+}
+.tab-btn:hover { color: var(--ocv-text); }
+.tab-btn[aria-selected="true"] {
+  color: var(--ocv-accent);
+  border-bottom-color: var(--ocv-accent);
+}
+.tab-panel[hidden] { display: none; }
+.tab-panel {
+  display: grid;
+  gap: var(--ocv-space-4);
+  grid-template-columns: 1fr;
+}
+@media (min-width: 900px) {
+  .tab-panel { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
+}
+
+/* Summary + settings definition lists */
+.summary-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ocv-space-1) var(--ocv-space-4);
+  margin: 0;
+  font-size: var(--ocv-text-sm);
+}
+.summary-list dt { font-weight: 600; color: var(--ocv-text-muted); }
+.summary-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* Import modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--ocv-space-6) var(--ocv-space-4);
+  overflow: auto;
+}
+.modal-backdrop[hidden] { display: none; }
+.modal { width: 100%; max-width: 36rem; }
+.modal .panel { margin: 0; }
+
+/* Skills stat tiles */
+.stat-grid {
+  display: grid;
+  gap: var(--ocv-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  margin-bottom: var(--ocv-space-4);
+}
+.stat-grid[hidden] { display: none; }
+.stat-tile {
+  background: var(--ocv-surface);
+  border: 1px solid var(--ocv-border);
+  border-radius: var(--ocv-radius-lg);
+  box-shadow: var(--ocv-shadow-sm);
+  padding: var(--ocv-space-4);
+}
+.stat-value { font-size: var(--ocv-text-2xl); font-weight: 800; line-height: var(--ocv-leading-tight); }
+.stat-label { font-size: var(--ocv-text-sm); font-weight: 600; color: var(--ocv-text-muted); }
+
+/* Narrow screens: nav becomes a bottom tab bar (phone-PWA friendly) */
+@media (max-width: 720px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .app-nav {
+    position: fixed;
+    left: 0; right: 0; bottom: 0; top: auto;
+    z-index: 15;
+    display: flex;
+    padding: var(--ocv-space-2);
+    background: var(--ocv-surface);
+    border-top: 1px solid var(--ocv-border);
+    box-shadow: var(--ocv-shadow-md);
+  }
+  .app-nav a {
+    flex: 1;
+    text-align: center;
+    padding: var(--ocv-space-2) 0.15rem;
+    font-size: var(--ocv-text-xs);
+  }
+  .app-shell .page { padding-bottom: 5rem; }
+  .app-header .match-title { display: none; }
+}
