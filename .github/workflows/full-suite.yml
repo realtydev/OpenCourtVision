@@ -1,0 +1,40 @@
+# Full-suite CI — the merge-queue gate.
+#
+# Runs exactly what the local QA gate runs (scripts/qa.sh):
+#   ruff check .  +  python -m pytest -q
+#
+# Triggers:
+#   pull_request — every PR head, so authors see the full suite before queueing.
+#   merge_group  — the temporary merge commit GitHub builds for the merge
+#                  queue, so the queue tests the COMBINED result (PR + current
+#                  main) before landing it. This is what removes the manual
+#                  "update branch, re-run QA, re-label" treadmill: nobody has
+#                  to keep a branch up to date by hand.
+#
+# Setup mirrors the variants.yml full-build job (ubuntu-latest, Python 3.11,
+# apt ffmpeg — the apt build ships the drawtext filter, so the drawtext tests
+# run instead of skipping — and pip install -e ".[dev]").
+#
+# The check this produces is the job name: `full-suite`
+# (shown in the PR checks list as "full-suite / full-suite"). The main
+# ruleset should require `full-suite` once this lands; the label-posted
+# `qa/full-suite` commit status from muse-qa.yml can then be retired.
+name: full-suite
+on:
+  pull_request:
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  full-suite:
+    runs-on: ubuntu-latest
+    env: { OCV_CI_REGION: EU }
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: python -m pytest -q
