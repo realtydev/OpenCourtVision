@@ -23,6 +23,8 @@ def main(argv=None):
     backend = ap.add_mutually_exclusive_group()
     backend.add_argument("--tracknet-device", help="PyTorch device for the projected tracker")
     backend.add_argument("--tracknet-coreml-cache", help="local model export cache for the optional Core ML backend")
+    ap.add_argument("--tracknet-native-runtime", metavar="MANIFEST",
+                    help="use a locally built Apple Core ML runtime manifest")
     ap.add_argument("--projected-track-cache", help="reuse local model positions when rebuilding the same source moment")
     ap.add_argument("--offline-switch-recovery", action="store_true", default=None,
                     help="export offline flight repairs without changing projected camera steering")
@@ -36,7 +38,10 @@ def main(argv=None):
         value = getattr(A, key)
         if value is not None:
             cfg[key] = value
-    build(cfg, A.work, A.out, A.tracknet)
+    if A.tracknet_native_runtime:
+        build(cfg, A.work, A.out, A.tracknet, native_manifest=A.tracknet_native_runtime)
+    else:
+        build(cfg, A.work, A.out, A.tracknet)
 
 
 if __name__ == "__main__":

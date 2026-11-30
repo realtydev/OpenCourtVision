@@ -11,6 +11,7 @@ import os
 import pickle
 import subprocess
 import sys
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -150,7 +151,7 @@ def _write_weak_cache(path, detector_mtime, candidates):
             temp.unlink(missing_ok=True)
 
 
-def build(cfg, work, out=None, tracknet_dir=None):
+def build(cfg, work, out=None, tracknet_dir=None, *, native_manifest=None):
     src = os.path.abspath(cfg["source"])
     out = os.path.abspath(out or cfg["output"])
     if not cfg.get("plan_only"):
@@ -174,14 +175,25 @@ def build(cfg, work, out=None, tracknet_dir=None):
         raise ValueError(f"unknown reel ball tracker: {tracker!r}")
     weights = cfg.get("tracknet_weights")
     device, coreml_cache = cfg.get("tracknet_device"), cfg.get("tracknet_coreml_cache")
-    if device and coreml_cache:
-        raise ValueError("choose either a TrackNet device or a Core ML cache")
-    if tracker == "legacy" and any((weights, device, coreml_cache)):
+    if device and (coreml_cache or native_manifest):
+        raise ValueError("choose either a TrackNet device or a Core ML backend")
+    if tracker == "legacy" and any((weights, device, coreml_cache, native_manifest)):
         raise ValueError("TrackNetV3 weights and backend options require the projected tracker")
     projected_mode = tracker == "projected"
     split_tracking = bool(cfg.get("offline_switch_recovery"))
     if split_tracking and not projected_mode:
         raise ValueError("offline flight recovery requires the projected tracker")
+    native = None
+    if native_manifest is not None:
+        from ..ball._fixed_camera.native_coreml import NativeRuntime
+        from ..ball.tracknet3 import resolve_weights
+
+        try:
+            native = NativeRuntime(native_manifest, resolve_weights(weights))
+        except OSError as error:
+            if not coreml_cache:
+                raise
+            warnings.warn(f"native Core ML unavailable ({error}); using the configured Core ML cache", stacklevel=2)
     projected = None
     track_cache = None
     if cfg.get("projected_track_cache"):
@@ -189,7 +201,8 @@ def build(cfg, work, out=None, tracknet_dir=None):
             raise ValueError("projected_track_cache requires the projected tracker")
         from .projected_cache import ProjectedTrackCache
 
-        track_cache = ProjectedTrackCache(cfg["projected_track_cache"], src, weights, device, coreml_cache, hw)
+        track_cache = ProjectedTrackCache(cfg["projected_track_cache"], src, weights, device, coreml_cache, hw,
+                                          native_fingerprint=native.fingerprint if native else None)
     tn = ball.TrackNet(tracknet_dir) if tracknet_dir and not projected_mode else None
     aligned = projected_mode or bool(cfg.get("crop_trajectory"))
     frame_clock = {"aligned": True} if aligned else {}
@@ -213,7 +226,10 @@ def build(cfg, work, out=None, tracknet_dir=None):
         if projected is None:
             if worker is not None:
                 decoded = worker.submit(list, frames)
-            projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
+            if native is None:
+                projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
+            else:
+                projected = ProjectedBallTracker(native_runtime=native)
         frames = decoded.result() if decoded is not None else frames
         if not split_tracking:
             return projected.track(frames, FPS)

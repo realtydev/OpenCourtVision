@@ -1,0 +1,131 @@
+{
+  "protocol": {
+    "machine": "Apple M4",
+    "cache": "Prepared model exports, empty position cache",
+    "source_head": "d2f4043",
+    "samples": "Two clean alternating passes, processes run sequentially",
+    "model_format": "TrackNetV3 with identical FP16 Core ML full and detail models",
+    "encoder": "Same VideoToolbox settings for both arms"
+  },
+  "decoded_frames_verified": 1390,
+  "identical": [
+    "crop trajectories",
+    "camera commands",
+    "decoded video",
+    "decoded audio"
+  ],
+  "results": {
+    "stock": {
+      "repeat_totals_s": [
+        29.846740373934153,
+        26.837337957927957
+      ],
+      "median_total_s": 28.342039165931055
+    },
+    "native": {
+      "repeat_totals_s": [
+        22.622951916011516,
+        20.68057108396897
+      ],
+      "median_total_s": 21.651761499990243
+    }
+  },
+  "samples": [
+    {
+      "mode": "stock",
+      "clip": "match107",
+      "rep": 2,
+      "s": 11.329474165977444
+    },
+    {
+      "mode": "native",
+      "clip": "match107",
+      "rep": 2,
+      "s": 9.247809374995995
+    },
+    {
+      "mode": "native",
+      "clip": "match134",
+      "rep": 2,
+      "s": 4.168733667000197
+    },
+    {
+      "mode": "stock",
+      "clip": "match134",
+      "rep": 2,
+      "s": 5.805466290970799
+    },
+    {
+      "mode": "stock",
+      "clip": "match109",
+      "rep": 2,
+      "s": 5.943209999997634
+    },
+    {
+      "mode": "native",
+      "clip": "match109",
+      "rep": 2,
+      "s": 4.250102457997855
+    },
+    {
+      "mode": "native",
+      "clip": "match129",
+      "rep": 2,
+      "s": 4.956306416017469
+    },
+    {
+      "mode": "stock",
+      "clip": "match129",
+      "rep": 2,
+      "s": 6.768589916988276
+    },
+    {
+      "mode": "native",
+      "clip": "match107",
+      "rep": 3,
+      "s": 7.906571250001434
+    },
+    {
+      "mode": "stock",
+      "clip": "match107",
+      "rep": 3,
+      "s": 9.48022054095054
+    },
+    {
+      "mode": "stock",
+      "clip": "match134",
+      "rep": 3,
+      "s": 5.524522457970306
+    },
+    {
+      "mode": "native",
+      "clip": "match134",
+      "rep": 3,
+      "s": 4.015145834011491
+    },
+    {
+      "mode": "native",
+      "clip": "match109",
+      "rep": 3,
+      "s": 4.094975124986377
+    },
+    {
+      "mode": "stock",
+      "clip": "match109",
+      "rep": 3,
+      "s": 5.738759041996673
+    },
+    {
+      "mode": "stock",
+      "clip": "match129",
+      "rep": 3,
+      "s": 6.093835917010438
+    },
+    {
+      "mode": "native",
+      "clip": "match129",
+      "rep": 3,
+      "s": 4.663878874969669
+    }
+  ]
+}

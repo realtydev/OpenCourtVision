@@ -36,7 +36,7 @@ def _source_fingerprints():
 class ProjectedTrackCache:
     """Cache only model positions. Player analysis and camera decisions still run for each edit."""
 
-    def __init__(self, directory, source, weights, device, coreml_cache, hwaccel):
+    def __init__(self, directory, source, weights, device, coreml_cache, hwaccel, *, native_fingerprint=None):
         self.cache = StageCache(directory)
         self.source = Path(source)
         self.weights = Path(resolve_weights(weights))
@@ -44,10 +44,10 @@ class ProjectedTrackCache:
         executable = ffmpeg_bin()
         binary = Path(which(executable) or executable).resolve(strict=True)
         self.inputs = [file_fingerprint(path, full=True) for path in (self.source, self.weights)] + _source_fingerprints()
-        self.backend = dict(device=device, coreml=bool(coreml_cache), hwaccel=hwaccel,
+        self.backend = dict(device=device, coreml=bool(coreml_cache or native_fingerprint), hwaccel=hwaccel,
                             ffmpeg=(str(binary), binary.stat().st_mtime_ns), platform=platform.platform(),
                             opencv=cv2.__version__, numpy=np.__version__,
-                            inference=_version("coremltools") if coreml_cache else _version("torch"))
+                            inference=native_fingerprint or (_version("coremltools") if coreml_cache else _version("torch")))
 
     def _identity(self):
         return [(s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)

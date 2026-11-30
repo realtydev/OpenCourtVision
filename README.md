@@ -246,6 +246,23 @@ device. On macOS with `coremltools` installed, use `--tracknet-coreml-cache` to 
 store its model exports in a local directory. The equivalent JSON keys are `ball_tracker`, `tracknet_weights`,
 `tracknet_device`, and `tracknet_coreml_cache`. Player framing still takes over when the ball is lost.
 
+Apple Silicon users with an existing Core ML export cache can build the optional native runtime once from this
+checkout with the Swift toolchain. The command prints the path to a checksum-pinned manifest. Choose a new
+output directory on each build.
+
+```bash
+native_manifest=$(python -m scripts.build_native_tracknet --weights /path/to/TrackNet_best.pt \
+  --coreml-cache /path/to/coreml-cache --out work/native-tracknet)
+ocv-reel my_reel.json --work work/reel-projected --out exports/reel.mp4 \
+  --ball-tracker projected --tracknet-weights /path/to/TrackNet_best.pt \
+  --tracknet-native-runtime "$native_manifest"
+```
+
+Pass the manifest printed by your local build on the command line. It pins the helper and both compiled models
+to the selected checkpoint. Inference then runs in process using Apple's Core ML framework. Supplying
+`--tracknet-coreml-cache` alongside the native flag enables the Python Core ML backend if the native runtime
+is unavailable. A checksum mismatch stops the run.
+
 Projected runs write `crop_trajectory.json` in the work directory. Use `--crop-trajectory` (or
 `"crop_trajectory": true`) to collect the same data with the legacy tracker. Both modes sample analysis and
 rendering on the same constant-rate grid and read the source for detection. The file lists the source size,

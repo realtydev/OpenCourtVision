@@ -147,8 +147,13 @@ def run_recovery(variant, detector, detail, frames, fps, size):
 class ProjectedBallTracker:
     """Run the benchmarked projected-rebound variant on BGR video frames at source cadence."""
 
-    def __init__(self, weights=None, device=None, coreml_cache=None):
-        if coreml_cache is not None:
+    def __init__(self, weights=None, device=None, coreml_cache=None, *, native_runtime=None):
+        if native_runtime is not None:
+            from ._fixed_camera.native_coreml import NativeCoreMLTrackNet
+
+            self._detector = NativeCoreMLTrackNet(native_runtime, (W, H))
+            self._detail = NativeCoreMLTrackNet(native_runtime, DETAIL_SIZE)
+        elif coreml_cache is not None:
             from ._fixed_camera.coreml_tracknet import CoreMLTrackNet
 
             weights = resolve_weights(weights)
