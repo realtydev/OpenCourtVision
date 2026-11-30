@@ -27,6 +27,7 @@ CHECK = dict(
     ROLL_DEG=4.0,           # horizon roll above this -> level the phone
     ELEV_MIN_DEG=3.5,       # viewing elevation at the far baseline below this -> phone too low (17 Oct setup: 5.3-5.6 deg)
     ZONE_X=(-4.0, COURT_W + 4.0), ZONE_Y=(-6.5, COURT_L + 6.5),   # play zone for counting players
+    PLAYER_COURT_MARGIN_M=None,  # opt-in calibrated boundary in court metres
     BENCH=(0.5, 3.0),       # not a player: > 0.5 m outside a sideline and within 3 m of the net (courtside benches;
                             # 17 Oct had people sitting there all match, counted as a near "team" before this)
     WINDOW=20,              # live: frames in the team-presence window (2 s at 10 Hz)
@@ -174,15 +175,51 @@ def _boxes(boxes):
     return b[np.isfinite(b[:, :4]).all(1)]
 
 
+def player_court_zone(margin_m):
+    """Ground-plane bounds with the same run-off margin on all sides."""
+    if not np.isfinite(margin_m) or margin_m < 0:
+        raise ValueError("player court margin must be finite and nonnegative")
+    return (-margin_m, COURT_W + margin_m), (-margin_m, COURT_L + margin_m)
+
+
+def _project_player_feet(H, boxes):
+    feet = np.c_[(boxes[:, 0] + boxes[:, 2]) / 2, boxes[:, 3]]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return _proj(np.linalg.inv(normalise_H(H)), feet)
+
+
+def _in_calibrated_player_zone(boxes, xy, depth, bounds):
+    (left, right), (near, far) = bounds
+    x, y = xy.T
+    # Preserve inclusive thresholds despite homography round-trip error.
+    eps = 1e-9
+    return ((boxes[:, 0] < boxes[:, 2]) & (boxes[:, 1] < boxes[:, 3]) & (depth > 0)
+            & (left - eps <= x) & (x <= right + eps) & (near - eps <= y) & (y <= far + eps))
+
+
+def filter_player_boxes(H, boxes, *, margin_m):
+    """Keep boxes whose bottom centre maps to the calibrated court and run-off."""
+    bounds = player_court_zone(margin_m)
+    b = _boxes(boxes)
+    if not len(b):
+        return b
+    c, w = _project_player_feet(H, b)
+    return b[_in_calibrated_player_zone(b, c, w, bounds)]
+
+
 def players_by_side(H, boxes, p=None):
-    """Count people whose feet (box bottom centre) stand in the play zone, per half. boxes: (N, >=4) x0,y0,x1,y1[,conf]."""
+    """Count people whose feet stand in the selected play zone, per half."""
     p = {**CHECK, **(p or {})}
     b = _boxes(boxes)
-    if not len(b): return dict(near=0, far=0)
-    feet = np.c_[(b[:, 0] + b[:, 2]) / 2, b[:, 3]]
-    Hi = np.linalg.inv(normalise_H(H))
-    c, w = _proj(Hi, feet)
-    ok = (w != 0) & (c[:, 0] >= p["ZONE_X"][0]) & (c[:, 0] <= p["ZONE_X"][1]) & (c[:, 1] >= p["ZONE_Y"][0]) & (c[:, 1] <= p["ZONE_Y"][1])
+    margin_m = p["PLAYER_COURT_MARGIN_M"]
+    bounds = None if margin_m is None else player_court_zone(margin_m)
+    if not len(b):
+        return dict(near=0, far=0)
+    c, w = _project_player_feet(H, b)
+    if bounds is None:
+        ok = (w != 0) & (c[:, 0] >= p["ZONE_X"][0]) & (c[:, 0] <= p["ZONE_X"][1]) & (c[:, 1] >= p["ZONE_Y"][0]) & (c[:, 1] <= p["ZONE_Y"][1])
+    else:
+        ok = _in_calibrated_player_zone(b, c, w, bounds)
     bench = ((c[:, 0] < -p["BENCH"][0]) | (c[:, 0] > COURT_W + p["BENCH"][0])) & (np.abs(c[:, 1] - NET_Y) < p["BENCH"][1])
     ok &= ~bench
     return dict(near=int((ok & (c[:, 1] < NET_Y)).sum()), far=int((ok & (c[:, 1] >= NET_Y)).sum()))

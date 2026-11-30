@@ -130,6 +130,7 @@ def court_view_from_video(
     observe: Callable[[float, np.ndarray], CourtSample] | None = None,
     detect_balls: BallDetector | None = None,
     detect_players: PlayerDetector | None = None,
+    player_court_margin_m: float | None = None,
 ):
     """Make one CourtView from an already-undistorted video and one source window.
 
@@ -152,7 +153,8 @@ def court_view_from_video(
     outside the selected active-play window or when inference was skipped.
     Leave observe's player_boxes_px unset when using this callback. Invalid
     box geometry is dropped. Both detectors share the same color decode,
-    which buffers three bytes per pixel instead of one.
+    which buffers three bytes per pixel instead of one. Optionally set
+    player_court_margin_m for calibrated player counting during reconstruction.
 
     max_samples bounds the buffered output. Longer sections require an explicit
     larger limit or a shorter window. Presentation times still need an
@@ -211,4 +213,4 @@ def court_view_from_video(
             sample = replace(sample, player_boxes_px=_player_boxes(boxes))
         samples.append(sample)
     return CourtView(tuple(samples), proxies, intrinsics, image_size, offset_s, support_layout,
-                     auto_initialize=auto_initialize)
+                     auto_initialize=auto_initialize, player_court_margin_m=player_court_margin_m)
