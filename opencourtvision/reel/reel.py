@@ -486,8 +486,11 @@ def build(cfg, work, out=None, tracknet_dir=None):
         fc.append("[cv]" + (",".join(txt) if txt else "null") + "[ov]")
         o = f"seg_{k:02d}_{name}.mov"
         hwa = ["-hwaccel", hw] if hw else []
+        # Reconfiguring the per-frame zoom with a full filter thread pool costs more on Apple VideoToolbox.
+        filter_threads = (["-filter_complex_threads", "2"]
+                          if projected_mode and not wide and is_macos() and vcodec == "h264_videotoolbox" else [])
         subprocess.run([*render_prefix, "-nostdin", "-loglevel", "error", "-y", *hwa, "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", src,
-                        "-filter_complex", ";".join(fc), "-map", "[ov]", "-map", "[ca]", "-r", str(FPS), "-c:v", vcodec, "-b:v", "13M", "-maxrate", "16M",
+                        *filter_threads, "-filter_complex", ";".join(fc), "-map", "[ov]", "-map", "[ca]", "-r", str(FPS), "-c:v", vcodec, "-b:v", "13M", "-maxrate", "16M",
                         "-bufsize", "26M", "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", "-ar", "48000", o], check=True, cwd=work)
         segs.append(o)
         print(name, stats[name], flush=True)

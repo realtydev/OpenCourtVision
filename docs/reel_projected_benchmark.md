@@ -108,3 +108,5 @@ A second group was selected before viewing tracker output. Exact positions and c
 | match25 singles, low angle | 70.97% | 36/44 |
 
 The fixed-camera pilot and holdout retained the same scored positions and bounce predictions. Prefetching analysis frames during first model startup reduced the median for the paired four-clip first-render panel from 28.5 to 26.8 seconds, with identical crop trajectories in the prefetch comparison. First render still takes longer than legacy.
+
+On Apple M4, limiting the projected VideoToolbox crop filters to two threads lowered the median combined segment and mux time from 8.67 to 8.53 seconds over three alternating repeats on the same four clips. Decoded video and audio hashes matched. That run isolated the renderer with the same camera commands and encoder settings. The first-pass tracking and render speed gap remains open.
