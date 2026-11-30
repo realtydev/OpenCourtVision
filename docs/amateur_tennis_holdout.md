@@ -298,3 +298,42 @@ shows the number of matches with a denominator in both arms and the number
 of valid draws. A draw without a denominator is excluded. Intervals are null
 with fewer than two such matches or two valid draws. Treat intervals from a
 small pilot as descriptive. [Paired bootstrap documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html)
+
+## Export native tracker predictions
+
+Convert a completed tracker run to the scorer's prediction JSON.
+
+```sh
+python -m benchmarks.export_amateur_holdout_predictions \
+  examples/amateur_tennis_holdout/manifest.synthetic.json \
+  examples/amateur_tennis_holdout/tracks.synthetic.json \
+  --decoded-index examples/amateur_tennis_holdout/decoded.synthetic.json \
+  --split development > /tmp/ocv-predictions.json
+```
+
+In the scoring command, use that output in place of the example prediction
+JSON. The exporter takes precomputed results. For the native HeatNet path,
+call `track_native(..., include_raw=True)` to get `raw_pos` alongside the
+fitted `pos`, `conf`, and `events`. The strongest raw candidate is selected
+before trajectory fitting. Fitted coordinates with confidence 1 are
+inlier-backed. Coordinates with confidence 0.6 are model-filled. Missing
+positions yield no observation. Serialize missing pixel pairs as JSON
+`null`. The Python API also accepts the tracker's NaN pairs.
+
+The tracker input uses `ocv.amateur_tennis_holdout_tracks.v1`, the manifest
+`dataset_revision`, and one row per selected window. Supply the actual
+decoded context `pts`, `time_base`, `media_zero_pts`, and asset `sha256`.
+Optional tracker `times_s` are checked against the same source clock.
+Each position and confidence array follows the full context order.
+The exporter compares the context ticks with the validated decoded index
+and writes ball observations only inside the half-open scoring interval.
+
+A predicted bounce or contact can use an integer `pts`, a native row
+index `k` relative to the context, or source media seconds `t`. Use one
+time field per event. Fractional frame indices are interpolated between
+the actual neighbouring presentation ticks. Seconds and fractional
+indices are rounded to the nearest tick, with ties to even. Predictions
+outside the scoring interval are omitted. Unbracketed frame indices and
+tracker break events supply no prediction. Native tracker hits export as
+contacts. This conversion uses scoring bounds and leaves review and
+uncertainty masking to the scorer.
