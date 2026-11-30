@@ -22,6 +22,7 @@ HIDDEN = [
     "opencourtvision.cli.pose",
     "opencourtvision.cli.swingcut",
     "opencourtvision.cli.match_start",
+    "opencourtvision.cli.serve_attempts",
     "opencourtvision.cli.reel",
     "opencourtvision.cli.ui",
     "opencourtvision.importers.swingvision",

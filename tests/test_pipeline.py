@@ -1,4 +1,5 @@
 import argparse
+import csv
 import json
 import os
 import subprocess
@@ -84,3 +85,25 @@ def test_match_mode_without_final_runs_and_withholds_measured_final(clips, tmp_p
     assert os.path.exists(os.path.join(work, "segments.csv"))
     assert "winner" in open(os.path.join(work, "segments.csv")).readline()
     assert os.path.exists(os.path.join(work, "swingcut_report.json"))
+    assert "serve_positions" not in rep
+    assert open(os.path.join(work, "score_timeline.csv")).readline().strip().endswith(",flag")
+
+
+def test_player_tracks_add_server_and_side_to_the_score_timeline(clips, tmp_path):
+    """Opt-in --player-tracks: A set next to the centre mark on the near deuce half, B wide on the far deuce half."""
+    video = clips["match_sim"]["mp4"]
+    centre = 10.97 / 2
+    frames = [{"t_s": i / 2, "players": {"A": {"court_xy": [centre + 0.8, -0.3]},
+                                         "B": {"court_xy": [centre - 3.2, 24.5]}}}
+              for i in range(int(duration(video) * 2) + 1)]
+    tracks = tmp_path / "tracks.json"
+    tracks.write_text(json.dumps(frames), encoding="utf-8")
+    work = str(tmp_path / "work")
+    rep = run(add_arguments(argparse.ArgumentParser()).parse_args([video, "--work", work, "--player-tracks", str(tracks)]))
+    serves = rep["serve_positions"]
+    assert len(serves) == rep["checks"]["segments"] > 0
+    assert all((s["server"], s["side"], s["ends"]) == ("A", "deuce", 0) for s in serves)
+    with open(os.path.join(work, "score_timeline.csv")) as fh:
+        rows = list(csv.DictReader(fh))
+    assert len(rows) == len(serves)
+    assert {(r["server"], r["serve_side"]) for r in rows} == {("A", "deuce")}

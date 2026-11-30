@@ -121,6 +121,8 @@ const state = {
   points: [],        // from GET /points: {id, first_hit, last_hit, winner, winner_confidence, favorite}
   labels: null,      // ocv.point_labels.v1 doc (in-memory working copy)
   labelsLoaded: false,
+  labelsError: false, // saved labels exist but could not be read — editing/saving disabled
+  dirtyLabelPoints: {}, // label point indexes edited this session (a save merges only these)
   selectedIdx: -1,   // index into state.points / state.labels.points
   jobId: null,
   jobTimer: null,
@@ -227,6 +229,8 @@ async function selectMatch(matchId) {
   state.selectedIdx = -1;
   state.labels = null;
   state.labelsLoaded = false;
+  state.labelsError = false;
+  state.dirtyLabelPoints = {};
   state.dirty = false;
   stopJobPolling();
   $("jobStatus").hidden = true;
@@ -589,25 +593,50 @@ function buildLabelsFromPoints() {
   };
 }
 
+// Fields Match Review owns on a label point. A save merges only these,
+// and only for the points edited this session, onto the server's current
+// document — everything else keeps the server's values, so edits saved
+// through other surfaces (e.g. the Trainer) after this page loaded are
+// never reverted by a Match Review save.
+const REVIEW_LABEL_FIELDS = ["start", "end", "kind", "side", "notes", "winner", "winner_src", "favorite"];
+
 async function loadLabels() {
   if (!state.matchId) return;
+  state.labelsError = false;
+  state.dirtyLabelPoints = {};
   try {
     const data = await apiGet("/api/matches/" + encodeURIComponent(state.matchId) + "/labels");
-    state.labels = data;
-    state.labelsLoaded = true;
-    setStatus($("labelsStatus"), data ? "Labels loaded." : "", "info");
+    if (!data || !Array.isArray(data.points)) {
+      // A stored document that does not parse as a labels doc: never
+      // invent a replacement for it — the next save would silently
+      // erase the real labels. Disable editing for this match instead.
+      state.labels = null;
+      state.labelsLoaded = false;
+      state.labelsError = true;
+      setStatus($("labelsStatus"), "Could not load labels — the saved labels for this match could not be read, so editing is disabled to keep them from being overwritten. Reload the match to retry.", "error");
+    } else {
+      state.labels = data;
+      state.labelsLoaded = true;
+      setStatus($("labelsStatus"), "Labels loaded.", "info");
+    }
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
+      // The server reports no saved labels for this match, so starting
+      // a fresh document from the detected points is the intended flow.
       state.labels = buildLabelsFromPoints();
       state.labelsLoaded = false;
       setStatus($("labelsStatus"), "No labels yet — a new label set was started from the detected points. Save to keep it.", "info");
     } else {
-      state.labels = buildLabelsFromPoints();
+      // A failed read (network error, 500, …) must not be mistaken for
+      // "no labels yet": synthesized defaults here would let the next
+      // save overwrite labels that really are on the server.
+      state.labels = null;
       state.labelsLoaded = false;
-      setStatus($("labelsStatus"), "Could not load labels (" + err.message + ") — editing a fresh copy from the detected points.", "error");
+      state.labelsError = true;
+      setStatus($("labelsStatus"), "Could not load labels (" + err.message + ") — editing is disabled so the saved labels are not overwritten. Reload the match to retry.", "error");
     }
   }
-  $("saveLabelsBtn").disabled = !state.matchId;
+  $("saveLabelsBtn").disabled = !state.matchId || state.labelsError;
   $("exportLabelsBtn").disabled = !state.matchId;
   syncReviewPanel();
 }
@@ -628,6 +657,7 @@ function syncReviewFromInputs() {
   lp.side = $("reviewSide").value === "" ? null : $("reviewSide").value;
   lp.notes = $("reviewNotes").value || "";
   state.dirty = true;
+  state.dirtyLabelPoints[state.selectedIdx] = true;
 }
 
 function syncReviewPanel() {
@@ -677,6 +707,7 @@ function setWinner(winner) {
   lp.winner = winner;
   if (winner === null) lp.winner_src = null;
   state.dirty = true;
+  state.dirtyLabelPoints[state.selectedIdx] = true;
   setWinnerButtons(winner);
   // Keep the points list in sync (display only; server copy updates on save/reload).
   if (state.points[state.selectedIdx]) state.points[state.selectedIdx].winner = winner;
@@ -691,6 +722,7 @@ function toggleFavorite() {
   lp.favorite = !lp.favorite;
   if (state.points[state.selectedIdx]) state.points[state.selectedIdx].favorite = lp.favorite;
   state.dirty = true;
+  state.dirtyLabelPoints[state.selectedIdx] = true;
   setFavButton(!!lp.favorite);
   renderPoints();
   setStatus($("labelsStatus"), "Edited — save labels to keep the change.", "info");
@@ -704,6 +736,7 @@ function acceptSuggestion() {
     lp.winner = p.winner;
     lp.winner_src = "user";
     state.dirty = true;
+    state.dirtyLabelPoints[state.selectedIdx] = true;
     syncReviewPanel();
     setStatus($("labelsStatus"), "Suggestion accepted — save labels to keep it.", "ok");
     return true;
@@ -717,6 +750,7 @@ function markReviewed() {
   syncReviewFromInputs();
   if (lp.winner !== null && lp.winner !== undefined) lp.winner_src = "user";
   state.dirty = true;
+  state.dirtyLabelPoints[state.selectedIdx] = true;
   syncReviewPanel();
   setStatus($("labelsStatus"), "Marked reviewed (winner_src=user) — save labels to keep it.", "ok");
   // Review loop: move on to the next point so a pass through the match is one key per point.
@@ -726,15 +760,55 @@ function markReviewed() {
 }
 
 async function saveLabels() {
-  if (!state.matchId || !state.labels) return;
+  if (!state.matchId) return;
+  if (state.labelsError || !state.labels) {
+    setStatus($("labelsStatus"), "This match's saved labels could not be loaded, so saving is disabled for it — reload the match to retry.", "error");
+    return;
+  }
   syncReviewFromInputs();
+  const path = "/api/matches/" + encodeURIComponent(state.matchId) + "/labels";
   setStatus($("labelsStatus"), "Saving…", "info");
+  // Re-read the server's current document before saving. The cached
+  // copy goes stale whenever labels are saved elsewhere (e.g. the
+  // Trainer) after this page loaded, and posting it would silently
+  // revert those edits. Merge only the fields Match Review owns
+  // (REVIEW_LABEL_FIELDS) for the points edited this session onto the
+  // fresh document; everything else keeps the server's values.
+  let fresh = null;
   try {
-    const data = await apiPostJson(
-      "/api/matches/" + encodeURIComponent(state.matchId) + "/labels",
-      state.labels
-    );
+    fresh = await apiGet(path);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      fresh = null; // nothing saved yet — post our document as-is
+    } else {
+      setStatus($("labelsStatus"), "Save failed: could not re-check the saved labels (" + err.message + ") — nothing was overwritten.", "error");
+      return;
+    }
+  }
+  let doc = state.labels;
+  if (fresh !== null) {
+    if (!fresh || !Array.isArray(fresh.points)) {
+      setStatus($("labelsStatus"), "Save failed: the saved labels for this match could not be read back — nothing was overwritten. Reload the match and try again.", "error");
+      return;
+    }
+    doc = fresh;
+    Object.keys(state.dirtyLabelPoints).forEach(function (k) {
+      const i = Number(k);
+      const mine = state.labels.points[i];
+      if (!mine) return;
+      const cur = doc.points[i];
+      if (cur) {
+        REVIEW_LABEL_FIELDS.forEach(function (f) { cur[f] = mine[f]; });
+      } else {
+        doc.points[i] = mine;
+      }
+    });
+  }
+  try {
+    const data = await apiPostJson(path, doc);
+    state.labels = doc;
     state.dirty = false;
+    state.dirtyLabelPoints = {};
     state.labelsLoaded = true;
     setStatus($("labelsStatus"), "Labels saved" + (data && data.path ? " to " + data.path : "") + ".", "ok");
   } catch (err) {
@@ -960,6 +1034,7 @@ function setBoundToPlayhead(which) {
     $("reviewEnd").value = lp.end;
   }
   state.dirty = true;
+  state.dirtyLabelPoints[state.selectedIdx] = true;
   setStatus($("labelsStatus"), "Point " + (state.selectedIdx + 1) + " " + which + " set to " + fmtTime(t) + " — save labels to keep it.", "info");
 }
 

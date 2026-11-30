@@ -1,8 +1,8 @@
-"""ocv: umbrella command. `ocv eval ...`, `ocv pose ...`, `ocv swingcut ...`, `ocv match-start ...`, `ocv reel ...`, `ocv sv-audit ...`, `ocv highlights ...`, `ocv ui ...`, `ocv stages`."""
+"""ocv: umbrella command. `ocv eval ...`, `ocv pose ...`, `ocv swingcut ...`, `ocv match-start ...`, `ocv reel ...`, `ocv sv-audit ...`, `ocv highlights ...`, `ocv serve-attempts ...`, `ocv ui ...`, `ocv stages`."""
 import sys
 
 COMMANDS = {"eval": "eval", "pose": "pose", "swingcut": "swingcut", "match-start": "match_start", "reel": "reel", "sv-audit": "opencourtvision.importers.swingvision",
-            "highlights": "opencourtvision.story.highlight",
+            "highlights": "opencourtvision.story.highlight", "serve-attempts": "serve_attempts",
             "ui": "ui"}
 
 
