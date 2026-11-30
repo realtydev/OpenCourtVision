@@ -23,7 +23,9 @@ from .labels import probe_fps, save_labels, to_event_export
 from .store import MAX_UPLOAD_BYTES, MatchStore
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-STATIC_ALLOW = {"app.js": "text/javascript; charset=utf-8", "tokens.css": "text/css; charset=utf-8"}
+STATIC_ALLOW = {"app.js": "text/javascript; charset=utf-8",
+                "pages.js": "text/javascript; charset=utf-8",
+                "tokens.css": "text/css; charset=utf-8"}
 CHUNK = 1 << 20
 MAX_JSON_BYTES = 10 * 1024 * 1024
 MAX_LABELS_BYTES = 50 * 1024 * 1024
@@ -231,6 +233,20 @@ def make_handler(store, runner, static_dir, ai_hook):
                 return self._send(200, {"ok": True})
             if parts == ["api", "ai", "status"]:
                 return self._send(200, ai_hook.status())
+            if parts == ["api", "status"]:
+                return self._send(200, {
+                    "ok": True,
+                    "data_dir": store.data_dir,
+                    "engine": runner.default_engine,
+                    "matches": len(store.list()),
+                    "ai": ai_hook.status(),
+                })
+            if parts == ["api", "highlights"]:
+                return self._send(200, self._agg_highlights())
+            if parts == ["api", "trainer-queue"]:
+                return self._send(200, self._agg_queue())
+            if parts == ["api", "skills"]:
+                return self._send(200, self._agg_skills())
             if parts == ["api", "matches"]:
                 return self._send(200, [self._summary(m) for m in store.list()])
             if len(parts) >= 3 and parts[0] == "api" and parts[1] == "matches":
@@ -352,11 +368,129 @@ def make_handler(store, runner, static_dir, ai_hook):
                 return self._send(200, job)
             return self._err(404, "not found")
 
+        # -- page aggregates (Library / Highlights / Trainer / Skills) --------
+        def _all_results(self):
+            """Yield (match, result dict) for every match with a result.json."""
+            for match in store.list():
+                result = self._load_result(match)
+                if result is not None:
+                    yield match, result
+
+        def _agg_highlights(self):
+            """Clips + reel plans across matches. Empty lists when nothing exists yet."""
+            out = {"matches": [], "total_clips": 0, "total_reel_clips": 0}
+            for match, result in self._all_results():
+                clips = result.get("clips") or []
+                reel = result.get("reel_plan")
+                reel_clips = 0
+                if isinstance(reel, dict) and isinstance(reel.get("clips"), list):
+                    reel_clips = len(reel["clips"])
+                out["matches"].append({
+                    "match_id": match["id"],
+                    "name": match.get("name") or match["id"],
+                    "clips": clips,
+                    "reel_plan": reel,
+                    "reel_clips": reel_clips,
+                })
+                out["total_clips"] += len(clips)
+                out["total_reel_clips"] += reel_clips
+            return out
+
+        def _agg_queue(self):
+            """Uncertain-call fix queue across matches (web-beta queue-card, ported)."""
+            items = []
+            for match, result in self._all_results():
+                for item in result.get("uncertain_queue") or []:
+                    entry = dict(item) if isinstance(item, dict) else {"value": item}
+                    entry["match_id"] = match["id"]
+                    entry["match_name"] = match.get("name") or match["id"]
+                    items.append(entry)
+            return {"items": items, "total": len(items)}
+
+        def _agg_skills(self):
+            """Measured-only aggregates. Only counts/durations the engine wrote to
+            result.json are reported; anything else is listed under not_measured
+            and never shown as a number."""
+            totals = {
+                "matches_analyzed": 0,
+                "total_points": 0,
+                "winners": {"A": 0, "B": 0, "unsure": 0},
+                "favorites": 0,
+                "verified_points": 0,
+                "timeline_points": 0,
+                "uncertain_remaining": 0,
+                "labels_confirmed": 0,
+                "longest_rally_hits": None,
+                "longest_rally_seconds": None,
+                "per_match": [],
+            }
+            for match, result in self._all_results():
+                points = result.get("points") or []
+                timeline = result.get("score_timeline") or []
+                queue = result.get("uncertain_queue") or []
+                winners = {"A": 0, "B": 0, "unsure": 0}
+                favorites = 0
+                longest_hits = None
+                longest_seconds = None
+                for p in points:
+                    w = p.get("winner")
+                    winners["A" if w == "A" else "B" if w == "B" else "unsure"] += 1
+                    if p.get("favorite"):
+                        favorites += 1
+                    hits = p.get("hits")
+                    if isinstance(hits, (int, float)):
+                        longest_hits = hits if longest_hits is None else max(longest_hits, hits)
+                    start = p.get("first_hit", p.get("start"))
+                    end = p.get("last_hit", p.get("end"))
+                    if (isinstance(start, (int, float)) and isinstance(end, (int, float))
+                            and end >= start):
+                        dur = end - start
+                        longest_seconds = dur if longest_seconds is None else max(longest_seconds, dur)
+                verified = sum(1 for row in timeline
+                               if isinstance(row, dict) and row.get("verified"))
+                totals["matches_analyzed"] += 1
+                totals["total_points"] += len(points)
+                for k in winners:
+                    totals["winners"][k] += winners[k]
+                totals["favorites"] += favorites
+                totals["verified_points"] += verified
+                totals["timeline_points"] += len(timeline)
+                totals["uncertain_remaining"] += len(queue)
+                totals["labels_confirmed"] += match.get("labels_confirmed") or 0
+                if longest_hits is not None:
+                    cur = totals["longest_rally_hits"]
+                    totals["longest_rally_hits"] = longest_hits if cur is None else max(cur, longest_hits)
+                if longest_seconds is not None:
+                    cur = totals["longest_rally_seconds"]
+                    totals["longest_rally_seconds"] = longest_seconds if cur is None else max(cur, longest_seconds)
+                totals["per_match"].append({
+                    "match_id": match["id"],
+                    "name": match.get("name") or match["id"],
+                    "points": len(points),
+                    "winners": winners,
+                    "favorites": favorites,
+                    "verified": verified,
+                    "timeline_points": len(timeline),
+                    "uncertain": len(queue),
+                    "longest_rally_hits": longest_hits,
+                    "longest_rally_seconds": longest_seconds,
+                })
+            totals["measured_from"] = ["result.json: points, score_timeline, uncertain_queue, clips"]
+            totals["not_measured"] = ["serve speed", "shot mix", "player movement",
+                                      "rally winners by shot type"]
+            return totals
+
         # -- match create / helpers -----------------------------------------
         def _summary(self, match):
-            return {k: match.get(k) for k in
-                    ("id", "name", "video_name", "source_kind", "status", "created",
-                     "duration", "n_points", "final_score", "labels_confirmed")}
+            out = {k: match.get(k) for k in
+                   ("id", "name", "video_name", "source_kind", "status", "created",
+                    "duration", "n_points", "final_score", "labels_confirmed")}
+            result = self._load_result(match)
+            if result is not None:
+                teams = (result.get("meta") or {}).get("teams")
+                if teams:
+                    out["teams"] = teams
+            return out
 
         def _detail(self, match):
             out = self._summary(match)

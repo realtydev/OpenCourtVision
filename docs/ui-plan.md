@@ -20,6 +20,14 @@ Tennis, padel, and pickleball from the start — padel and pickleball are in sco
 - **Scoring differs:** padel scoring is tennis-like; pickleball scoring differs from tennis.
 - **Existing work counts:** the pickleball court-geometry work (issues #150–153) is part of this.
 
+## Sports expansion
+
+The engine is built sport-agnostic: a shared core (segment video into points, track ball and players, score, cut highlights) plus a per-sport definition layer (court geometry, scoring rules, label schema). Tennis, padel, and pickleball are the first three sport definitions — no tennis assumptions hard-coded into the core.
+
+Next candidates after those three: badminton, squash, and table tennis — same point-and-rally structure, same single fixed camera.
+
+Later: team court sports, volleyball included — a bigger step (more players, different camera angles, different scoring), so later-phase, not in the first expansion wave.
+
 OCV should feel like a modern coaching partner, not a research tool with a form around it.
 
 - A **coach-style assistant** you can ask about your match. Answers are grounded in that match's events and stats, and they cite points with timestamps so you can jump to the rally.
@@ -110,7 +118,7 @@ These are starting points and flow references, not a mandate to clone the old in
 
 ## Platforms
 
-Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Later, low priority: **Wear OS, Garmin, and Huawei watches** (item 7 below). Order of work:
+v1 covers **Mac, Windows, Linux, iPhone, Android, Apple Watch, and other wearables** — all platforms from the start. Order of work:
 
 1. **`ocv ui` — local web UI on Mac, Windows, and Linux.** Bind `127.0.0.1` by default. Use `pathlib`, a portable `ffmpeg` lookup, and no OS-specific paths. This is the foundation.
 2. **Responsive, installable PWA** so a phone on the same network can open the UI (a fast path to iPhone and Android). Default bind stays loopback; same-network access is an explicit opt-in later.
@@ -118,13 +126,17 @@ Wanted: **Mac, Windows, Linux, iPhone, Android, and Apple Watch.** Later, low pr
 4. **Native iPhone** from the shared SwiftUI code. Apple signing for iPhone and Watch builds is still being arranged.
 5. **Android** by wrapping the web UI (Capacitor or Trusted Web Activity, MIT/Apache licences only), unless a native app is later justified.
 6. **Optional later:** a Tauri desktop wrapper around `ocv ui` (permissive licence only).
-7. **Later, low priority — more watches:** **Wear OS** (Samsung Galaxy Watch, Pixel Watch, OnePlus, Xiaomi — one Wear OS app covers them) as the next watch target after Apple Watch; **Garmin** (Fenix / Forerunner / Venu, via Connect IQ) for the sports crowd — Garmin works with both iPhone and Android. **Huawei** (HarmonyOS watches, popular in China): the Chinese market is in scope, but Huawei distribution and signing are a separate question to resolve later, not something to over-promise now.
+7. **Other wearables in v1 scope:** **Wear OS** (Samsung Galaxy Watch, Pixel Watch, OnePlus, Xiaomi — one Wear OS app covers them); **Garmin** (Fenix / Forerunner / Venu, via Connect IQ) for the sports crowd — Garmin works with both iPhone and Android. **Huawei** (HarmonyOS watches, popular in China): the Chinese market is in scope, but Huawei distribution and signing are a separate question to resolve, not something to over-promise now.
 
 **Compute floor (constraint, not a decision):** local on-device processing implies a minimum compute level for supported devices — the same trade-off SwingVision hit, whose Android support waited until the compute was there (iPhone back to the 11). No exact floor is set here; it gets set when each platform is built.
 
+**Watch live preview:** the watch app shows a live preview of the court to help with optimal camera alignment — the player checks the framing on their wrist while setting the camera up, instead of walking back and forth to the phone.
+
+**Packaging:** v1 ships as a proper installer (app download) for desktop and through the app stores for mobile and wearables — not PyPI-first. The Python package stays for developers; non-developers install the app.
+
 ## Phases
 
-1. **Foundation (`ocv ui`).** Drag-and-drop or file-picker import; auto-run the existing local pipeline with progress; phone capture — an easy way to connect a phone to the computer and sync video to the desktop for processing (record on the phone, process on the bigger machine; local network, cable, or app pairing — mechanism not picked yet), because the desktop has the compute the phone may not; point-review trainer (scrub, correct start/end, winner, score, labels); scoring mode per match — manual or AI-assisted — and favourite stars on points; save `ocv.point_labels.v1` and a `labels/` event-schema export for `ocv eval` and training; score timeline and points list; optional highlights hook. Clean APIs so AI features can slot in. A thin, stubbed, off-by-default AI hook (no model, no keys, no network required). Cheap gamification hooks (favourites; local match and label counts). Camera mounts in two paths to make "press record" easy — buy a mount via affiliates (Amazon sells padel mounts too, a concrete affiliate example), or download and print a free 3D-printable mount design (those designs can use household items like rubber bands as part of the design, e.g. as the grip/attachment); for padel, suction cups from a hardware store also work as a mount — they stick to the glass walls. No specific mount designed here. Design tokens / theming. Responsive layout. Brand: OCV.
+1. **Foundation (`ocv ui`).** Drag-and-drop or file-picker import; auto-run the existing local pipeline with progress; phone capture — an easy way to connect a phone to the computer and sync video to the desktop for processing (record on the phone, process on the bigger machine; local network, cable, or app pairing — mechanism not picked yet), because the desktop has the compute the phone may not; point-review trainer (scrub, correct start/end, winner, score, labels); scoring mode per match — manual or AI-assisted — and favourite stars on points; save `ocv.point_labels.v1` and a `labels/` event-schema export for `ocv eval` and training; score timeline and points list; optional highlights hook. Clean APIs so AI features can slot in. A thin, stubbed, off-by-default AI hook (no model, no keys, no network required). Cheap gamification hooks (favourites; local match and label counts). Camera mounts in two paths to make "press record" easy — buy a mount via affiliates (Amazon sells padel mounts too, a concrete affiliate example), or download and print a free 3D-printable mount design (those designs can use household items like rubber bands as part of the design, e.g. as the grip/attachment); for padel, suction cups from a hardware store also work as a mount — they stick to the glass walls. No specific mount designed here. Gimbal support for recording is a planned capture capability — stabilized footage from a phone gimbal improves tracking quality, and longer-term the app could drive the gimbal to follow the action. No SDK picked, no specific gimbal named here. Design tokens / theming. Responsive layout. Brand: OCV.
 2. **AI-native coach, insights, and search.** The assistant, automatic post-match insights, and natural-language point search. LLM access uses a pluggable provider interface. The default is local, free, and opt-in (for example Ollama or another local model). A user may optionally supply their own API key for a remote provider. Search uses local embeddings. All of this is optional. The core stays usable offline with AI off. No paid service is required. No keys in the repo.
 3. **Richer match review and installable PWA.** Reel player, best-points list, one-tap correction queue, sport switcher; PWA / same-network access behind an explicit flag.
 4. **Skills dashboard and rewards.** "Your game" stats, weekly focus, week streak, badges (First match, 10 matches, Trusted labeller, long rally, Clip of the Week, Most improved). Local-first. No invented "power" ratings. No paid upsell.
@@ -142,6 +154,8 @@ Training-data contribution: planned. By default, contributed or corrected labels
 Users choose how a match is scored: **manual scoring** (they keep the score themselves, point by point) or **AI scoring** (the engine scores and they correct it). Either way they can mark **favourite points**.
 
 Manual corrections and favourites are the learning signal: they feed highlight ranking (which points are worth surfacing) and scoring calibration (where the engine gets the score wrong), so the app picks better highlights and scores better over time. This builds on what already exists — point review and correction, the score lock, and favourite stars in the labeler.
+
+**Blind scoring (how the engine scores without relying on calls):** the server's position is the biggest, steadiest marker — server on the deuce side means an even point in the game, ad side means an odd point. Side changes (changeovers) are unreliable, players sometimes don't switch, and players sometimes misremember the in-game score. Worst case the system still guarantees an accurate **set** score; the game score is best-effort. **Score callouts reflect what the players believe:** the shown score is the believed score, locked in only when serve side and rally outcome agree; otherwise the system holds or abstains.
 
 The loop stays human-reviewed: corrections improve the engine through the existing labels-and-eval flow, never by silent auto-training. Labels stay on the user's device by default, under the same contribution rules as the rest of the plan.
 
