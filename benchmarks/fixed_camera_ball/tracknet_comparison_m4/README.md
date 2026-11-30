@@ -59,3 +59,31 @@ for name in ("manifest.json", "holdout_manifest.json"):
     report["protocol"]["coreml_neural_engine_variants"].insert(0, "tracknet_full")
     (data / f"head-to-head-{name}").write_text(json.dumps(report, indent=2) + "\n")
 ```
+
+## Authors’ complete TrackNetV3 predictor
+
+We also ran the authors’ unmodified `predict.py` with both published checkpoints and the default weighted temporal ensemble. This compares complete configurations on the same public source clips and reviewed labels. The [frame-level report](tracknetv3-author.json) contains all eight source and label hashes, coverage on 400 positions, and every reviewed bounce offset.
+
+| Set and tracker | Ball F1 | Correct ball centers | Bounces matched | Reviewed false bounce calls | Matched bounce MAE |
+|---|---:|---:|---:|---:|---:|
+| Pilot · TrackNetV3 top peak | 80.62% | 129 | 6/10 | 2 | 20 ms |
+| Pilot · Authors’ TrackNetV3 + InpaintNet | 88.64% | 160 | 5/10 | 2 | 16 ms |
+| Pilot · OpenCourtVision | **98.32%** | **176** | **10/10** | **0** | 16 ms |
+| Holdout · TrackNetV3 top peak | 55.13% | 86 | 2/5 | 2 | 0 ms |
+| Holdout · Authors’ TrackNetV3 + InpaintNet | 54.07% | 103 | 2/5 | 1 | 0 ms |
+| Holdout · OpenCourtVision | **96.76%** | **179** | **5/5** | **0** | 0 ms |
+
+The authors’ pipeline missed both match101 floor bounces at frames 51 and 84. OpenCourtVision matched both exactly. Author-run predictions match 6/10 bounces on the frozen pilot and average 20 ms absolute timing error among those matches.
+
+The complete predictor uses its native video decoder, full-clip background median, 512 × 288 PIL inputs, and stride-one windows of eight images and sixteen coordinates. It decodes the largest contour at a heatmap threshold above 0.5 before applying the authors’ mask and learned rectification. The M4 run used PyTorch MPS FP32 and batch size two. The top-peak control and OpenCourtVision used the Core ML protocol above. The timing of predicted contacts uses the same raw OCV bounce heuristic for both TrackNetV3 arms. The published tracking FPS table above covers the paired Core ML run. [Pinned authors’ source](https://github.com/qaz812345/TrackNetV3/blob/6eda442ada1740573f200f836d93edc9a541ee86/predict.py)
+
+From that upstream checkout, with both checksummed weights and an original source clip, run:
+
+```sh
+python predict.py --video_file /path/to/clip.mp4 \
+  --tracknet_file /path/to/TrackNet_best.pt \
+  --inpaintnet_file /path/to/InpaintNet_best.pt \
+  --eval_mode weight --batch_size 2 --save_dir /path/to/predictions
+```
+
+For constrained Apple Silicon memory, the local run used zero data-loader workers and four Torch CPU threads. Confirm that the prediction CSV contains one record per source exposure. Map the positive-visibility rows to the 960 × 540 evaluation grid at half source X and Y. Score with the evaluator’s six-pixel ball tolerance and run `raw_bounces` before matching events within the manifest’s 80 ms tolerance.

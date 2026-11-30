@@ -1,0 +1,333 @@
+{
+  "protocol": {
+    "dataset": "linfeng302/RacketVision",
+    "source_revision": "85157ca21faa2abca96d837dd2b963738029bcc8",
+    "benchmark_head": "3b643e24f32dc57023e6ebef19c2c9d7d43cd6b7",
+    "publisher_split": "train",
+    "sampling": "12 lowest digest IDs among complete unused downloaded clip and CSV pairs",
+    "seed": "ocv-reel-v2-independent-2026-11-30",
+    "num_candidates": 108,
+    "position_tolerance_1920x1080_px": 20,
+    "method": "Production decoding and frozen projected tracks followed by offline switch repair replay."
+  },
+  "pooled": {
+    "before": {
+      "tp": 504,
+      "fp": 56,
+      "fn": 44,
+      "f1": 0.9097472924187726
+    },
+    "after": {
+      "tp": 507,
+      "fp": 53,
+      "fn": 41,
+      "f1": 0.9151624548736462
+    }
+  },
+  "clips": [
+    {
+      "id": "match24",
+      "video_sha256": "877eb7f33cdb093552cd5bf663cb3d44bf9fce8705b3ea5d40edeaeb4dbf16b4",
+      "labels_sha256": "79e08a6eaf94d07eef5b8da0deca5590c66af079d4a8c4117e12a3934e0e0c61",
+      "fps": 25.0,
+      "frames": 250,
+      "source_visible_centers": 38,
+      "baseline_in_crop": 37,
+      "before": {
+        "correct": 36,
+        "wrong": 1,
+        "missed": 1,
+        "absent_fp": 11,
+        "absent_tn": 1
+      },
+      "after": {
+        "correct": 36,
+        "wrong": 1,
+        "missed": 1,
+        "absent_fp": 11,
+        "absent_tn": 1
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match32",
+      "video_sha256": "9c46b579984df11184c0d1414ac4302d1dde16bb11ff9d849eda5240b3b05c8f",
+      "labels_sha256": "e34262dd763174c0fda6fef4c236469d6998ed50366896bcbe21f0a586e5c7de",
+      "fps": 25.0,
+      "frames": 249,
+      "source_visible_centers": 48,
+      "baseline_in_crop": 48,
+      "before": {
+        "correct": 46,
+        "wrong": 0,
+        "missed": 2,
+        "absent_fp": 2,
+        "absent_tn": 0
+      },
+      "after": {
+        "correct": 46,
+        "wrong": 0,
+        "missed": 2,
+        "absent_fp": 2,
+        "absent_tn": 0
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match239",
+      "video_sha256": "74517bb8c2e984191b2343920e48a6d46f57c5e5441b00c8741322f12b5aac88",
+      "labels_sha256": "b42676c025f1f7dfc766d9e0cd8c701b9f89af4f52806d36c91505b05a76699f",
+      "fps": 25.0,
+      "frames": 250,
+      "source_visible_centers": 48,
+      "baseline_in_crop": 48,
+      "before": {
+        "correct": 48,
+        "wrong": 0,
+        "missed": 0,
+        "absent_fp": 2,
+        "absent_tn": 0
+      },
+      "after": {
+        "correct": 48,
+        "wrong": 0,
+        "missed": 0,
+        "absent_fp": 2,
+        "absent_tn": 0
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match243",
+      "video_sha256": "ebcb12234b4dfaafbf6b83eb9dce129b9d949307f46454f6144d0bb9c0b33808",
+      "labels_sha256": "9c4e2226f31bb2b4ab0cba96de54fc7629641f3d8e371cdc19c6ed64cd56928e",
+      "fps": 25.0,
+      "frames": 250,
+      "source_visible_centers": 50,
+      "baseline_in_crop": 50,
+      "before": {
+        "correct": 40,
+        "wrong": 5,
+        "missed": 5,
+        "absent_fp": 0,
+        "absent_tn": 0
+      },
+      "after": {
+        "correct": 40,
+        "wrong": 5,
+        "missed": 5,
+        "absent_fp": 0,
+        "absent_tn": 0
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match311",
+      "video_sha256": "3f0ef95407626f976016daddc007a2147c09591c3e2654845954648a6119b87f",
+      "labels_sha256": "96f708769739eb7f4a2e6564846c1c07d0e2202aa80c71b2303adc3e3d51a0f4",
+      "fps": 25.0,
+      "frames": 249,
+      "source_visible_centers": 47,
+      "baseline_in_crop": 47,
+      "before": {
+        "correct": 47,
+        "wrong": 0,
+        "missed": 0,
+        "absent_fp": 2,
+        "absent_tn": 1
+      },
+      "after": {
+        "correct": 47,
+        "wrong": 0,
+        "missed": 0,
+        "absent_fp": 2,
+        "absent_tn": 1
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match240",
+      "video_sha256": "39acda96447fbf9f854dd7109568b00ba6f8ae7e8ce4d65ef63e47ed35085d4d",
+      "labels_sha256": "4d3fe674ceb3d7990e316d181ba168294f07d04acc1ae6dc5d314f2a61ced08b",
+      "fps": 60.0,
+      "frames": 600,
+      "source_visible_centers": 49,
+      "baseline_in_crop": 49,
+      "before": {
+        "correct": 37,
+        "wrong": 8,
+        "missed": 4,
+        "absent_fp": 1,
+        "absent_tn": 0
+      },
+      "after": {
+        "correct": 40,
+        "wrong": 5,
+        "missed": 4,
+        "absent_fp": 1,
+        "absent_tn": 0
+      },
+      "scored_changes": [
+        {
+          "frame": 293,
+          "before": "wrong",
+          "after": "correct"
+        },
+        {
+          "frame": 305,
+          "before": "wrong",
+          "after": "correct"
+        },
+        {
+          "frame": 317,
+          "before": "wrong",
+          "after": "correct"
+        }
+      ]
+    },
+    {
+      "id": "match331",
+      "video_sha256": "5c555aee62b80f2535272166a57450a3e666a895cf4a8299144b37968b37881f",
+      "labels_sha256": "0ea53104f8fe1020ad91ee660029775c500f3eb6ded558566a63451e4487b014",
+      "fps": 60.0,
+      "frames": 588,
+      "source_visible_centers": 47,
+      "baseline_in_crop": 47,
+      "before": {
+        "correct": 46,
+        "wrong": 1,
+        "missed": 0,
+        "absent_fp": 2,
+        "absent_tn": 1
+      },
+      "after": {
+        "correct": 46,
+        "wrong": 1,
+        "missed": 0,
+        "absent_fp": 2,
+        "absent_tn": 1
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match31",
+      "video_sha256": "43efa2925a6ecf5f3011520d9237f05f82bcc30dc93ba8e9e544cc069251376e",
+      "labels_sha256": "a2460560ae300f062e1ff457a7ffda39fcc8c788266f3fcc8e37a173e973aba3",
+      "fps": 60.0,
+      "frames": 600,
+      "source_visible_centers": 40,
+      "baseline_in_crop": 34,
+      "before": {
+        "correct": 34,
+        "wrong": 2,
+        "missed": 4,
+        "absent_fp": 7,
+        "absent_tn": 3
+      },
+      "after": {
+        "correct": 34,
+        "wrong": 2,
+        "missed": 4,
+        "absent_fp": 7,
+        "absent_tn": 3
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match310",
+      "video_sha256": "ece80ef4aeb3cef2c7085c39f3f78c150db30128181be94521f2c7b789013051",
+      "labels_sha256": "3e85fee541090b217d8fbf0cc053621164342b331fa26e69b0904cc12b4f5d87",
+      "fps": 25.0,
+      "frames": 249,
+      "source_visible_centers": 39,
+      "baseline_in_crop": 39,
+      "before": {
+        "correct": 34,
+        "wrong": 4,
+        "missed": 1,
+        "absent_fp": 0,
+        "absent_tn": 11
+      },
+      "after": {
+        "correct": 34,
+        "wrong": 4,
+        "missed": 1,
+        "absent_fp": 0,
+        "absent_tn": 11
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match290",
+      "video_sha256": "87d801865b02879381b300a51e237e2f900ec6959248690b8ce69459d1c8da78",
+      "labels_sha256": "f803c55cf87495edd1420337c408b7aef9f35f646a1b4ff8d8230343d201945c",
+      "fps": 29.97002997002997,
+      "frames": 300,
+      "source_visible_centers": 46,
+      "baseline_in_crop": 46,
+      "before": {
+        "correct": 44,
+        "wrong": 0,
+        "missed": 2,
+        "absent_fp": 1,
+        "absent_tn": 3
+      },
+      "after": {
+        "correct": 44,
+        "wrong": 0,
+        "missed": 2,
+        "absent_fp": 1,
+        "absent_tn": 3
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match245",
+      "video_sha256": "3b0d0b00cea19f2c2b2a940eb47857ad59e46814c4e317d31258c5773168f6bd",
+      "labels_sha256": "60d5246e44c7c11c54b4e6c54d47e94c9ed1c5e55bb49f26b9abb5d176d7770d",
+      "fps": 25.0,
+      "frames": 249,
+      "source_visible_centers": 47,
+      "baseline_in_crop": 46,
+      "before": {
+        "correct": 45,
+        "wrong": 1,
+        "missed": 1,
+        "absent_fp": 3,
+        "absent_tn": 0
+      },
+      "after": {
+        "correct": 45,
+        "wrong": 1,
+        "missed": 1,
+        "absent_fp": 3,
+        "absent_tn": 0
+      },
+      "scored_changes": []
+    },
+    {
+      "id": "match282",
+      "video_sha256": "b751b74e36c95f3133199254b4fe1cbfa17b9301d4cba033f3519046e390ffb1",
+      "labels_sha256": "26f7d4aac6f1cf54acd600fc299046dfdab89244fdb03309c568d2d71c9581da",
+      "fps": 25.0,
+      "frames": 250,
+      "source_visible_centers": 49,
+      "baseline_in_crop": 47,
+      "before": {
+        "correct": 47,
+        "wrong": 2,
+        "missed": 0,
+        "absent_fp": 1,
+        "absent_tn": 0
+      },
+      "after": {
+        "correct": 47,
+        "wrong": 2,
+        "missed": 0,
+        "absent_fp": 1,
+        "absent_tn": 0
+      },
+      "scored_changes": []
+    }
+  ]
+}
