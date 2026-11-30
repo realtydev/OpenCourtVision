@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OCV — Match Review</title>
-<link rel="stylesheet" href="tokens.css">
-<script src="app.js" defer></script>
+<link rel="stylesheet" href="static/tokens.css">
+<script src="static/app.js" defer></script>
 </head>
 <body>
 
@@ -16,6 +16,15 @@
 </header>
 
 <main class="page">
+
+  <!-- Steps: where you are in the flow -->
+  <nav class="steps" aria-label="Steps">
+    <button type="button" class="step" id="step1" data-step="1" aria-current="step"><span class="step-num">1</span> Import a match</button>
+    <span class="step-sep" aria-hidden="true">→</span>
+    <button type="button" class="step" id="step2" data-step="2"><span class="step-num">2</span> Analyze</button>
+    <span class="step-sep" aria-hidden="true">→</span>
+    <button type="button" class="step" id="step3" data-step="3"><span class="step-num">3</span> Review &amp; highlights</button>
+  </nav>
 
   <!-- Import + matches -->
   <section class="panel" id="importPanel" aria-labelledby="importHeading">
@@ -120,6 +129,17 @@
     <div class="video-wrap">
       <video id="video" controls preload="metadata" playsinline></video>
     </div>
+    <div class="score-strip" id="scoreStrip" hidden>
+      <div class="score-main">
+        <div class="score-label" id="scoreLabel">Score</div>
+        <div class="score-call" id="scoreCall">–</div>
+        <div class="score-sub muted" id="scoreSub"></div>
+      </div>
+      <div class="score-side">
+        <span class="muted" id="scoreServer"></span>
+        <span class="badge" id="scoreVerified" data-tone="success">verified</span>
+      </div>
+    </div>
     <div class="scrubber-row">
       <button type="button" class="btn btn-secondary" id="playPauseBtn">Play</button>
       <input type="range" id="scrubber" min="0" max="0" step="0.1" value="0" aria-label="Seek">
@@ -138,7 +158,19 @@
     <!-- Points -->
     <section class="panel" aria-labelledby="pointsHeading">
       <h2 id="pointsHeading">Points <span class="panel-hint" id="pointsCount"></span></h2>
+      <div class="chip-row" id="pointsFilters" role="group" aria-label="Filter points">
+        <button type="button" class="chip" data-filter="all" aria-pressed="true">All points</button>
+        <button type="button" class="chip" data-filter="favorites" aria-pressed="false">★ Favourites</button>
+        <button type="button" class="chip" data-filter="unsure" aria-pressed="false">Needs review</button>
+      </div>
+      <p class="trust-line muted" id="trustLine" hidden></p>
+      <div class="btn-row" id="trustActions" hidden>
+        <button type="button" class="btn btn-secondary" id="reviewUnsureBtn">Review unsure first</button>
+      </div>
       <p class="empty-note" id="pointsEmpty">No points yet — run analysis on a match.</p>
+      <div class="btn-row" id="pointsEmptyAction" hidden>
+        <button type="button" class="btn" id="analyzeCtaBtn">Analyze this match</button>
+      </div>
       <ol class="points-list" id="pointsList"></ol>
     </section>
 
@@ -159,6 +191,10 @@
     <!-- Highlights -->
     <section class="panel" aria-labelledby="highlightsHeading">
       <h2 id="highlightsHeading">Highlights</h2>
+      <h3 class="subhead">Your favourites</h3>
+      <p class="empty-note" id="favsEmpty">No favourites yet — press <kbd>F</kbd> on a point you love and it shows up here.</p>
+      <ul class="highlights-list" id="favsList"></ul>
+      <h3 class="subhead">Suggested highlights</h3>
       <p class="empty-note" id="highlightsEmpty">No highlights yet.</p>
       <ul class="highlights-list" id="highlightsList"></ul>
       <p class="muted" id="reelPlanText" hidden></p>
@@ -184,8 +220,8 @@
         <div>
           <span class="field"><label>Winner</label></span>
           <div class="winner-toggle" role="group" aria-label="Point winner">
-            <button type="button" class="btn btn-secondary" id="winnerABtn" aria-pressed="false">A wins <span class="kbd-hint">(A)</span></button>
-            <button type="button" class="btn btn-secondary" id="winnerBBtn" aria-pressed="false">B wins <span class="kbd-hint">(B)</span></button>
+            <button type="button" class="btn btn-secondary" id="winnerABtn" aria-pressed="false"><span class="winner-name" id="winnerAName">A</span> wins <span class="kbd-hint">(A)</span></button>
+            <button type="button" class="btn btn-secondary" id="winnerBBtn" aria-pressed="false"><span class="winner-name" id="winnerBName">B</span> wins <span class="kbd-hint">(B)</span></button>
             <button type="button" class="btn btn-secondary" id="winnerSkipBtn" aria-pressed="false">Skip / unsure</button>
           </div>
           <p class="kbd-hint" id="suggestionText"></p>
