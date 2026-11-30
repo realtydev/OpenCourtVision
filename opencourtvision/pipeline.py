@@ -11,8 +11,9 @@ import numpy as np
 
 from .detection.audio import detect_hits, extract_wav, group_rallies, loudness, read_wav
 from .detection.match_start import warmup_cutoff
+from .detection.point_end import apply_point_ends, read_point_end_tracks
 from .detection.structural_start import read_structural_match_start
-from .ffmpeg import duration, keyframes
+from .ffmpeg import duration, keyframes, require_distinct_media_paths
 from .render.cuts import build_segments, render
 from .scoring.callouts import (
     DEFAULT_MODEL,
@@ -56,6 +57,8 @@ def add_arguments(ap):
                     "the vision rally-cue fallback (OCV_VISION_RALLY_CUES=1)")
     ap.add_argument("--structural-observations", metavar="JSON",
                     help="add a separate structural start estimate to the match report")
+    ap.add_argument("--point-end-tracks", metavar="JSON",
+                    help="set match clip ends from timestamped court_xy tracks or ball_pickup observations")
     return ap
 
 
@@ -109,9 +112,17 @@ def story_highlights(segs, st, n_hl):
 def run(A):
     W = A.work or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(A.video))), "work")
     os.makedirs(W, exist_ok=True)
-    P = lambda f: os.path.join(W, f)  # noqa: E731
     T = StageTimer()
     mode = getattr(A, "mode", "match") or "match"
+    end_tracks_path = getattr(A, "point_end_tracks", None) if mode == "match" else None
+    end_tracks = read_point_end_tracks(end_tracks_path) if end_tracks_path is not None else None
+
+    def P(filename):
+        output = os.path.join(W, filename)
+        if end_tracks_path is not None:
+            require_distinct_media_paths(end_tracks_path, output)
+        return output
+
     structural_path = getattr(A, "structural_observations", None) if mode == "match" else None
     structural_start = read_structural_match_start(structural_path) if structural_path is not None else None
     # --final is an optional override, not a requirement: the measured score comes from the point winners
@@ -179,6 +190,10 @@ def run(A):
         pre = lb[max(0, int(first * 100) - 300):int(first * 100)]
         s["react"] = float(np.percentile(win, 90) - np.median(pre)) if len(win) and len(pre) else 0
 
+    score_segs = segs
+    if end_tracks is not None:
+        segs, point_ends = apply_point_ends(segs, end_tracks, duration(A.video))
+
     hl, why = pick_highlights(segs, A.hl)
     if A.story:
         from .story import build
@@ -224,11 +239,11 @@ def run(A):
     replayed = replay_points(winner_entries, fmt=score_format, first_server=first_server)
     measured_final = final_score(winner_entries, fmt=score_format, first_server=first_server)
     # Callouts are a cross-check on the replayed score, never its source.
-    tl = score_timeline(segs, C, start, fmt=callout_format)
+    tl = score_timeline(score_segs, C, start, fmt=callout_format)
     write_score_csv(tl, P("score_timeline.csv"))
     mismatches = cross_check_callouts(
         replayed, [dict(point=r["point"], text=r["callout"]) for r in tl if r["callout"]],
-        fmt=score_format, segs=segs,
+        fmt=score_format, segs=score_segs,
     )
     chk["callouts_matched"] = sum(r["conf"] == "callout" for r in tl)
     chk["discrepancies"] = [(r["point"], hms(r["start"]), r["flag"]) for r in tl if r["flag"]]
@@ -249,10 +264,13 @@ def run(A):
                score_timeline_winners=replayed, callout_mismatches=mismatches)
     if structural_path is not None:
         rep["structural_start"] = structural_start
+    if end_tracks is not None:
+        rep["point_ends"] = point_ends
     json.dump(rep, open(P("swingcut_report.json"), "w"), indent=1, default=str)
     print(json.dumps({k: v for k, v in rep.items() if k != "callouts"}, indent=1, default=str))
     if A.render:
-        T.times["7 render (lossless)"] = render(A.video, segs, hl, W, A.render, A.name)
+        render_options = {"cache_ranges": True} if end_tracks is not None else {}
+        T.times["7 render (lossless)"] = render(A.video, segs, hl, W, A.render, A.name, **render_options)
         print("[7 render]", T.times["7 render (lossless)"], "s")
     return rep
 

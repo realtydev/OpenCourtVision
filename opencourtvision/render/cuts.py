@@ -5,6 +5,7 @@ so the video stream can be stream-copied (no re-encode, full 4K quality). Audio 
 short fades to avoid clicks at the cuts.
 """
 import bisect
+import hashlib
 import os
 import subprocess
 import time
@@ -151,7 +152,7 @@ def concat(files, listfile, out, tag=()):
                     "-c", "copy", *tag, "-movflags", "+faststart", out], check=True)
 
 
-def render(video, segs, hl, workdir, outdir, name="Match", threads=3):
+def render(video, segs, hl, workdir, outdir, name="Match", threads=3, *, cache_ranges=False):
     """Cut every segment (cached in workdir/segs) and write '<name> - points only 4K.mp4' and '<name> - highlights 4K.mp4'."""
     points_out = os.path.join(outdir, f"{name} - points only 4K.mp4")
     highlights_out = os.path.join(outdir, f"{name} - highlights 4K.mp4")
@@ -165,9 +166,13 @@ def render(video, segs, hl, workdir, outdir, name="Match", threads=3):
 
     def cut(i):
         s = segs[i]
-        o = os.path.join(sd, f"p{i + 1:03d}_{s['A']:.3f}.mp4")
+        spans = pause_spans(s)
+        cache_key = f"p{i + 1:03d}_{s['A']:.3f}"
+        if cache_ranges:
+            bounds = ",".join(f"{a:.6f}:{b:.6f}" for a, b in spans)
+            cache_key += "_" + hashlib.sha256(bounds.encode()).hexdigest()[:16]
+        o = os.path.join(sd, f"{cache_key}.mp4")
         if not os.path.exists(o):
-            spans = pause_spans(s)
             if len(spans) == 1:
                 cut_segment(video, s, o, tag)
             else:                                  # chained rally: jump cut over the mid-rally pause(s)
