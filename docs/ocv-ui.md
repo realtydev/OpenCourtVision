@@ -61,3 +61,41 @@ Options: `--port` (default 8766, `0` picks one), `--data DIR` (default
 - Real match footage and real-match labels stay out of the repository;
   tests use synthetic fixtures only. See [the UI plan](ui-plan.md) and
   [CONTRIBUTING](../CONTRIBUTING.md).
+
+## Pages (phase 2)
+
+The UI is a multi-page app with client-side hash routing and a persistent
+left nav (a bottom tab bar on narrow screens, so it works as a phone PWA).
+Deep links and browser back/forward work through the hash.
+
+- **Library** (`#/`) — every match as a row with date, teams, score and
+  status (`imported` / `analyzing` / `analyzed` / `reviewed`), with search
+  and sort. The **Import** button opens the drag-and-drop / path import as
+  a modal. Click a match to open it.
+- **Match** (`#/match/<id>`) — video player plus tabs: **Overview** (match
+  summary, score timeline, and the Analyze form), **Points**, **Review**
+  (the correction/labeling flow with its keyboard shortcuts, saving
+  `ocv.point_labels.v1`, plus the per-match correction queue), and
+  **Highlights**. The tab is part of the link: `#/match/<id>?tab=review`.
+- **Highlights** (`#/highlights`) — clips and reel plans across matches,
+  from each match's engine output. Nothing is shown for a match the engine
+  produced no clips for.
+- **Trainer** (`#/trainer`) — the fix queue of uncertain calls across all
+  matches (the web-beta one-tap fixes, ported). One tap applies a
+  correction through `reinfer`; bounce fixes offer "No bounce", and
+  player-id fixes point at the match review because they need a near/far
+  mapping.
+- **Skills** (`#/skills`) — a measured-only dashboard: matches and points
+  analyzed, points won per side, unsure winners, favourites, verified
+  score points, longest rally (hits and seconds), uncertain calls left,
+  labels confirmed. Stats the engine does not measure yet (serve speed,
+  shot mix, player movement) are not shown at all — no estimates and no
+  invented ratings.
+- **Settings** (`#/settings`) — data folder, engine (real/stub/auto),
+  server status, and the AI hook status.
+
+New read-only endpoints behind these pages (all local, same-origin):
+`GET /api/status`, `GET /api/highlights`, `GET /api/trainer-queue`,
+`GET /api/skills`. Match summaries now include `teams` (from the analysis
+result) when known. Static assets are served under `/static/` and the
+page references them by those paths.
