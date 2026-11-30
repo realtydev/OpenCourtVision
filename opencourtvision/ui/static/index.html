@@ -5,15 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OCV — Match Review</title>
 <link rel="icon" type="image/svg+xml" href="/static/ocv-mark.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#14532d" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101613" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OCV">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/tokens.css">
 <script src="/static/app.js" defer></script>
 <script src="/static/pages.js" defer></script>
+<script src="/static/pwa.js" defer></script>
 </head>
 <body>
 
 <header class="app-header">
   <span class="brand"><img class="brand-mark" src="/static/ocv-mark.svg" alt="" width="32" height="32" aria-hidden="true"> OCV</span>
   <span class="match-title" id="matchTitle">No match selected</span>
+  <button type="button" class="btn btn-secondary" id="installBtn" hidden>Install app</button>
   <span class="health-pill" id="healthPill" data-state="unknown">Server: checking…</span>
 </header>
 

@@ -15,7 +15,8 @@ ocv ui                    # serves http://127.0.0.1:8766/ and opens the browser
 Options: `--port` (default 8766, `0` picks one), `--data DIR` (default
 `$OCV_DATA` or `./.ocv-ui-data`), `--engine real|stub|auto` (default `real`;
 `stub` runs a synthetic demo with no video processing), `--allow-root DIR`
-(extra roots for path-registered videos), `--no-open`.
+(extra roots for path-registered videos), `--no-open`, `--lan` (same-network
+access for phones; see "On your phone" below).
 
 ## Flow
 
@@ -48,9 +49,33 @@ Options: `--port` (default 8766, `0` picks one), `--data DIR` (default
 - `<data>/matches/<id>/<stem>.labels.json` — corrected labels.
 - `<data>/matches/<id>/work/` — pipeline work dir (segments, score timeline).
 
+## On your phone (PWA + same network)
+
+The UI is an installable PWA. Start it with same-network access:
+
+```bash
+ocv ui --lan   # prints a Network: URL for other devices on this network
+```
+
+Open that URL on a phone on the same Wi-Fi and use the browser's
+**Install app** / **Add to Home Screen** to install OCV like a native app.
+The app shell is cached by a service worker so the installed app opens
+instantly; match data always comes from the server, never from the cache.
+Without `--lan` nothing changes: the server stays on `127.0.0.1` and only
+this machine can open it.
+
+Two honest limits: the UI has **no sign-in**, so with `--lan` anyone on the
+network can open it — only use it on networks you trust. And browsers only
+treat `http://localhost` and `https://…` as secure contexts, so over plain
+same-network `http://` a phone can open the UI and add it to the home
+screen, but the service worker and the install prompt only activate on a
+secure context (localhost, or an https tunnel / reverse proxy in front of
+`ocv ui`).
+
 ## Notes and limits
 
-- The server binds `127.0.0.1` only; `--host` refuses anything else.
+- The server binds `127.0.0.1` only by default; `--host` refuses anything
+  else unless `--lan` opts into same-network access (above).
 - Contributions are a visibly disabled placeholder ("Contribute labels —
   coming later, off"). There is no code path that uploads anything.
 - The AI hook is stubbed and off by default (no model, no keys, no network);
