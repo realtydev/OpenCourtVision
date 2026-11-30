@@ -21,6 +21,7 @@ from .check import (
                     court_corners_px,
                     drift_px,
                     far_roi,
+                    filter_player_boxes,
                     geometry_warnings,
                     horizon_roll_deg,
                     line_report,
@@ -30,4 +31,4 @@ from .check import (
 from .status import CHECKS, summarise
 
 __all__ = ["FramingChecker", "Verdict", "VERDICTS", "CHECK", "CHECKS", "summarise", "geometry_warnings", "players_by_side", "drift_px",
-           "horizon_roll_deg", "court_corners_px", "normalise_H", "line_report", "far_roi"]
+           "horizon_roll_deg", "court_corners_px", "normalise_H", "line_report", "far_roi", "filter_player_boxes"]
