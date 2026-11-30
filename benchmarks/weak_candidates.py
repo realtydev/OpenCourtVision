@@ -5,6 +5,7 @@ from math import hypot
 import cv2
 import numpy as np
 
+from benchmarks.trajectory_candidates import trajectory_peaks
 from opencourtvision.ball.tracknet3 import SEQ_LEN, heatmap_blobs
 
 
@@ -63,10 +64,13 @@ def _moving_tracks(rows, unit):
 class WeakCandidateTrackNet:
     """Wrap one detector for one clip/run. Reuse previous peaks across model windows."""
 
-    def __init__(self, model):
+    def __init__(self, model, *, collect_peaks=False):
         self.model = model
         self.history = []
         self.original_peaks = []
+        self.collect_peaks = collect_peaks
+        self.peak_rows = []
+        self.component_rows = []
 
     @property
     def bg(self):
@@ -79,6 +83,8 @@ class WeakCandidateTrackNet:
     def set_background(self, frames):
         self.history.clear()
         self.original_peaks.clear()
+        self.peak_rows.clear()
+        self.component_rows.clear()
         self.model.set_background(frames)
 
     def detect_with_weak_peaks(self, frames):
@@ -90,7 +96,11 @@ class WeakCandidateTrackNet:
         unit = width / 960
         decoded = [_peaks(hm, scale) for hm in heatmaps]
         self.original_peaks.extend((strong, [] if strong else weak) for strong, weak, _ in decoded)
-        peaks = self.history + [strong + weak + faint for strong, weak, faint in decoded]
+        components = [strong + weak + faint for strong, weak, faint in decoded]
+        if self.collect_peaks:
+            self.peak_rows.extend(trajectory_peaks(hm, scale) for hm in heatmaps)
+            self.component_rows.extend(components)
+        peaks = self.history + components
         votes = _moving_tracks(peaks, unit)[len(self.history):]
         self.history = peaks[-(SEQ_LEN - 1):]
         result = []

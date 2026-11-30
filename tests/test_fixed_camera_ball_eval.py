@@ -3,6 +3,41 @@ import pytest
 from benchmarks.eval_fixed_camera_ball import ball_labels, measure_bounces, pool
 
 
+@pytest.mark.parametrize("count", [3, 4])
+def test_coreml_native_median_matches_tracknet_for_odd_and_even_samples(count):
+    import numpy as np
+
+    from benchmarks.coreml_tracknet import _median_background
+    from opencourtvision.ball.tracknet3 import TrackNetV3
+
+    detector = object.__new__(TrackNetV3)
+    detector.input_size = (24, 16)
+    rng = np.random.default_rng(32)
+    frames = rng.integers(0, 256, (count, 30, 44, 3), dtype=np.uint8)
+    detector.set_background(frames)
+    result = _median_background(frames, detector.input_size)
+    assert result.dtype == np.float32
+    np.testing.assert_array_equal(result, detector.bg)
+
+
+@pytest.mark.parametrize(("size", "height", "width"), [((24, 16), 30, 44), ((512, 288), 540, 960)])
+def test_coreml_packing_matches_tracknet_fp16_values_with_partial_window(size, height, width):
+    import numpy as np
+
+    from benchmarks.coreml_tracknet import _pack_input
+    from opencourtvision.ball.tracknet3 import SEQ_LEN, TrackNetV3
+
+    detector = object.__new__(TrackNetV3)
+    detector.input_size = size
+    rng = np.random.default_rng(31)
+    frames = rng.integers(0, 256, (3, height, width, 3), dtype=np.uint8)
+    detector.set_background(frames[:2])
+    padded = [*frames, *([frames[-1]] * (SEQ_LEN - len(frames)))]
+    channels = [detector.bg, *map(detector._prep, padded)]
+    expected = (np.concatenate([rgb.transpose(2, 0, 1) for rgb in channels])[None] / 255).astype(np.float16)
+    np.testing.assert_array_equal(_pack_input(frames, detector.bg, detector.input_size), expected)
+
+
 def test_ball_labels_scale_sparse_coordinates(tmp_path):
     path = tmp_path / "ball.csv"
     path.write_text("Frame,Visibility,X,Y\n3,1,200,400\n8,0,0,0\n")

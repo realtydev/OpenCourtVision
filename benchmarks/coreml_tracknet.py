@@ -3,9 +3,52 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import cv2
 import numpy as np
 
 from opencourtvision.ball.tracknet3 import SEQ_LEN, TrackNetV3, _sha256
+
+_FP16_RGB = (np.arange(256, dtype=np.float32) / 255).astype(np.float16).view(np.uint16)
+
+
+def _resize(frame, size):
+    return frame if frame.shape[1::-1] == size else cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+
+
+def _median_background(frames, size):
+    """Select the middle native pixel values before widening the RGB median."""
+    samples = np.stack([_resize(frame, size) for frame in frames], axis=-1)
+    middle = samples.shape[-1] // 2
+    if samples.shape[-1] % 2:
+        samples.partition(middle, axis=-1)
+        return samples[..., ::-1, middle].astype(np.float32)
+    samples.partition((middle - 1, middle), axis=-1)
+    lower = samples[..., ::-1, middle - 1].astype(np.float32)
+    return (lower + samples[..., ::-1, middle]) * 0.5
+
+
+def _pack_input(frames, background, size):
+    """Pack directly into the Core ML input, preserving the rounded FP16 values."""
+    width, height = size
+    batch = np.empty((1, 3 * (SEQ_LEN + 1), height, width), dtype=np.float16)
+    batch[0, :3] = background.transpose(2, 0, 1) / 255
+    if size == (512, 288) and len(frames) > 1 and all(frame.shape == (540, 960, 3) for frame in frames):
+        # At the benchmark scale each input frame boundary aligns with an
+        # output row. Resizing the strip once preserves all frame boundaries.
+        strip = _resize(np.concatenate(frames, axis=0), (width, height * len(frames)))
+        pixels = cv2.LUT(strip, _FP16_RGB).reshape(len(frames), height, width, 3)
+        planes = batch[0, 3:3 * (len(frames) + 1)].reshape(len(frames), 3, height, width).view(np.uint16)
+        planes[:] = pixels[..., ::-1].transpose(0, 3, 1, 2)
+    else:
+        for index, frame in enumerate(frames, 1):
+            image = cv2.LUT(_resize(frame, size), _FP16_RGB)
+            # Copy the FP16 bit patterns from interleaved BGR to planar RGB.
+            channels = batch[0, index * 3:(index + 1) * 3].view(np.uint16)
+            cv2.mixChannels([image], list(channels), [2, 0, 1, 1, 0, 2])
+    last = len(frames) * 3
+    padding = batch[0, last + 3:].reshape(-1, 3, height, width)
+    padding[:] = batch[0, last:last + 3]
+    return batch
 
 
 class CoreMLTrackNet(TrackNetV3):
@@ -63,3 +106,16 @@ class CoreMLTrackNet(TrackNetV3):
     def _forward_batch(self, batch):
         output = self.runner.predict({"images": np.ascontiguousarray(batch, dtype=np.float16)})
         return output["heatmaps"][0].astype(np.float32)
+
+    def set_background(self, frames_bgr):
+        self.bg = _median_background(frames_bgr, self.input_size)
+
+    def heatmaps(self, frames_bgr):
+        frames = list(frames_bgr)
+        if not frames:
+            return np.zeros((0, *self.input_size[::-1]), np.float32)
+        if self.bg is None:
+            self.set_background(frames)
+        maps = self._forward_batch(_pack_input(frames, self.bg, self.input_size))
+        self.windows_run += 1
+        return maps[:len(frames)]

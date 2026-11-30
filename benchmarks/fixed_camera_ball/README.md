@@ -9,18 +9,20 @@ This pilot freezes four 25 fps clips from the published RacketVision tennis test
 | match109 | Doubles | Hard | 240 | 50 | 0 |
 | match11 | Doubles | Hard | 249 | 50 | 3 |
 
-[Manifest](manifest.json) pins the original videos, sparse publisher ball labels, exact file hashes, and bounce references. Bounce frames were manually identified from consecutive source frames before either tracker ran. Reviewed intervals also cover selected contact-only sequences. Ambiguous clips or stretches outside the listed windows contribute ball position and speed measurements. Bounce precision and recall are limited to the reviewed windows. Only the publisher's 200 labeled frames enter ball scoring, including 21 marked invisible. No footage or checkpoint is bundled.
+The [canonical pilot manifest](manifest.json) pins the original videos, sparse publisher ball labels, exact file hashes, and source-audited bounce references. For `match100`, it scores the floor rebound at frame 153 and reviews frames 148–168, including the subsequent racket strike around frames 164–165. The [original frozen manifest](pilot_frozen_manifest.json) preserves the reference at frame 165 and the original review window for historical comparisons. The canonical manifest records the audit and the frozen manifest's SHA-256.
+
+Bounce precision and recall are limited to the reviewed windows, which include selected contact-only sequences. Ball scoring uses the publisher's 200 labeled frames, including 21 marked invisible. No footage or checkpoint is bundled.
 
 ## Protocol
 
 - Both variants decode the same source frames at their native 25 fps and run on the same 960×540 frames. Both use the official, hash-checked badminton TrackNetV3 checkpoint. The OCV variant uses its HSV/Kalman ROI tracker, TrackNet reacquisition and live filter. The full-frame baseline evaluates each eight-frame window and reports the highest-scored blob. These choices compare OCV against running the same network on every frame. [TrackNetV3 checkpoint source](https://github.com/qaz812345/TrackNetV3#pretrained-weights)
 - Ball TP requires a visible label and a prediction at most 6 px away. A prediction on an invisible frame is an FP. A visible prediction outside tolerance is both an FP and an FN. The localization percentiles use every visible frame with a finite prediction, including predictions outside tolerance.
 - OCV reports its native bounce output. TrackNet emits ball positions, so the baseline applies OCV's image-space rebound rule and temporal deduplication to its tracks. No audio or court calibration is provided to either variant. Bounce matching is one-to-one within each reviewed interval at ±80 ms (two frames). Matched mean absolute timing error uses true positives.
-- Speed is measured over three warm passes per clip, alternating variant order. Each variant includes tracking and bounce postprocessing. The aggregate divides total frames by the sum of median per-clip runtimes. Video decode, shared median-background preparation, model loading and warm-up are excluded. TrackNet receives 512×288 inputs in both variants.
+- Each variant includes tracking and bounce postprocessing. The harness alternates variant order across warm repeats. The aggregate divides total frames by the sum of median per-clip runtimes. Video decode, shared median-background preparation, model loading, warm-up and scoring are excluded. TrackNet receives 512×288 inputs in both original variants.
 
 ## Original comparison on Apple M4
 
-Measured on November 29, 2026 using Apple MPS and PyTorch 2.15.0. [Raw measurements](results_m4.json)
+Measured on November 29, 2026 using Apple MPS, PyTorch 2.15.0, and the [original frozen pilot reference](pilot_frozen_manifest.json). [Raw measurements](results_m4.json)
 
 | Cohort | Tracker | Ball P / R / F1 | Ball position error p50 / p90 | Bounces found | Bounce F1 | Matched bounce MAE | Tracking FPS |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -35,7 +37,7 @@ OpenCourtVision ran 3.19× as fast using 38 TrackNet windows out of the baseline
 
 ## Full-frame mode and ROI ablation
 
-The five-way run uses the same frozen clips, labels, checkpoint, and scoring tolerances.
+The five-way run uses the same frozen pilot reference, clips, checkpoint, and scoring tolerances as the original comparison.
 
 - `ocv` is the original ROI cascade with live filtering.
 - `ocv_roi_raw` scores the fused ROI track before live filtering and applies the baseline bounce heuristic to it.
@@ -96,7 +98,7 @@ We tried HSV gap fill and shifted TrackNet windows on the original four pilot cl
 
 ### Recovery results on Apple M4
 
-Both modes ran on MPS three times per clip, with order rotated and decode and model warm-up excluded from tracking FPS. [Pilot measurements](recovery_pilot_m4.json) · [Holdout measurements](recovery_holdout_m4.json)
+Both modes ran on MPS three times per clip, with order rotated and decode and model warm-up excluded from tracking FPS. The archived pilot measurements use the original frozen reference. [Pilot measurements](recovery_pilot_m4.json) · [Holdout measurements](recovery_holdout_m4.json)
 
 | Set | Mode | Ball P / R / F1 | Correct / visible positions | Bounces matched | Bounce F1 | Matched bounce MAE | Tracking FPS |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -131,7 +133,7 @@ for manifest_path in (root / "manifest.json", root / "holdout_manifest.json"):
 PY
 ocv-fetch-weights tracknetv3 --dest work/fixed-camera/cache/tracknetv3
 python -m benchmarks.eval_fixed_camera_ball \
-  --manifest benchmarks/fixed_camera_ball/manifest.json --data work/fixed-camera \
+  --manifest benchmarks/fixed_camera_ball/pilot_frozen_manifest.json --data work/fixed-camera \
   --weights work/fixed-camera/cache/tracknetv3/TrackNet_best.pt \
   --variants ocv ocv_roi_raw tracknet_full ocv_full ocv_full_live \
   --out work/fixed-camera/ablation-m4.json
@@ -139,6 +141,13 @@ python -m benchmarks.eval_fixed_camera_ball \
 
 For the two-way recovery benchmark, run the same command with
 `--variants tracknet_full ocv_hybrid` for each manifest and give each run a separate output path.
+
+For the current pilot and a paired tracking-speed comparison, select `manifest.json` and
+`--variants ocv_hybrid_boundary ocv_hybrid_projected_rebound --repeats 6`. On Apple
+Silicon, add `--coreml-cache work/fixed-camera/coreml` with the optional Core ML
+dependency installed. Use the same variants with `pilot_frozen_manifest.json` to
+compare against the original bounce references. Both manifests use the same downloaded
+videos and ball labels.
 
 ## Audit tracker coverage
 
@@ -174,11 +183,26 @@ Compare `ocv_hybrid` with opt-in benchmark variants:
 - `ocv_hybrid_budget_crop` adds native 128×128 TrackNet tiles around moving observations on either side of a gap.
 - `ocv_hybrid_detail_crop` evaluates a native 384×216 crop biased toward the far court during sustained gaps.
 - `ocv_hybrid_weak_crop` adds motion-linked full-frame heatmap candidates to the detail crop. The extra candidates reuse the full-frame forward pass.
+- `ocv_hybrid_trajectory_crop` uses the same forward passes and checks additional local maxima against a motion trajectory. For new bounce calls it looks for an observed rebound around a track discontinuity.
+- `ocv_hybrid_trajectory_color` also checks disputed ball positions against the clip's learned ball color and local motion.
+- `ocv_hybrid_residual` searches near supported flight paths for missing ball observations, centers elongated motion streaks, and checks weak detections against the locally registered background. These position corrections reuse the trajectory variant's model passes and bounce calls.
+- `ocv_hybrid_boundary` also checks competing heatmap peaks against nearby flight anchors and suppresses distractors between a supported top-edge exit and re-entry. The existing bounce calls are preserved.
+- `ocv_hybrid_projected_rebound` additionally looks for shallow floor rebounds in two measured flight arcs. Ball positions and the number of model passes stay the same as in the boundary variant.
 
-Motion estimates and image-supported gap fills preserve the original bounce calls. The original centered crop can add bounces from its own TrackNet observations. The budget, detail, and weak variants use the fast crop's bounce pipeline independently of their additional ball observations.
+Motion estimates and image-supported gap fills preserve the original bounce calls. The original centered crop can add bounces from its own TrackNet observations. The budget, detail, and weak variants use the fast crop's bounce pipeline independently of their additional ball observations. The trajectory variant retains those accepted bounce calls and can add separately verified rebounds. Its final position estimates do not supply bounce evidence.
 
-On Apple Silicon, install `coremltools` in the benchmark environment and pass `--coreml-cache work/fixed-camera/coreml` to run the detail and weak variants with Core ML configured for CPU and Neural Engine. The harness exports its local TrackNet checkpoint once per input size and excludes model conversion and warm-up from tracking FPS. Keep the generated model packages in the local work directory.
+On Apple Silicon, install `coremltools` in the benchmark environment and pass `--coreml-cache work/fixed-camera/coreml` to run the detail, weak, and trajectory variants with Core ML configured for CPU and Neural Engine. The harness exports its local TrackNet checkpoint once per input size and excludes model conversion and warm-up from tracking FPS. Keep the generated model packages in the local work directory.
 
-On the four public RacketVision holdout clips, the weak variant recovered all nine visible positions previously unique to the original centered crop. Compared with the fast variant in two warm repeats per clip on Apple M4, its ball F1 rose from 61.77% to 83.06% (101 to 152 correct positions), and tracking throughput rose from 55.71 to 91.60 FPS. Both matched three of five reviewed bounces at the reference frame with zero false calls in those windows. The fast variant used MPS and the weak variant used Core ML. These clips informed the recovery design and serve as a regression set for this comparison.
+The report includes baseline TrackNet localization in `tracknet_ball` and marks added locations with `position_source` in the reviewed frames. Bounce observations include their coordinates where available, and the fast variant records each rejected bounce and its reason. Use the same reference version when comparing bounce scores across runs.
 
-The report includes baseline TrackNet localization in `tracknet_ball` and marks added locations with `position_source` in the reviewed frames. Bounce observations include their coordinates where available, and the fast variant records each rejected bounce and its reason. Keep the original manifest fixed when comparing a run to prior results, and score any annotation review as a separate cohort with its own reference counts.
+On the four public RacketVision holdout clips, the earlier weak variant recovered all nine visible positions previously unique to the original centered crop. Compared with the fast variant in two warm repeats per clip on Apple M4, its ball F1 rose from 61.77% to 83.06% (101 to 152 correct positions), and tracking throughput rose from 55.71 to 91.60 FPS. Both matched three of five reviewed bounces at the reference frame with zero false calls in those windows. The fast variant used MPS and the weak variant used Core ML. These clips informed the recovery design and serve as a regression set for this comparison.
+
+### Projected rebound results on Apple M4
+
+Six warm repeats per clip used Core ML for both variants. Each report records the reference manifest and its SHA-256. The frozen pilot report scores the exact same predictions and retains the same timing samples.
+
+| Reference | Ball F1 | Bounces matched, boundary → projected | Reviewed false calls, projected | Tracking FPS, boundary → projected |
+|---|---:|---:|---:|---:|
+| [Canonical pilot](projected_rebound_m4/pilot.json) | 98.32% | 9/10 → 10/10 | 0 | 216.93 → 219.04 |
+| [Frozen pilot](projected_rebound_m4/pilot-frozen.json) | 98.32% | 9/10 → 9/10 | 0 | 216.93 → 219.04 |
+| [Holdout](projected_rebound_m4/holdout.json) | 96.76% | 5/5 → 5/5 | 0 | 181.51 → 179.99 |

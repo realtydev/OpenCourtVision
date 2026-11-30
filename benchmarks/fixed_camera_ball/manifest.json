@@ -1,5 +1,5 @@
 {
-  "name": "RacketVision fixed-camera tennis pilot",
+  "name": "RacketVision fixed-camera tennis pilot (source-audited match100 contact)",
   "source": "linfeng302/RacketVision",
   "revision": "85157ca21faa2abca96d837dd2b963738029bcc8",
   "split": "tennis/test",
@@ -28,7 +28,7 @@
         65,
         98,
         123,
-        165,
+        153,
         194
       ],
       "bounce_review_windows": [
@@ -49,7 +49,7 @@
           126
         ],
         [
-          160,
+          148,
           168
         ],
         [
@@ -131,5 +131,18 @@
         ]
       ]
     }
-  ]
+  ],
+  "bounce_reference_audit": {
+    "parent_manifest_sha256": "64e518deb1876c4029367e2218201e3e1fd93f105322dde8ac9e122a0d3dbb3b",
+    "clip": "match100",
+    "floor_bounce_reference": 153,
+    "estimated_contact_seconds": 6.1,
+    "reclassified_reference": 165,
+    "reclassified_event": "racket_contact",
+    "review_window": [
+      148,
+      168
+    ],
+    "evidence": "Native sequential frames show the floor rebound between 152 and 153 and ball\u2013racket contact at 164\u2013165."
+  }
 }
