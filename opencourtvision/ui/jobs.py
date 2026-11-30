@@ -8,14 +8,13 @@ Job state is a plain dict guarded by a lock; results persist as result.json
 in the match dir so a server restart can re-list finished matches.
 """
 import datetime
-import json
 import os
 import threading
 import traceback
 import uuid
 
 from ..api import engine as api_engine
-from .labels import build_initial_labels, save_labels
+from .labels import build_initial_labels
 
 # (work-dir artifact, stage name, progress) — the worker polls these while the
 # engine runs so the UI can show more than a spinner.
@@ -167,13 +166,11 @@ class JobRunner:
                 self.store.update(match["id"], status="imported")
                 return
             result_dict = result.to_dict() if hasattr(result, "to_dict") else dict(result)
-            with open(self.store.result_path(match["id"]), "w") as f:
-                json.dump(result_dict, f, indent=1, sort_keys=True)
+            self.store.save_result(match["id"], result_dict)
             timeline = result_dict.get("score_timeline") or []
             points = result_dict.get("points") or []
             labels_doc = build_initial_labels(match, result_dict, work_dir)
-            labels_path = self.store.labels_path(match["id"], match["video_name"])
-            save_labels(labels_path, labels_doc)
+            self.store.write_labels(match["id"], match["video_name"], labels_doc)
             confirmed = sum(1 for s in labels_doc.get("points", [])
                             if s.get("kind") == "point" and s.get("winner") in ("A", "B"))
             self.store.update(
