@@ -1,0 +1,1268 @@
+{
+  "schema": "ocv.point_labels.v1",
+  "match_id": "match_a",
+  "match_start_s": 941.3,
+  "points": [
+    {
+      "idx": 1,
+      "point_no": 1,
+      "start": 941.1,
+      "end": 957.0,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 2,
+      "point_no": 2,
+      "start": 981.3,
+      "end": 985.8,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 3,
+      "point_no": 3,
+      "start": 994.8,
+      "end": 1024.5,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 4,
+      "point_no": 4,
+      "start": 1039.5,
+      "end": 1058.2,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 5,
+      "point_no": 5,
+      "start": 1050.8,
+      "end": 1063.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 6,
+      "point_no": 6,
+      "start": 1078.2,
+      "end": 1100.0,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 7,
+      "point_no": 7,
+      "start": 1093.6,
+      "end": 1100.8,
+      "kind": "non_point"
+    },
+    {
+      "idx": 8,
+      "point_no": 8,
+      "start": 1115.4,
+      "end": 1133.2,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 9,
+      "point_no": 9,
+      "start": 1154.9,
+      "end": 1184.8,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 10,
+      "point_no": 10,
+      "start": 1155.0,
+      "end": 1184.3,
+      "kind": "non_point"
+    },
+    {
+      "idx": 11,
+      "point_no": 11,
+      "start": 1217.7,
+      "end": 1224.4,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 12,
+      "point_no": 12,
+      "start": 1232.7,
+      "end": 1239.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 13,
+      "point_no": 13,
+      "start": 1272.0,
+      "end": 1284.8,
+      "kind": "non_point"
+    },
+    {
+      "idx": 14,
+      "point_no": 14,
+      "start": 1334.0,
+      "end": 1345.8,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 15,
+      "point_no": 15,
+      "start": 1358.6,
+      "end": 1403.3,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 16,
+      "point_no": 16,
+      "start": 1378.3,
+      "end": 1381.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 17,
+      "point_no": 17,
+      "start": 1395.0,
+      "end": 1404.0,
+      "kind": "non_point"
+    },
+    {
+      "idx": 18,
+      "point_no": 18,
+      "start": 1416.9,
+      "end": 1425.3,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 19,
+      "point_no": 19,
+      "start": 1431.6,
+      "end": 1454.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 20,
+      "point_no": 20,
+      "start": 1470.7,
+      "end": 1476.8,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 21,
+      "point_no": 21,
+      "start": 1497.2,
+      "end": 1511.9,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 22,
+      "point_no": 22,
+      "start": 1513.0,
+      "end": 1517.6,
+      "kind": "non_point"
+    },
+    {
+      "idx": 23,
+      "point_no": 23,
+      "start": 1531.7,
+      "end": 1542.1,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 24,
+      "point_no": 24,
+      "start": 1556.3,
+      "end": 1561.6,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 25,
+      "point_no": 25,
+      "start": 1584.8,
+      "end": 1607.6,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 26,
+      "point_no": 26,
+      "start": 1630.1,
+      "end": 1643.0,
+      "kind": "non_point"
+    },
+    {
+      "idx": 27,
+      "point_no": 27,
+      "start": 1643.4,
+      "end": 1663.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 28,
+      "point_no": 28,
+      "start": 1672.4,
+      "end": 1677.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 29,
+      "point_no": 29,
+      "start": 1704.0,
+      "end": 1711.5,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 30,
+      "point_no": 30,
+      "start": 1721.6,
+      "end": 1729.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 32,
+      "point_no": 32,
+      "start": 1728.4,
+      "end": 1767.1,
+      "kind": "non_point"
+    },
+    {
+      "idx": 31,
+      "point_no": 31,
+      "start": 1730.4,
+      "end": 1762.4,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 33,
+      "point_no": 33,
+      "start": 1789.8,
+      "end": 1803.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 34,
+      "point_no": 34,
+      "start": 1827.0,
+      "end": 1853.9,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 35,
+      "point_no": 35,
+      "start": 1846.5,
+      "end": 1853.7,
+      "kind": "non_point"
+    },
+    {
+      "idx": 36,
+      "point_no": 36,
+      "start": 1856.9,
+      "end": 1870.6,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 37,
+      "point_no": 37,
+      "start": 1905.4,
+      "end": 1929.2,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 38,
+      "point_no": 38,
+      "start": 1936.0,
+      "end": 1941.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 39,
+      "point_no": 39,
+      "start": 1949.3,
+      "end": 1976.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 40,
+      "point_no": 40,
+      "start": 1994.3,
+      "end": 2015.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 41,
+      "point_no": 41,
+      "start": 2034.7,
+      "end": 2051.3,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 42,
+      "point_no": 42,
+      "start": 2067.8,
+      "end": 2090.2,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 43,
+      "point_no": 43,
+      "start": 2106.3,
+      "end": 2121.6,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 44,
+      "point_no": 44,
+      "start": 2131.6,
+      "end": 2157.6,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 45,
+      "point_no": 45,
+      "start": 2175.2,
+      "end": 2193.2,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 46,
+      "point_no": 46,
+      "start": 2318.5,
+      "end": 2323.1,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 47,
+      "point_no": 47,
+      "start": 2360.5,
+      "end": 2375.6,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 48,
+      "point_no": 48,
+      "start": 2398.4,
+      "end": 2421.7,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 49,
+      "point_no": 49,
+      "start": 2429.8,
+      "end": 2457.7,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 50,
+      "point_no": 50,
+      "start": 2476.0,
+      "end": 2481.5,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 51,
+      "point_no": 51,
+      "start": 2502.7,
+      "end": 2517.7,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 53,
+      "point_no": 53,
+      "start": 2547.9,
+      "end": 2556.6,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 54,
+      "point_no": 54,
+      "start": 2580.4,
+      "end": 2586.3,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 55,
+      "point_no": 55,
+      "start": 2603.7,
+      "end": 2624.0,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 56,
+      "point_no": 56,
+      "start": 2648.6,
+      "end": 2673.1,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 58,
+      "point_no": 58,
+      "start": 2683.1,
+      "end": 2725.3,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 57,
+      "point_no": 57,
+      "start": 2701.7,
+      "end": 2725.3,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 59,
+      "point_no": 59,
+      "start": 2746.2,
+      "end": 2754.4,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 60,
+      "point_no": 60,
+      "start": 2774.5,
+      "end": 2814.8,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 62,
+      "point_no": 62,
+      "start": 2836.1,
+      "end": 2843.5,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 63,
+      "point_no": 63,
+      "start": 2837.5,
+      "end": 2844.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 64,
+      "point_no": 64,
+      "start": 2865.5,
+      "end": 2869.4,
+      "kind": "non_point"
+    },
+    {
+      "idx": 61,
+      "point_no": 61,
+      "start": 2866.7,
+      "end": 2888.3,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 65,
+      "point_no": 65,
+      "start": 2872.6,
+      "end": 2887.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 66,
+      "point_no": 66,
+      "start": 2890.3,
+      "end": 2910.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 67,
+      "point_no": 67,
+      "start": 2918.8,
+      "end": 2937.6,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 68,
+      "point_no": 68,
+      "start": 2956.4,
+      "end": 2973.4,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 69,
+      "point_no": 69,
+      "start": 2996.1,
+      "end": 3005.9,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 70,
+      "point_no": 70,
+      "start": 3020.1,
+      "end": 3031.4,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 73,
+      "point_no": 73,
+      "start": 3033.4,
+      "end": 3048.6,
+      "kind": "non_point"
+    },
+    {
+      "idx": 71,
+      "point_no": 71,
+      "start": 3045.6,
+      "end": 3078.0,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 72,
+      "point_no": 72,
+      "start": 3047.3,
+      "end": 3085.4,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 74,
+      "point_no": 74,
+      "start": 3063.6,
+      "end": 3075.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 75,
+      "point_no": 75,
+      "start": 3205.9,
+      "end": 3222.8,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 76,
+      "point_no": 76,
+      "start": 3254.3,
+      "end": 3281.4,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 77,
+      "point_no": 77,
+      "start": 3299.8,
+      "end": 3335.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 78,
+      "point_no": 78,
+      "start": 3357.3,
+      "end": 3376.8,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 79,
+      "point_no": 79,
+      "start": 3408.6,
+      "end": 3437.1,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 81,
+      "point_no": 81,
+      "start": 3418.6,
+      "end": 3435.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 80,
+      "point_no": 80,
+      "start": 3451.3,
+      "end": 3488.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 82,
+      "point_no": 82,
+      "start": 3453.1,
+      "end": 3461.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 83,
+      "point_no": 83,
+      "start": 3475.8,
+      "end": 3486.0,
+      "kind": "non_point"
+    },
+    {
+      "idx": 84,
+      "point_no": 84,
+      "start": 3728.4,
+      "end": 3734.3,
+      "kind": "non_point"
+    },
+    {
+      "idx": 85,
+      "point_no": 85,
+      "start": 3748.1,
+      "end": 3752.2,
+      "kind": "non_point"
+    },
+    {
+      "idx": 86,
+      "point_no": 86,
+      "start": 3763.7,
+      "end": 3789.5,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 87,
+      "point_no": 87,
+      "start": 3804.6,
+      "end": 3815.4,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 88,
+      "point_no": 88,
+      "start": 3835.1,
+      "end": 3847.6,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 89,
+      "point_no": 89,
+      "start": 3867.2,
+      "end": 3890.4,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 90,
+      "point_no": 90,
+      "start": 3871.2,
+      "end": 3889.4,
+      "kind": "non_point"
+    },
+    {
+      "idx": 91,
+      "point_no": 91,
+      "start": 3912.4,
+      "end": 3918.3,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 92,
+      "point_no": 92,
+      "start": 4010.8,
+      "end": 4020.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 93,
+      "point_no": 93,
+      "start": 4037.3,
+      "end": 4062.6,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 94,
+      "point_no": 94,
+      "start": 4056.4,
+      "end": 4062.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 95,
+      "point_no": 95,
+      "start": 4080.8,
+      "end": 4107.7,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 96,
+      "point_no": 96,
+      "start": 4137.5,
+      "end": 4170.1,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 97,
+      "point_no": 97,
+      "start": 4159.6,
+      "end": 4168.1,
+      "kind": "non_point"
+    },
+    {
+      "idx": 98,
+      "point_no": 98,
+      "start": 4217.4,
+      "end": 4236.3,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 99,
+      "point_no": 99,
+      "start": 4250.5,
+      "end": 4272.0,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 100,
+      "point_no": 100,
+      "start": 4294.0,
+      "end": 4307.8,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 101,
+      "point_no": 101,
+      "start": 4297.0,
+      "end": 4307.6,
+      "kind": "non_point"
+    },
+    {
+      "idx": 102,
+      "point_no": 102,
+      "start": 4321.6,
+      "end": 4336.1,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 103,
+      "point_no": 103,
+      "start": 4350.8,
+      "end": 4357.4,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 104,
+      "point_no": 104,
+      "start": 4371.6,
+      "end": 4382.0,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 105,
+      "point_no": 105,
+      "start": 4393.1,
+      "end": 4409.7,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 106,
+      "point_no": 106,
+      "start": 4403.4,
+      "end": 4407.1,
+      "kind": "non_point"
+    },
+    {
+      "idx": 107,
+      "point_no": 107,
+      "start": 4445.7,
+      "end": 4472.9,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 108,
+      "point_no": 108,
+      "start": 4498.7,
+      "end": 4508.5,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 109,
+      "point_no": 109,
+      "start": 4534.1,
+      "end": 4546.8,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 110,
+      "point_no": 110,
+      "start": 4747.6,
+      "end": 4751.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 111,
+      "point_no": 111,
+      "start": 4777.1,
+      "end": 4792.0,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 112,
+      "point_no": 112,
+      "start": 4827.3,
+      "end": 4839.3,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 113,
+      "point_no": 113,
+      "start": 4866.8,
+      "end": 4873.2,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 114,
+      "point_no": 114,
+      "start": 4893.2,
+      "end": 4905.9,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 115,
+      "point_no": 115,
+      "start": 4935.5,
+      "end": 4951.3,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 116,
+      "point_no": 116,
+      "start": 4967.9,
+      "end": 4980.9,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 117,
+      "point_no": 117,
+      "start": 5012.8,
+      "end": 5033.9,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 118,
+      "point_no": 118,
+      "start": 5039.0,
+      "end": 5065.5,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 119,
+      "point_no": 119,
+      "start": 5071.3,
+      "end": 5074.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 120,
+      "point_no": 120,
+      "start": 5089.8,
+      "end": 5107.4,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 121,
+      "point_no": 121,
+      "start": 5128.3,
+      "end": 5137.3,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 122,
+      "point_no": 122,
+      "start": 5147.7,
+      "end": 5179.0,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 123,
+      "point_no": 123,
+      "start": 5200.1,
+      "end": 5229.0,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 124,
+      "point_no": 124,
+      "start": 5256.2,
+      "end": 5264.1,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 125,
+      "point_no": 125,
+      "start": 5282.8,
+      "end": 5287.7,
+      "kind": "non_point"
+    },
+    {
+      "idx": 126,
+      "point_no": 126,
+      "start": 5365.3,
+      "end": 5376.6,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 127,
+      "point_no": 127,
+      "start": 5391.0,
+      "end": 5419.9,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 128,
+      "point_no": 128,
+      "start": 5511.1,
+      "end": 5541.3,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 129,
+      "point_no": 129,
+      "start": 5549.4,
+      "end": 5556.3,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 130,
+      "point_no": 130,
+      "start": 5597.6,
+      "end": 5608.9,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 131,
+      "point_no": 131,
+      "start": 5618.2,
+      "end": 5626.1,
+      "kind": "non_point"
+    },
+    {
+      "idx": 132,
+      "point_no": 132,
+      "start": 5637.3,
+      "end": 5649.1,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 133,
+      "point_no": 133,
+      "start": 5678.9,
+      "end": 5694.1,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 134,
+      "point_no": 134,
+      "start": 5715.8,
+      "end": 5727.5,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 135,
+      "point_no": 135,
+      "start": 5721.5,
+      "end": 5727.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 136,
+      "point_no": 136,
+      "start": 5743.9,
+      "end": 5749.2,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 137,
+      "point_no": 137,
+      "start": 5767.4,
+      "end": 5783.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 138,
+      "point_no": 138,
+      "start": 5798.5,
+      "end": 5808.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 139,
+      "point_no": 139,
+      "start": 5817.9,
+      "end": 5844.4,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 140,
+      "point_no": 140,
+      "start": 5857.8,
+      "end": 5882.4,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 141,
+      "point_no": 141,
+      "start": 5906.1,
+      "end": 5910.9,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 142,
+      "point_no": 142,
+      "start": 5926.7,
+      "end": 5952.1,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 143,
+      "point_no": 143,
+      "start": 5969.0,
+      "end": 5978.1,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 144,
+      "point_no": 144,
+      "start": 5989.9,
+      "end": 6013.1,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 145,
+      "point_no": 145,
+      "start": 6022.5,
+      "end": 6040.6,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 146,
+      "point_no": 146,
+      "start": 6051.1,
+      "end": 6054.5,
+      "kind": "non_point"
+    },
+    {
+      "idx": 147,
+      "point_no": 147,
+      "start": 6087.4,
+      "end": 6107.7,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 148,
+      "point_no": 148,
+      "start": 6127.3,
+      "end": 6145.3,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 149,
+      "point_no": 149,
+      "start": 6255.0,
+      "end": 6268.4,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 150,
+      "point_no": 150,
+      "start": 6286.2,
+      "end": 6291.1,
+      "kind": "non_point"
+    },
+    {
+      "idx": 151,
+      "point_no": 151,
+      "start": 6294.2,
+      "end": 6335.2,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 153,
+      "point_no": 153,
+      "start": 6394.4,
+      "end": 6400.1,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 154,
+      "point_no": 154,
+      "start": 6452.4,
+      "end": 6455.8,
+      "kind": "non_point"
+    },
+    {
+      "idx": 155,
+      "point_no": 155,
+      "start": 6489.8,
+      "end": 6497.6,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 156,
+      "point_no": 156,
+      "start": 6518.1,
+      "end": 6541.1,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 157,
+      "point_no": 157,
+      "start": 6567.5,
+      "end": 6588.2,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 158,
+      "point_no": 158,
+      "start": 6609.3,
+      "end": 6609.8,
+      "kind": "non_point"
+    },
+    {
+      "idx": 159,
+      "point_no": 159,
+      "start": 6612.8,
+      "end": 6629.6,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 160,
+      "point_no": 160,
+      "start": 6649.4,
+      "end": 6660.2,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 161,
+      "point_no": 161,
+      "start": 6681.7,
+      "end": 6706.9,
+      "kind": "point",
+      "winner": "B"
+    },
+    {
+      "idx": 162,
+      "point_no": 162,
+      "start": 6694.4,
+      "end": 6705.9,
+      "kind": "non_point"
+    },
+    {
+      "idx": 163,
+      "point_no": 163,
+      "start": 6725.9,
+      "end": 6743.6,
+      "kind": "point",
+      "winner": "A"
+    },
+    {
+      "idx": 164,
+      "point_no": 164,
+      "start": 6747.6,
+      "end": 6756.4,
+      "kind": "non_point"
+    },
+    {
+      "idx": 165,
+      "point_no": 165,
+      "start": 6765.6,
+      "end": 6772.8,
+      "kind": "point",
+      "winner": "A"
+    }
+  ]
+}

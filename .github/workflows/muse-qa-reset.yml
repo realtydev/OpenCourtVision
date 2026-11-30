@@ -1,0 +1,21 @@
+# Removes `muse-qa-passed` whenever new commits land on a PR, so a QA pass
+# never carries over to code Muse did not test. Runs in the base-repo context
+# (works for fork PRs) and never checks out or runs PR code.
+name: muse-qa-reset
+on:
+  pull_request_target:
+    types: [synchronize]
+permissions:
+  pull-requests: write
+  issues: write
+jobs:
+  drop-label:
+    if: contains(github.event.pull_request.labels.*.name, 'muse-qa-passed')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove muse-qa-passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/muse-qa-passed" || true

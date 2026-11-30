@@ -1,18 +1,72 @@
 """Locating ffmpeg/ffprobe/fonts and small ffprobe helpers.
 
 Binary lookup order: $OCV_FFMPEG / $OCV_FFPROBE, then ~/bin/<name> (where a static build is
-usually dropped), then PATH.
+usually dropped), then PATH. For ffmpeg, a candidate only counts when it can run the pipeline:
+new enough for the `-fps_mode` calls (ffmpeg 5+) and providing the filters it needs (see
+REQUIRED_FILTERS). A candidate that fails either check falls through to the next one instead
+of failing at the first overlay or decode pass.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path, PurePath
+
+# Capability probes must use the real subprocess: tests monkeypatch subprocess.run with
+# fakes that assert on the command shape, and a probe is not a pipeline command.
+_run = subprocess.run
 
 FONT_CANDIDATES = (
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",  # macOS
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",  # Debian/Ubuntu
 )
+
+# The pipeline's `-fps_mode` calls need ffmpeg 5+; drawtext burns the overlays, loudnorm
+# levels the audio, minterpolate smooths slow motion, sendcmd drives the broadcast camera.
+# Not every binary provides all of it: the Ubuntu 22.04 system ffmpeg is 4.4 (no `-fps_mode`),
+# and the johnvansickle 7.0.2 static build omits drawtext. The ffmpeg lookup skips a
+# candidate that fails either check.
+MIN_FFMPEG_MAJOR = 5
+REQUIRED_FILTERS = ("drawtext", "loudnorm", "minterpolate", "sendcmd")
+_VERSION_RE = re.compile(r"^ffmpeg version (?:N-|n?(\d+)\.)", re.MULTILINE)
+
+
+@lru_cache(maxsize=None)
+def _ffmpeg_major(binary):
+    """Major version of `binary` (999 for a git snapshot), or None when undetermined.
+
+    Version lines look like `ffmpeg version 7.0.2-static ...` (release), `ffmpeg version
+    n8.1.3-1004-g...-20261129` (a BtbN versioned build) or `ffmpeg version N-129398-g...`
+    (a git snapshot, newer than any release)."""
+    try:
+        result = _run([binary, "-hide_banner", "-version"],
+                      capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    match = _VERSION_RE.search(result.stdout)
+    if not match:
+        return None
+    return 999 if match.group(1) is None else int(match.group(1))
+
+
+@lru_cache(maxsize=None)
+def _has_required_filters(binary):
+    """True when `binary -filters` lists every filter in REQUIRED_FILTERS."""
+    try:
+        result = _run([binary, "-hide_banner", "-filters"],
+                      capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and all(f" {name} " in result.stdout for name in REQUIRED_FILTERS)
+
+
+@lru_cache(maxsize=None)
+def _ffmpeg_usable(binary):
+    """True when `binary` can run the pipeline: ffmpeg 5+ with the required filters."""
+    major = _ffmpeg_major(binary)
+    return major is not None and major >= MIN_FFMPEG_MAJOR and _has_required_filters(binary)
 
 
 def _find(name, env):
@@ -26,7 +80,23 @@ def _find(name, env):
 
 
 def ffmpeg_bin():
-    return _find("ffmpeg", "OCV_FFMPEG")
+    """First usable ffmpeg: $OCV_FFMPEG wins outright; otherwise the first candidate in
+    lookup order that is usable, falling back to the first candidate at all when none of
+    them is (so the failure still surfaces from ffmpeg itself)."""
+    explicit = os.environ.get("OCV_FFMPEG")
+    if explicit:
+        return explicit
+    candidates = []
+    local = os.path.expanduser("~/bin/ffmpeg")
+    if os.path.exists(local):
+        candidates.append(local)
+    on_path = shutil.which("ffmpeg")
+    if on_path and on_path not in candidates:
+        candidates.append(on_path)
+    for candidate in candidates:
+        if _ffmpeg_usable(candidate):
+            return candidate
+    return candidates[0] if candidates else "ffmpeg"
 
 
 def ffmpeg_prefix(niceness: int) -> list[str]:
