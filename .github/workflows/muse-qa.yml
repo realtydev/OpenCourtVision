@@ -1,30 +1,49 @@
-# Merge gate for Muse QA (AGENTS.md "Merging").
-# The `muse-qa/full-suite` check passes only while the PR carries the
-# `muse-qa-passed` label. Any new push fails the check and removes the label,
-# so QA has to be re-run and the label re-applied for the new head.
+# Merge gate for QA (AGENTS.md "Merging").
+# Posts the required commit status `muse-qa/full-suite` on the PR head:
+#   success  while the PR carries `muse-qa-passed` and no new commits landed since,
+#   pending  otherwise ("waiting for QA").
+# Pending blocks the merge like a failure does, but it is not a failed check,
+# so GitHub sends no failure emails. A new push also removes the label, so QA
+# must run again on the new head.
+# Runs in the base-repo context (works for fork PRs) and never checks out or
+# runs PR code.
 name: muse-qa
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, synchronize, labeled, unlabeled]
 permissions:
-  contents: read
-  pull-requests: read
+  statuses: write
+  pull-requests: write
+  issues: write
+concurrency:
+  group: muse-qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 jobs:
-  full-suite:
-    name: muse-qa/full-suite
+  gate:
+    name: muse-qa-gate
     runs-on: ubuntu-latest
     steps:
-      - name: Require the muse-qa-passed label on the current head
+      - name: Set muse-qa/full-suite status
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
           EVENT: ${{ github.event.action }}
           HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'muse-qa-passed') }}
         run: |
+          set -euo pipefail
+          state=pending
+          desc="Waiting for QA (full suite + regression check)"
           if [ "$EVENT" = "synchronize" ]; then
-            echo "New commits pushed: Muse QA must run again on this head."
-            exit 1
+            if [ "$HAS_LABEL" = "true" ]; then
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/muse-qa-passed" || true
+            fi
+            desc="New commits: QA must run again on this head"
+          elif [ "$HAS_LABEL" = "true" ]; then
+            state=success
+            desc="QA passed for this head"
           fi
-          if [ "$HAS_LABEL" != "true" ]; then
-            echo "Waiting for Muse full-suite QA (label muse-qa-passed not present)."
-            exit 1
-          fi
-          echo "Muse full-suite QA passed for this head."
+          gh api -X POST "repos/$REPO/statuses/$SHA" \
+            -f state="$state" -f context="muse-qa/full-suite" -f description="$desc"
+          echo "muse-qa/full-suite = $state ($desc)"
