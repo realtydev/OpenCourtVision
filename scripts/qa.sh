@@ -11,6 +11,10 @@
 # the label and QA must be re-run. The private real-footage evaluation stays
 # with the maintainer's team and is required before merging accuracy or
 # behaviour changes.
+#
+# If another agent is already QAing this head, do not start a second run —
+# check the PR for a `QAing head <sha>` comment first. Post your result
+# (ruff + pytest counts) as a comment when you finish.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
