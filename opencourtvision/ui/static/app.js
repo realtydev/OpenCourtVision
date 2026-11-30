@@ -125,6 +125,8 @@ const state = {
   jobId: null,
   jobTimer: null,
   dirty: false,      // unsaved label edits
+  libraryQuery: "",
+  librarySort: "newest",
   filter: "all",     // points filter: all | favorites | unsure
   timeline: [],      // score_timeline rows from the current result
   deepLink: null,    // {match, point} from ?match=&point=, consumed once
@@ -163,22 +165,61 @@ async function loadMatches() {
 function renderMatches() {
   const list = $("matchList");
   const empty = $("matchesEmpty");
+  const noResult = $("matchesNoResult");
   list.innerHTML = "";
+  let shown = state.matches.slice();
+  const q = (state.libraryQuery || "").trim().toLowerCase();
+  if (q) {
+    shown = shown.filter(function (m) {
+      const hay = [m.name, m.id, m.status, m.final_score].join(" ").toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+  }
+  const sort = state.librarySort || "newest";
+  shown.sort(function (a, b) {
+    if (sort === "oldest") return String(a.created || "").localeCompare(String(b.created || ""));
+    if (sort === "name") return String(a.name || a.id).localeCompare(String(b.name || b.id));
+    if (sort === "points") return (b.n_points || 0) - (a.n_points || 0);
+    return String(b.created || "").localeCompare(String(a.created || ""));
+  });
   empty.hidden = state.matches.length !== 0;
-  state.matches.forEach(function (m) {
+  if (noResult) noResult.hidden = !(state.matches.length !== 0 && shown.length === 0);
+  shown.forEach(function (m) {
     const li = document.createElement("li");
     li.setAttribute("aria-current", m.id === state.matchId ? "true" : "false");
     const btn = document.createElement("button");
     btn.type = "button";
+    const date = m.created
+      ? new Date(m.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+      : "";
+    const displayStatus = (m.labels_confirmed || 0) > 0 ? "reviewed"
+      : m.status === "done" ? "analyzed" : (m.status || "");
+    const tone = displayStatus === "analyzed" || displayStatus === "reviewed" ? "success"
+      : m.status === "analyzing" ? "warn" : m.status === "failed" ? "danger" : "info";
+    const meta = [date,
+      (m.teams && m.teams.length === 2) ? m.teams.join(" vs ") : null,
+      (m.n_points !== undefined && m.n_points !== null) ? m.n_points + " points" : null,
+      m.final_score ? "Score " + m.final_score : null,
+      m.labels_confirmed ? m.labels_confirmed + " labels confirmed" : null
+    ].filter(Boolean).join(" \u00b7 ");
     btn.innerHTML =
-      '<span class="match-name">' + esc(m.name || m.id) + "</span><br>" +
-      '<span class="match-meta">' + esc(m.status || "") +
-      (m.n_points !== undefined && m.n_points !== null ? " · " + esc(m.n_points) + " points" : "") +
-      (m.final_score ? " · " + esc(m.final_score) : "") + "</span>";
-    btn.addEventListener("click", function () { selectMatch(m.id); });
+      '<span class="match-name">' + esc(m.name || m.id) + "</span> " +
+      '<span class="badge" data-tone="' + tone + '">' + esc(displayStatus) + "</span><br>" +
+      '<span class="match-meta">' + esc(meta) + "</span>";
+    btn.addEventListener("click", function () { navigateToMatch(m.id); });
     li.appendChild(btn);
     list.appendChild(li);
   });
+}
+
+function navigateToMatch(matchId) {
+  const target = "#/match/" + encodeURIComponent(matchId);
+  if (state.matchId !== matchId) {
+    selectMatch(matchId);
+  } else if (window.OCVPages) {
+    window.OCVPages.showPage("match");
+  }
+  if (location.hash !== target) location.hash = target;
 }
 
 async function selectMatch(matchId) {
@@ -192,6 +233,7 @@ async function selectMatch(matchId) {
   $("jobError").textContent = "";
   setStatus($("jobStatusLine"), "", "info");
   renderMatches();
+  if (window.OCVPages) window.OCVPages.updateNavMatch();
   await loadMatchDetail();
 }
 
@@ -208,6 +250,7 @@ async function loadMatchDetail() {
   }
   state.match = data;
   $("matchTitle").textContent = data.name || data.id || "Match";
+  if (window.OCVPages && window.OCVPages.renderMatchSummary) window.OCVPages.renderMatchSummary(data);
   $("analyzeBtn").disabled = false;
   $("jobHint").textContent = "Match: " + (data.name || data.id) +
     (data.status ? " — " + data.status : "") +
@@ -404,8 +447,8 @@ function renderResult(result) {
   clips.forEach(function (c) {
     const li = document.createElement("li");
     const title = c.title || c.label || c.name || ("Clip" + (c.point !== undefined ? " — point " + c.point : ""));
-    let start = c.start !== undefined ? c.start : c.first_hit;
-    let end = c.end !== undefined ? c.end : c.last_hit;
+    let start = c.start !== undefined ? c.start : (c.a !== undefined ? c.a : c.first_hit);
+    let end = c.end !== undefined ? c.end : (c.b !== undefined ? c.b : c.last_hit);
     if ((start === undefined || start === null) && c.point !== undefined) {
       const pt = resultPoints.find(function (p) { return p.id === c.point; }) || resultPoints[c.point - 1];
       if (pt) { start = pointStart(pt); end = pointEnd(pt); }
@@ -438,6 +481,19 @@ function renderResult(result) {
   updateSteps();
 }
 
+function defaultFixOptions(kind) {
+  // One-tap values the correction API accepts per kind (see api/types valid_value).
+  if (kind === "bounce") return [{ value: "none", label: "No bounce" }];
+  if (kind === "score_check") return [{ value: "ok", label: "Score OK" }, { value: "wrong", label: "Score wrong" }];
+  if (kind === "cut_off") return [{ value: true, label: "Cut off" }, { value: false, label: "Not cut off" }];
+  if (kind === "player_id") return []; // needs a near/far mapping; fix in the match review
+  return [
+    { value: "A", label: "A won" },
+    { value: "B", label: "B won" },
+    { value: "skip", label: "Skip / unsure" },
+  ];
+}
+
 function renderQueue(queue) {
   const empty = $("queueEmpty");
   const box = $("queueItem");
@@ -463,11 +519,7 @@ function renderQueue(queue) {
 
   let options = item.options || item.choices || null;
   if (!options || options.length === 0) {
-    options = [
-      { value: "A", label: "A won" },
-      { value: "B", label: "B won" },
-      { value: "unsure", label: "Still unsure" },
-    ];
+    options = defaultFixOptions(item.kind);
   }
   options.forEach(function (opt) {
     const value = (opt && typeof opt === "object") ? (opt.value !== undefined ? opt.value : opt.label) : opt;
@@ -485,7 +537,7 @@ async function submitQueueCorrection(item, value) {
   if (!state.matchId) return;
   const correction = {
     item_id: item.id !== undefined ? item.id : (item.item_id !== undefined ? item.item_id : null),
-    kind: item.kind || "winner",
+    kind: item.kind || "point_winner",
     point: item.point !== undefined ? item.point : (item.point_idx !== undefined ? item.point_idx : null),
     value: value,
   };
@@ -745,6 +797,7 @@ function uploadFile(file) {
     if (xhr.status === 201 || xhr.status === 200) {
       setStatus($("importStatus"), "Imported: " + ((body && body.name) || file.name) + ".", "ok");
       loadMatches().then(function () {
+        if (window.OCVPages) window.OCVPages.closeImportModal();
         if (body && body.id) selectMatch(body.id);
       });
     } else {
@@ -765,6 +818,7 @@ async function registerPath(path) {
     const data = await apiPostJson("/api/matches", { path: path });
     setStatus($("importStatus"), "Registered: " + ((data && data.name) || path) + ".", "ok");
     await loadMatches();
+    if (window.OCVPages) window.OCVPages.closeImportModal();
     if (data && data.id) selectMatch(data.id);
   } catch (err) {
     setStatus($("importStatus"), "Register failed (" + (err.status || "?") + "): " + err.message, "error");
@@ -1031,6 +1085,7 @@ function init() {
   // Keyboard shortcuts (ignored while typing in a field)
   document.addEventListener("keydown", function (e) {
     if (isEditingTarget(e.target)) return;
+    if (window.OCVPages && window.OCVPages.currentPage() !== "match") return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const tag = (e.target.tagName || "").toLowerCase();
     if (tag === "button" && (e.key === " " || e.key === "Enter")) return; // let the focused button work
@@ -1067,6 +1122,7 @@ function init() {
         break;
     }
   });
+  if (window.OCVPages) window.OCVPages.initRouter();
 }
 
 document.addEventListener("DOMContentLoaded", init);

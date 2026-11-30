@@ -1,0 +1,29 @@
+{
+  "schema": "ocv.amateur_tennis_holdout_tracks.v1",
+  "dataset_revision": "synthetic-v1",
+  "windows": [
+    {
+      "window_id": "development-main-1",
+      "sha256": "b0a5dcee44b49c4338651d8ae90a74bda2e5c9e35f03667cb9dace42631738a0",
+      "time_base": [1, 1000],
+      "media_zero_pts": 1000,
+      "pts": [1004, 1037, 1090, 1110],
+      "times_s": [0.004, 0.037, 0.090, 0.110],
+      "raw_pos": [[60, 80], null, [90, 30], null],
+      "pos": [[61, 80], [64.5, 81.25], [90, 30], null],
+      "conf": [1, 0.6, 1, 0],
+      "events": [{"kind": "hit", "k": 1.02}, {"kind": "bounce", "k": 6}]
+    },
+    {
+      "window_id": "development-main-2",
+      "sha256": "b0a5dcee44b49c4338651d8ae90a74bda2e5c9e35f03667cb9dace42631738a0",
+      "time_base": [1, 1000],
+      "media_zero_pts": 1000,
+      "pts": [1037, 1090, 1110, 1168],
+      "raw_pos": [[60, 80], null, [80, 120], null],
+      "pos": [null, null, null, null],
+      "conf": [0, 0, 0, 0],
+      "events": [{"kind": "bounce", "k": 1.2}, {"type": "contact", "t": 0.097}, {"type": "contact", "pts": 1190}]
+    }
+  ]
+}

@@ -39,7 +39,9 @@ def test_crop_preserves_native_pixels_and_passes_competing_source_candidates_to_
     times = [12.5, 12.5 + 1 / 30 + 0.0001]
     tracker = Tracker()
     baseline = track_native(tracker, frames, times, cam, physics3d.Config())
-    paired = track_native(tracker, frames, times, cam, physics3d.Config(), far_pass=True)
+    paired = track_native(tracker, frames, times, cam, physics3d.Config(), far_pass=True, include_raw=True)
+    assert "raw_pos" not in baseline
+    np.testing.assert_allclose(paired["raw_pos"], [[x + 3.5, y + 5], [x + 31, y + 41]])
     np.testing.assert_array_equal(paired["times_s"], times)
     np.testing.assert_array_equal(baseline["candidates"][:, 0], [
         [x + 3.5, y + 5, 0.8], [np.nan, np.nan, np.nan],
