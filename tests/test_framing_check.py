@@ -308,3 +308,33 @@ def test_quality_lowers_confidence_never_refuses():
     assert pts[0]["winner_confidence"] == 0.9 and pts[0]["bounce_confidence"] == 0.8
     assert 0.5 < pts[1]["winner_confidence"] < 0.9 and pts[1]["bounce_confidence"] < 0.8
     assert pts[2]["winner_confidence"] == 1.0                     # a user's own call is ground truth
+
+
+def test_calibrated_player_mask_retains_players_and_rejects_far_fence(scene):
+    from opencourtvision.framing import filter_player_boxes
+    from opencourtvision.framing.check import COURT_L, _proj
+
+    H, image, _ = scene
+    feet, _ = _proj(H, [(3, 2), (6, 3), (3, COURT_L + 2), (7, COURT_L - 1),
+                       (3, COURT_L + 4.5), (7, COURT_L + 5.5)])
+    boxes = np.column_stack((feet[:, 0] - 4, feet[:, 1] - 15, feet[:, 0] + 4, feet[:, 1],
+                             np.arange(1, 7) / 10))
+    np.testing.assert_allclose(filter_player_boxes(-2 * H, boxes, margin_m=3), boxes[:4])
+    baseline = FramingChecker(SIZE).lock(image, H).check(image, boxes, track=False)
+    checked = FramingChecker(SIZE, p={"PLAYER_COURT_MARGIN_M": 3}).lock(image, H).check(
+        image, boxes, track=False,
+    )
+    assert baseline.counts == {"near": 2, "far": 4}
+    assert checked.counts == {"near": 2, "far": 2}
+
+
+def test_calibrated_mask_rejects_ground_behind_camera_and_invalid_geometry():
+    from opencourtvision.framing import filter_player_boxes
+
+    H = np.array([[1., 0, 0], [0, 1., 0], [.5, 0, -1.]])
+    # Feet at (4, 3) project to (4, 3) in front. Feet at (1, 3) project
+    # to (-2, -6) behind the camera. (2, 3) is on the inverse horizon.
+    boxes = [[3, 2, 5, 3], [-3, -7, -1, -6], [1, 2, 3, 3], [5, 3, 3, 3]]
+    np.testing.assert_equal(filter_player_boxes(H, boxes, margin_m=1), [boxes[0]])
+    with pytest.raises(ValueError, match="court margin"):
+        filter_player_boxes(H, boxes, margin_m=-1)

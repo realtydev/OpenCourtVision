@@ -6,7 +6,7 @@ from math import isfinite
 
 import numpy as np
 
-from ...framing.check import CHECK, players_by_side
+from ...framing.check import CHECK, player_court_zone, players_by_side
 from . import physics3d
 from .court_calibration import MAX_FIT_AGE_S, MAX_REPROJECTION_PX, CourtPose
 
@@ -74,28 +74,34 @@ def _fresh_pose(t_s, pose, max_fit_age_s, max_reprojection_px):
     )
 
 
-def infer_tennis_format(frames, *, configured=None):
+def infer_tennis_format(frames, *, configured=None, player_court_margin_m=None):
     """Infer a format from one active-play window, or use the configured fallback.
 
     Supply distinct sample times on the match clock and post-NMS xyxy boxes
     from the same undistorted frame. Use no pose for an invalidated sample and
     no boxes if the detector did not run. The full ground play zone must be
-    visible. Require three agreeing timestamps across at least one second.
+    visible. Set player_court_margin_m to use measured run-off instead of
+    the default play zone. Require three agreeing timestamps across at least one second.
     One-person and empty detections supply no evidence. An unbalanced count
     of two or more, or conflicting balanced counts, leaves the window unresolved.
     """
     fallback = tennis_format(None, configured=configured)
+    zone_corners = _PLAYER_ZONE_CORNERS
+    if player_court_margin_m is not None:
+        zone = player_court_zone(player_court_margin_m)
+        zone_corners = np.array(list(product(*zone, (0.0,))))
+    player_options = {"PLAYER_COURT_MARGIN_M": player_court_margin_m}
     supporting_times = set()
     players_per_side = None
     for frame in frames:
         if frame.boxes_px is None or not _fresh_pose(frame.t_s, frame.pose, MAX_FIT_AGE_S, MAX_REPROJECTION_PX):
             continue
         camera = frame.pose.camera
-        if not np.all(camera.depth(_PLAYER_ZONE_CORNERS) > 0):
+        if not np.all(camera.depth(zone_corners) > 0):
             continue
-        if not np.all(camera.in_image(camera.project(_PLAYER_ZONE_CORNERS))):
+        if not np.all(camera.in_image(camera.project(zone_corners))):
             continue
-        counts = players_by_side(camera.P[:, (0, 1, 3)], frame.boxes_px)
+        counts = players_by_side(camera.P[:, (0, 1, 3)], frame.boxes_px, player_options)
         near, far = counts["near"], counts["far"]
         if near + far < 2:
             continue
