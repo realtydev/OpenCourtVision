@@ -45,13 +45,20 @@ Don't work on a later step's broadcast feature while an earlier step is still on
 
 ## How to pick work
 
-- Work **only** from open issues labelled `fundamentals` (each also has a `step:N` label matching the table above), in **rank order**: the title starts with `[R01]`, `[R02]` and so on, lowest first. Don't skip ahead unless a higher-ranked issue is already claimed by an open PR.
-- Comment on the issue to claim it before you start, and link the PR to the issue (`Fixes #N`).
+This repository's GitHub issues and pull requests are the **only queue** for OpenCourtVision code work. Every contributor — humans, @realtydev, Muse, Gemini, Grok Bot and other coding agents — picks work from the same issue list, claims it on the issue, does the work in a pull request, and posts QA results as a PR comment. Do not take OCV code tasks from any off-repo queue.
+
+Personal, admin or private work does not belong in this public repository. Never add private match video, private labels, account details or other personal data here.
+
+- Work **only** from open issues labelled `fundamentals` (each also has a `step:N` label matching the table above), in **rank order**: the title starts with `[R01]`, `[R02]` and so on, lowest first. Don't skip ahead unless every higher-ranked open issue already has an active claim (a claim comment with activity in the last 48 hours, or an open PR).
+- Before you start, read the issue comments and linked PRs for an existing claim. If the issue is unclaimed, or the claim is stale, post a comment that clearly claims it (who you are, and that you are starting the work) and then start. A typical claim looks like: `Claiming #N — <handle or agent>. I'll open a PR.`
+- A claim is **stale** when there has been no activity on it for 48 hours: no new claim or progress comment, no new commits, and no updates on a linked PR. A stale claim may be taken over: post a new claim comment that notes the takeover, then start.
+- Open one pull request for the issue and link it with `Fixes #N` (or `Closes #N`). Do the work on your own branch. Never push to `main`.
+- Post QA results as a comment on the PR (see **How PRs get merged**). That includes the QA claim (`QAing head <sha> — <agent>`) and the ruff + pytest counts when the suite finishes.
 - If you find a bug outside the list, open an issue describing it; don't fix it in the same PR.
 
 ## Limits
 
-- **At most 3 open PRs from your account at any time.** Don't open a fourth until one is merged or closed.
+- **Open-PR cap: at most 3 open PRs from your account at any time.** Don't open a fourth until one is merged or closed. Exempt from the cap: the maintainer's account (voantony) and bot accounts. @realtydev may have up to 10 open PRs at a time.
 - One issue per PR. Keep PRs small: aim for under ~400 changed lines excluding tests and fixtures.
 - Never push to `main`, never force-push, and never merge your own PR.
 
@@ -86,7 +93,7 @@ Several agents build and QA in parallel. They do not step on each other:
   a race causes is a duplicate suite run, which the claim prevents.
 - The label can only be applied by someone with GitHub write access. An
   agent that can run QA but cannot label posts its result and the label
-  goes on through the maintainer, Muse, or Alex.
+  goes on through the maintainer, Muse, or @realtydev.
 - QA and review are separate steps. One reviewer per PR, not the builder,
   and ideally not the QA agent either.
 
