@@ -1,4 +1,8 @@
-# OpenCourtVision
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/svg/ocv-lockup-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/brand/svg/ocv-lockup-light.svg">
+  <img alt="OpenCourtVision" src="assets/brand/svg/ocv-lockup-light.svg" width="360">
+</picture>
 
 OpenCourtVision turns a tennis match you film from the fence into three things: the points, with the dead time cut out; a score; and a highlight reel. The source code is public under the MIT licence, copyright Antony Vo, and runs locally on your computer today. Importing from Google Drive, Dropbox, and other cloud storage is planned. Padel is next.
 
@@ -327,7 +331,7 @@ flowchart LR
     S --> REP[reports<br/>segments.csv, score_timeline.csv,<br/>swingcut_report.json]
     H --> REP
     H --> L[render.cuts<br/>lossless points-only + highlights]
-    A -. rallies.json .-> REEL[reel.ball + reel.reel<br/>ball track, crop path,<br/>9:16 render]
+    A -.->|rallies.json| REEL[reel.ball + reel.reel<br/>ball track, crop path,<br/>9:16 render]
 ```
 
 | Package | Responsibility |

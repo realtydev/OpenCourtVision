@@ -1,6 +1,6 @@
 # Merge gate for QA (AGENTS.md "Merging").
-# Posts the required commit status `muse-qa/full-suite` on the PR head:
-#   success  while the PR carries `muse-qa-passed` and no new commits landed since,
+# Posts the required commit status `qa/full-suite` on the PR head:
+#   success  while the PR carries `qa-passed` and no new commits landed since,
 #   pending  otherwise ("waiting for QA").
 # Pending blocks the merge like a failure does, but it is not a failed check,
 # so GitHub sends no failure emails. A new push also removes the label, so QA
@@ -23,21 +23,21 @@ jobs:
     name: muse-qa-gate
     runs-on: ubuntu-latest
     steps:
-      - name: Set muse-qa/full-suite status
+      - name: Set qa/full-suite status
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           EVENT: ${{ github.event.action }}
-          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'muse-qa-passed') }}
+          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'qa-passed') }}
         run: |
           set -euo pipefail
           state=pending
           desc="Waiting for QA (full suite + regression check)"
           if [ "$EVENT" = "synchronize" ]; then
             if [ "$HAS_LABEL" = "true" ]; then
-              gh api -X DELETE "repos/$REPO/issues/$PR/labels/muse-qa-passed" || true
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/qa-passed" || true
             fi
             desc="New commits: QA must run again on this head"
           elif [ "$HAS_LABEL" = "true" ]; then
@@ -45,5 +45,5 @@ jobs:
             desc="QA passed for this head"
           fi
           gh api -X POST "repos/$REPO/statuses/$SHA" \
-            -f state="$state" -f context="muse-qa/full-suite" -f description="$desc"
-          echo "muse-qa/full-suite = $state ($desc)"
+            -f state="$state" -f context="qa/full-suite" -f description="$desc"
+          echo "qa/full-suite = $state ($desc)"

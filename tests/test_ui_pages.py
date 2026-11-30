@@ -222,3 +222,115 @@ def test_trainer_fix_removes_item_from_queue(server):
 
     _, body = req(base, "GET", "/api/skills")
     assert json.loads(body)["uncertain_remaining"] == after["total"]
+
+
+def test_trainer_labeling_mode_markup_and_js(server):
+    base = server["base"]
+    status, body = req(base, "GET", "/")
+    assert status == 200
+    html = body.decode()
+    # mode switch: call-the-point labeling is the primary mode, the landed
+    # correction queue stays available as the second mode
+    for el in ("trainerModeLabelBtn", "trainerModeFixBtn",
+               "trainerLabelWrap", "trainerFixWrap"):
+        assert f'id="{el}"' in html, f"trainer mode element {el} missing"
+    # call-the-point stage: clip, context chips, suggestion, one-tap calls
+    for el in ("trainerStage", "trainerVideo", "trainerCallA", "trainerCallB",
+               "trainerSuggestion", "trainerSkipBtn", "trainerReplayBtn",
+               "trainerFavBtn", "trainerPrevBtn", "trainerNextBtn",
+               "trainerCtxScore", "trainerCtxServer", "trainerProgressText",
+               "trainerProgressBar", "trainerQueueList", "trainerLabelStatus",
+               "trainerStats", "trainerLabelEmpty"):
+        assert f'id="{el}"' in html, f"trainer labeling element {el} missing"
+    # the landed fix-queue markup survives inside fix mode
+    for el in ("trainerEmpty", "trainerList", "trainerStatus"):
+        assert f'id="{el}"' in html, f"fix queue element {el} missing"
+
+    status, body = req(base, "GET", "/static/pages.js")
+    assert status == 200
+    js = body.decode()
+    # labeling flow + the kept fix queue, both wired in pages.js
+    assert "callTrainerWinner" in js
+    assert "acceptTrainerSuggestion" in js
+    assert "loadTrainerFixQueue" in js
+    assert "trainerKeydown" in js
+    # labels save through the existing labels endpoint; fixes via reinfer
+    assert '"/labels"' in js
+    assert "/reinfer" in js
+
+    status, body = req(base, "GET", "/static/tokens.css")
+    assert status == 200
+    css = body.decode()
+    for cls in (".trainer-stage", ".context-strip", ".ctx-suggestion",
+                ".call-btn", ".call-row", ".empty-hero", ".progress-line"):
+        assert cls in css, f"trainer style {cls} missing"
+
+
+def test_trainer_label_save_flow(server):
+    """The exact save the Trainer labeling mode performs: build a fresh
+    ocv.point_labels.v1 doc from the detected points (as the UI does),
+    call one point as the user, POST it, and read it back."""
+    base = server["base"]
+    match_id = analyze_stub(server)
+
+    status, body = req(base, "GET", f"/api/matches/{match_id}/points")
+    assert status == 200
+    points = json.loads(body)["points"]
+    assert points
+
+    status, body = req(base, "GET", "/api/matches")
+    assert status == 200
+    summary = [m for m in json.loads(body) if m["id"] == match_id][0]
+
+    label_points = []
+    for i, p in enumerate(points):
+        label_points.append({
+            "idx": i,
+            "start": p.get("first_hit"),
+            "end": p.get("last_hit"),
+            "kind": "point",
+            "winner": p.get("winner"),
+            "winner_src": None,
+            "server": None,
+            "side": None,
+            "score_before": None,
+            "notes": "",
+            "favorite": bool(p.get("favorite")),
+            "fav_seen": False,
+        })
+    label_points[0]["winner"] = "A"
+    label_points[0]["winner_src"] = "user"
+    doc = {
+        "schema": "ocv.point_labels.v1",
+        "video": {"name": summary.get("video_name") or "match.mp4",
+                  "duration": summary.get("duration")},
+        "match": {"teams": summary.get("teams") or ["A", "B"],
+                  "first_server": "A"},
+        "points": label_points,
+        "decoded": {},
+        "labeler": {},
+    }
+    status, body = req(base, "POST", f"/api/matches/{match_id}/labels", doc)
+    assert status == 200, body
+
+    status, body = req(base, "GET", f"/api/matches/{match_id}/labels")
+    assert status == 200
+    saved = json.loads(body)
+    assert saved["schema"] == "ocv.point_labels.v1"
+    assert saved["points"][0]["winner"] == "A"
+    assert saved["points"][0]["winner_src"] == "user"
+
+    status, body = req(base, "GET", "/api/matches")
+    assert status == 200
+    mine = [m for m in json.loads(body) if m["id"] == match_id][0]
+    assert mine["labels_confirmed"] >= 1
+
+    status, body = req(base, "GET", f"/api/matches/{match_id}/labels/export")
+    assert status == 200
+    exported = json.loads(body)
+    # the export is the eval event schema: a point_start/point_end pair
+    # per labelled point segment, derived from the same saved doc
+    events = exported["events"]
+    assert len(events) == 2 * len(points)
+    assert events[0]["type"] == "point_start"
+    assert events[1]["type"] == "point_end"
