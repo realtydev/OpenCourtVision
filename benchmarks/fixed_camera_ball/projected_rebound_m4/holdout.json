@@ -1,0 +1,6992 @@
+{
+  "protocol": {
+    "size": [
+      960,
+      540
+    ],
+    "ball_tolerance_px": 6,
+    "bounce_tolerance_ms": 80,
+    "device": "mps",
+    "torch": "2.15.0",
+    "system": "macOS-26.5.1-arm64-arm-64bit",
+    "checkpoint_sha256": "df867641a02712b021f04548ff4b1208ddfdb47f629ab2094ceb978667e83b1a",
+    "fast_mps_variants": [],
+    "coreml_neural_engine_variants": [
+      "ocv_hybrid_boundary",
+      "ocv_hybrid_projected_rebound"
+    ],
+    "repeats": 6,
+    "audio": false,
+    "court_gate": false
+  },
+  "summary": {
+    "all": {
+      "ocv_hybrid_boundary": {
+        "clips": 4,
+        "ball": {
+          "tp": 179,
+          "fp": 7,
+          "fn": 5,
+          "precision": 0.9624,
+          "recall": 0.9728,
+          "f1": 0.9676,
+          "reviewed_frames": 200,
+          "visible_frames": 184,
+          "outcomes": {
+            "correct": 179,
+            "mislocalized": 4,
+            "missed": 1,
+            "false_detection": 3,
+            "correctly_absent": 13
+          },
+          "paired_error_p50_px": 2.3,
+          "paired_error_p90_px": 4.3
+        },
+        "bounce": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "matched_mae_ms": 0.0,
+          "scored_clips": 4,
+          "reviewed_seconds": 2.61
+        },
+        "fps": 181.51,
+        "tracknet_windows": 193,
+        "tracknet_ball": {
+          "tp": 99,
+          "fp": 40,
+          "fn": 85,
+          "precision": 0.7122,
+          "recall": 0.538,
+          "f1": 0.613
+        },
+        "recovered_reviewed_frames": 169
+      },
+      "ocv_hybrid_projected_rebound": {
+        "clips": 4,
+        "ball": {
+          "tp": 179,
+          "fp": 7,
+          "fn": 5,
+          "precision": 0.9624,
+          "recall": 0.9728,
+          "f1": 0.9676,
+          "reviewed_frames": 200,
+          "visible_frames": 184,
+          "outcomes": {
+            "correct": 179,
+            "mislocalized": 4,
+            "missed": 1,
+            "false_detection": 3,
+            "correctly_absent": 13
+          },
+          "paired_error_p50_px": 2.3,
+          "paired_error_p90_px": 4.3
+        },
+        "bounce": {
+          "tp": 5,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "matched_mae_ms": 0.0,
+          "scored_clips": 4,
+          "reviewed_seconds": 2.61
+        },
+        "fps": 179.99,
+        "tracknet_windows": 193,
+        "tracknet_ball": {
+          "tp": 99,
+          "fp": 40,
+          "fn": 85,
+          "precision": 0.7122,
+          "recall": 0.538,
+          "f1": 0.613
+        },
+        "recovered_reviewed_frames": 169
+      }
+    },
+    "singles": {
+      "ocv_hybrid_boundary": {
+        "clips": 2,
+        "ball": {
+          "tp": 93,
+          "fp": 3,
+          "fn": 2,
+          "precision": 0.9688,
+          "recall": 0.9789,
+          "f1": 0.9738,
+          "reviewed_frames": 100,
+          "visible_frames": 95,
+          "outcomes": {
+            "correct": 93,
+            "mislocalized": 2,
+            "missed": 0,
+            "false_detection": 1,
+            "correctly_absent": 4
+          },
+          "paired_error_p50_px": 2.25,
+          "paired_error_p90_px": 4.42
+        },
+        "bounce": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "matched_mae_ms": 0.0,
+          "scored_clips": 2,
+          "reviewed_seconds": 1.2
+        },
+        "fps": 192.26,
+        "tracknet_windows": 95,
+        "tracknet_ball": {
+          "tp": 48,
+          "fp": 18,
+          "fn": 47,
+          "precision": 0.7273,
+          "recall": 0.5053,
+          "f1": 0.5963
+        },
+        "recovered_reviewed_frames": 87
+      },
+      "ocv_hybrid_projected_rebound": {
+        "clips": 2,
+        "ball": {
+          "tp": 93,
+          "fp": 3,
+          "fn": 2,
+          "precision": 0.9688,
+          "recall": 0.9789,
+          "f1": 0.9738,
+          "reviewed_frames": 100,
+          "visible_frames": 95,
+          "outcomes": {
+            "correct": 93,
+            "mislocalized": 2,
+            "missed": 0,
+            "false_detection": 1,
+            "correctly_absent": 4
+          },
+          "paired_error_p50_px": 2.25,
+          "paired_error_p90_px": 4.42
+        },
+        "bounce": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "matched_mae_ms": 0.0,
+          "scored_clips": 2,
+          "reviewed_seconds": 1.2
+        },
+        "fps": 194.07,
+        "tracknet_windows": 95,
+        "tracknet_ball": {
+          "tp": 48,
+          "fp": 18,
+          "fn": 47,
+          "precision": 0.7273,
+          "recall": 0.5053,
+          "f1": 0.5963
+        },
+        "recovered_reviewed_frames": 87
+      }
+    },
+    "doubles": {
+      "ocv_hybrid_boundary": {
+        "clips": 2,
+        "ball": {
+          "tp": 86,
+          "fp": 4,
+          "fn": 3,
+          "precision": 0.9556,
+          "recall": 0.9663,
+          "f1": 0.9609,
+          "reviewed_frames": 100,
+          "visible_frames": 89,
+          "outcomes": {
+            "correct": 86,
+            "mislocalized": 2,
+            "missed": 1,
+            "false_detection": 2,
+            "correctly_absent": 9
+          },
+          "paired_error_p50_px": 2.35,
+          "paired_error_p90_px": 3.99
+        },
+        "bounce": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "matched_mae_ms": 0.0,
+          "scored_clips": 2,
+          "reviewed_seconds": 1.41
+        },
+        "fps": 172.73,
+        "tracknet_windows": 98,
+        "tracknet_ball": {
+          "tp": 51,
+          "fp": 22,
+          "fn": 38,
+          "precision": 0.6986,
+          "recall": 0.573,
+          "f1": 0.6296
+        },
+        "recovered_reviewed_frames": 82
+      },
+      "ocv_hybrid_projected_rebound": {
+        "clips": 2,
+        "ball": {
+          "tp": 86,
+          "fp": 4,
+          "fn": 3,
+          "precision": 0.9556,
+          "recall": 0.9663,
+          "f1": 0.9609,
+          "reviewed_frames": 100,
+          "visible_frames": 89,
+          "outcomes": {
+            "correct": 86,
+            "mislocalized": 2,
+            "missed": 1,
+            "false_detection": 2,
+            "correctly_absent": 9
+          },
+          "paired_error_p50_px": 2.35,
+          "paired_error_p90_px": 3.99
+        },
+        "bounce": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "matched_mae_ms": 0.0,
+          "scored_clips": 2,
+          "reviewed_seconds": 1.41
+        },
+        "fps": 168.85,
+        "tracknet_windows": 98,
+        "tracknet_ball": {
+          "tp": 51,
+          "fp": 22,
+          "fn": 38,
+          "precision": 0.6986,
+          "recall": 0.573,
+          "f1": 0.6296
+        },
+        "recovered_reviewed_frames": 82
+      }
+    }
+  },
+  "per_clip": [
+    {
+      "clip": "match101",
+      "format": "doubles",
+      "variant": "ocv_hybrid_boundary",
+      "frames": 249,
+      "tracking_s": [
+        1.4078537909663282,
+        1.715118916996289,
+        1.5850952080218121,
+        1.6955490830005147,
+        1.891304916003719,
+        1.2650139160105027
+      ],
+      "decode_s": 0.2841715830145404,
+      "background_s": 0.13071279204450548,
+      "tracknet_windows": 37,
+      "label_frames": 50,
+      "visible_frames": 49,
+      "ball": {
+        "tp": 49,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.98,
+        "recall": 1.0,
+        "f1": 0.99
+      },
+      "localization_errors_px": [
+        1.1319231422671772,
+        2.1866069605669876,
+        2.2980970388562794,
+        5.926634795564849,
+        2.5155764746872635,
+        1.1319231422671772,
+        1.625,
+        2.1286732957408003,
+        1.956559480312316,
+        5.25,
+        2.692582403567252,
+        4.924428900898052,
+        0.9999432662472421,
+        1.6823481414705914,
+        4.25,
+        2.0348525745124633,
+        3.7520827549509086,
+        3.6443449342783127,
+        3.5089172119045497,
+        2.1286732957408003,
+        1.5461646096066226,
+        2.1830311495716224,
+        1.9525624189766635,
+        1.3975424859373686,
+        0.7288689868556626,
+        1.3117557413634597,
+        3.1868871959954905,
+        2.5,
+        3.2596012026013246,
+        0.626108484465376,
+        1.2267223179796523,
+        0.6020797289396372,
+        1.3975424859373686,
+        1.6441183047457382,
+        1.4252192813739224,
+        2.6010815058356016,
+        3.5806521674966056,
+        1.4628371673310054,
+        4.301162633521313,
+        2.9154759474226504,
+        3.7790541144577436,
+        3.010716403998525,
+        1.6677080080157918,
+        3.010398644698074,
+        2.2150056433336687,
+        3.877015604817706,
+        3.4865814202453382,
+        0.9100137361600648,
+        2.9712160810011783
+      ],
+      "coverage": {
+        "counts": {
+          "correct": 49,
+          "mislocalized": 0,
+          "missed": 0,
+          "false_detection": 1,
+          "correctly_absent": 0
+        },
+        "reviewed": [
+          {
+            "frame": 9,
+            "outcome": "correct",
+            "reference_xy": [
+              423.0,
+              144.5
+            ],
+            "detection_xy": [
+              421.875,
+              144.375
+            ],
+            "error_px": 1.1319231422671772,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 13,
+            "outcome": "correct",
+            "reference_xy": [
+              382.5,
+              138.0
+            ],
+            "detection_xy": [
+              380.625,
+              136.875
+            ],
+            "error_px": 2.1866069605669876
+          },
+          {
+            "frame": 18,
+            "outcome": "correct",
+            "reference_xy": [
+              351.5,
+              94.0
+            ],
+            "detection_xy": [
+              350.625,
+              91.875
+            ],
+            "error_px": 2.2980970388562794,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 23,
+            "outcome": "correct",
+            "reference_xy": [
+              368.5,
+              76.5
+            ],
+            "detection_xy": [
+              371.25,
+              71.25
+            ],
+            "error_px": 5.926634795564849,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 27,
+            "outcome": "correct",
+            "reference_xy": [
+              408.0,
+              73.5
+            ],
+            "detection_xy": [
+              406.875,
+              71.25
+            ],
+            "error_px": 2.5155764746872635,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 32,
+            "outcome": "correct",
+            "reference_xy": [
+              462.0,
+              80.5
+            ],
+            "detection_xy": [
+              463.125,
+              80.625
+            ],
+            "error_px": 1.1319231422671772,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 37,
+            "outcome": "correct",
+            "reference_xy": [
+              527.5,
+              103.5
+            ],
+            "detection_xy": [
+              526.875,
+              105.0
+            ],
+            "error_px": 1.625,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 41,
+            "outcome": "correct",
+            "reference_xy": [
+              587.0,
+              138.5
+            ],
+            "detection_xy": [
+              586.875,
+              140.625
+            ],
+            "error_px": 2.1286732957408003,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 46,
+            "outcome": "correct",
+            "reference_xy": [
+              673.0,
+              209.0
+            ],
+            "detection_xy": [
+              671.25,
+              208.125
+            ],
+            "error_px": 1.956559480312316,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 51,
+            "outcome": "correct",
+            "reference_xy": [
+              766.5,
+              300.0
+            ],
+            "detection_xy": [
+              761.25,
+              300.0
+            ],
+            "error_px": 5.25,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 55,
+            "outcome": "correct",
+            "reference_xy": [
+              821.5,
+              283.0
+            ],
+            "detection_xy": [
+              819.0,
+              282.0
+            ],
+            "error_px": 2.692582403567252,
+            "position_source": "flight_observation"
+          },
+          {
+            "frame": 60,
+            "outcome": "correct",
+            "reference_xy": [
+              898.5,
+              282.0
+            ],
+            "detection_xy": [
+              894.0,
+              280.0
+            ],
+            "error_px": 4.924428900898052,
+            "position_source": "flight_observation"
+          },
+          {
+            "frame": 65,
+            "outcome": "correct",
+            "reference_xy": [
+              874.5,
+              232.5
+            ],
+            "detection_xy": [
+              874.2056221696239,
+              231.54437024497128
+            ],
+            "error_px": 0.9999432662472421,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 70,
+            "outcome": "correct",
+            "reference_xy": [
+              751.0,
+              146.5
+            ],
+            "detection_xy": [
+              749.686727232988,
+              145.4485201340329
+            ],
+            "error_px": 1.6823481414705914,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 74,
+            "outcome": "correct",
+            "reference_xy": [
+              690.0,
+              122.0
+            ],
+            "detection_xy": [
+              686.25,
+              120.0
+            ],
+            "error_px": 4.25
+          },
+          {
+            "frame": 79,
+            "outcome": "correct",
+            "reference_xy": [
+              637.0,
+              118.5
+            ],
+            "detection_xy": [
+              635.625,
+              120.0
+            ],
+            "error_px": 2.0348525745124633,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 84,
+            "outcome": "correct",
+            "reference_xy": [
+              600.0,
+              134.5
+            ],
+            "detection_xy": [
+              601.875,
+              131.25
+            ],
+            "error_px": 3.7520827549509086,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 88,
+            "outcome": "correct",
+            "reference_xy": [
+              583.5,
+              103.0
+            ],
+            "detection_xy": [
+              583.125,
+              99.375
+            ],
+            "error_px": 3.6443449342783127,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 93,
+            "outcome": "correct",
+            "reference_xy": [
+              566.0,
+              79.0
+            ],
+            "detection_xy": [
+              562.5,
+              78.75
+            ],
+            "error_px": 3.5089172119045497,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 98,
+            "outcome": "correct",
+            "reference_xy": [
+              555.5,
+              78.5
+            ],
+            "detection_xy": [
+              556.875,
+              76.875
+            ],
+            "error_px": 2.1286732957408003,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 102,
+            "outcome": "correct",
+            "reference_xy": [
+              549.0,
+              99.0
+            ],
+            "detection_xy": [
+              547.5,
+              99.375
+            ],
+            "error_px": 1.5461646096066226,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 107,
+            "outcome": "correct",
+            "reference_xy": [
+              542.0,
+              143.5
+            ],
+            "detection_xy": [
+              540.0,
+              144.375
+            ],
+            "error_px": 2.1830311495716224,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 112,
+            "outcome": "correct",
+            "reference_xy": [
+              534.0,
+              220.0
+            ],
+            "detection_xy": [
+              532.5,
+              221.25
+            ],
+            "error_px": 1.9525624189766635,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 116,
+            "outcome": "correct",
+            "reference_xy": [
+              532.0,
+              251.5
+            ],
+            "detection_xy": [
+              530.625,
+              251.25
+            ],
+            "error_px": 1.3975424859373686,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 121,
+            "outcome": "correct",
+            "reference_xy": [
+              531.0,
+              282.5
+            ],
+            "detection_xy": [
+              530.625,
+              283.125
+            ],
+            "error_px": 0.7288689868556626,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 126,
+            "outcome": "correct",
+            "reference_xy": [
+              530.5,
+              355.5
+            ],
+            "detection_xy": [
+              529.21875,
+              355.78125
+            ],
+            "error_px": 1.3117557413634597
+          },
+          {
+            "frame": 131,
+            "outcome": "correct",
+            "reference_xy": [
+              535.0,
+              230.0
+            ],
+            "detection_xy": [
+              534.375,
+              226.875
+            ],
+            "error_px": 3.1868871959954905,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 135,
+            "outcome": "correct",
+            "reference_xy": [
+              538.5,
+              167.0
+            ],
+            "detection_xy": [
+              540.0,
+              165.0
+            ],
+            "error_px": 2.5,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 140,
+            "outcome": "correct",
+            "reference_xy": [
+              542.0,
+              134.0
+            ],
+            "detection_xy": [
+              543.75,
+              131.25
+            ],
+            "error_px": 3.2596012026013246,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 145,
+            "outcome": "correct",
+            "reference_xy": [
+              544.5,
+              128.0
+            ],
+            "detection_xy": [
+              544.6153846153846,
+              127.38461538461539
+            ],
+            "error_px": 0.626108484465376,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 149,
+            "outcome": "correct",
+            "reference_xy": [
+              553.5,
+              124.0
+            ],
+            "detection_xy": [
+              554.2105263157895,
+              123.0
+            ],
+            "error_px": 1.2267223179796523,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 154,
+            "outcome": "correct",
+            "reference_xy": [
+              569.5,
+              124.0
+            ],
+            "detection_xy": [
+              570.1,
+              124.05
+            ],
+            "error_px": 0.6020797289396372,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 159,
+            "outcome": "correct",
+            "reference_xy": [
+              587.5,
+              137.5
+            ],
+            "detection_xy": [
+              588.75,
+              136.875
+            ],
+            "error_px": 1.3975424859373686,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 163,
+            "outcome": "correct",
+            "reference_xy": [
+              604.0,
+              161.0
+            ],
+            "detection_xy": [
+              605.625,
+              161.25
+            ],
+            "error_px": 1.6441183047457382,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 168,
+            "outcome": "correct",
+            "reference_xy": [
+              625.5,
+              209.0
+            ],
+            "detection_xy": [
+              624.375,
+              208.125
+            ],
+            "error_px": 1.4252192813739224,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 173,
+            "outcome": "correct",
+            "reference_xy": [
+              649.0,
+              283.5
+            ],
+            "detection_xy": [
+              646.875,
+              285.0
+            ],
+            "error_px": 2.6010815058356016,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 177,
+            "outcome": "correct",
+            "reference_xy": [
+              666.0,
+              319.0
+            ],
+            "detection_xy": [
+              669.5723684210526,
+              319.2434210526316
+            ],
+            "error_px": 3.5806521674966056
+          },
+          {
+            "frame": 182,
+            "outcome": "correct",
+            "reference_xy": [
+              681.5,
+              317.0
+            ],
+            "detection_xy": [
+              680.15625,
+              317.578125
+            ],
+            "error_px": 1.4628371673310054
+          },
+          {
+            "frame": 187,
+            "outcome": "correct",
+            "reference_xy": [
+              678.5,
+              205.0
+            ],
+            "detection_xy": [
+              675.0,
+              202.5
+            ],
+            "error_px": 4.301162633521313,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 192,
+            "outcome": "correct",
+            "reference_xy": [
+              661.5,
+              85.0
+            ],
+            "detection_xy": [
+              660.0,
+              82.5
+            ],
+            "error_px": 2.9154759474226504,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 196,
+            "outcome": "correct",
+            "reference_xy": [
+              649.0,
+              35.0
+            ],
+            "detection_xy": [
+              646.875,
+              31.875
+            ],
+            "error_px": 3.7790541144577436,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 201,
+            "outcome": "correct",
+            "reference_xy": [
+              635.0,
+              6.0
+            ],
+            "detection_xy": [
+              632.5892857142858,
+              4.196428571428571
+            ],
+            "error_px": 3.010716403998525
+          },
+          {
+            "frame": 206,
+            "outcome": "false_detection",
+            "reference_xy": null,
+            "detection_xy": [
+              621.0416666666666,
+              2.8125
+            ],
+            "error_px": null
+          },
+          {
+            "frame": 210,
+            "outcome": "correct",
+            "reference_xy": [
+              613.5,
+              11.0
+            ],
+            "detection_xy": [
+              613.125,
+              9.375
+            ],
+            "error_px": 1.6677080080157918,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 215,
+            "outcome": "correct",
+            "reference_xy": [
+              604.0,
+              33.0
+            ],
+            "detection_xy": [
+              603.75,
+              30.0
+            ],
+            "error_px": 3.010398644698074,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 220,
+            "outcome": "correct",
+            "reference_xy": [
+              581.5,
+              57.5
+            ],
+            "detection_xy": [
+              579.375,
+              58.125
+            ],
+            "error_px": 2.2150056433336687,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 224,
+            "outcome": "correct",
+            "reference_xy": [
+              553.0,
+              83.0
+            ],
+            "detection_xy": [
+              549.375,
+              84.375
+            ],
+            "error_px": 3.877015604817706,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 229,
+            "outcome": "correct",
+            "reference_xy": [
+              511.5,
+              136.0
+            ],
+            "detection_xy": [
+              508.125,
+              136.875
+            ],
+            "error_px": 3.4865814202453382,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 234,
+            "outcome": "correct",
+            "reference_xy": [
+              464.0,
+              221.0
+            ],
+            "detection_xy": [
+              463.125,
+              221.25
+            ],
+            "error_px": 0.9100137361600648,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 239,
+            "outcome": "correct",
+            "reference_xy": [
+              492.0,
+              158.5
+            ],
+            "detection_xy": [
+              491.25,
+              155.625
+            ],
+            "error_px": 2.9712160810011783,
+            "position_source": "trajectory_observation"
+          }
+        ]
+      },
+      "bounce": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "offsets_ms": [
+          0.0,
+          0.0
+        ],
+        "matches": [
+          {
+            "reference_frame": 51,
+            "predicted_frame": 51,
+            "offset_ms": 0.0
+          },
+          {
+            "reference_frame": 84,
+            "predicted_frame": 84,
+            "offset_ms": 0.0
+          }
+        ],
+        "missed_frames": [],
+        "false_positive_frames": [],
+        "predicted_frames": [
+          51,
+          84
+        ],
+        "all_predictions": [
+          12,
+          51,
+          84,
+          175
+        ],
+        "observations": [
+          {
+            "frame": 12,
+            "xy": [
+              389.375,
+              146.71875
+            ],
+            "source": null
+          },
+          {
+            "frame": 51,
+            "xy": [
+              762.0,
+              301.125
+            ],
+            "source": "anchored_rebound"
+          },
+          {
+            "frame": 84,
+            "xy": [
+              600.0,
+              134.0
+            ],
+            "source": "anchored_rebound"
+          },
+          {
+            "frame": 175,
+            "xy": [
+              656.9791666666667,
+              320.1041666666667
+            ],
+            "source": null
+          }
+        ]
+      },
+      "bounce_review_seconds": 0.84,
+      "tracknet_ball": {
+        "tp": 29,
+        "fp": 16,
+        "fn": 20,
+        "precision": 0.644,
+        "recall": 0.592,
+        "f1": 0.617
+      },
+      "recovered_reviewed_frames": 43,
+      "rejected_bounces": [
+        {
+          "frame": 2,
+          "t": 0.08,
+          "x": 588.984375,
+          "y": 176.015625,
+          "reason": "lateral_acceleration"
+        },
+        {
+          "frame": 128,
+          "t": 5.12,
+          "x": 475.0,
+          "y": 371.484375,
+          "reason": "weak_vertical_rebound"
+        }
+      ]
+    },
+    {
+      "clip": "match101",
+      "format": "doubles",
+      "variant": "ocv_hybrid_projected_rebound",
+      "frames": 249,
+      "tracking_s": [
+        1.8801086660241708,
+        1.4203319999505766,
+        1.8320881249965169,
+        2.0878781669889577,
+        1.6787618750240654,
+        1.2177482909755781
+      ],
+      "decode_s": 0.2841715830145404,
+      "background_s": 0.13071279204450548,
+      "tracknet_windows": 37,
+      "label_frames": 50,
+      "visible_frames": 49,
+      "ball": {
+        "tp": 49,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.98,
+        "recall": 1.0,
+        "f1": 0.99
+      },
+      "localization_errors_px": [
+        1.1319231422671772,
+        2.1866069605669876,
+        2.2980970388562794,
+        5.926634795564849,
+        2.5155764746872635,
+        1.1319231422671772,
+        1.625,
+        2.1286732957408003,
+        1.956559480312316,
+        5.25,
+        2.692582403567252,
+        4.924428900898052,
+        0.9999432662472421,
+        1.6823481414705914,
+        4.25,
+        2.0348525745124633,
+        3.7520827549509086,
+        3.6443449342783127,
+        3.5089172119045497,
+        2.1286732957408003,
+        1.5461646096066226,
+        2.1830311495716224,
+        1.9525624189766635,
+        1.3975424859373686,
+        0.7288689868556626,
+        1.3117557413634597,
+        3.1868871959954905,
+        2.5,
+        3.2596012026013246,
+        0.626108484465376,
+        1.2267223179796523,
+        0.6020797289396372,
+        1.3975424859373686,
+        1.6441183047457382,
+        1.4252192813739224,
+        2.6010815058356016,
+        3.5806521674966056,
+        1.4628371673310054,
+        4.301162633521313,
+        2.9154759474226504,
+        3.7790541144577436,
+        3.010716403998525,
+        1.6677080080157918,
+        3.010398644698074,
+        2.2150056433336687,
+        3.877015604817706,
+        3.4865814202453382,
+        0.9100137361600648,
+        2.9712160810011783
+      ],
+      "coverage": {
+        "counts": {
+          "correct": 49,
+          "mislocalized": 0,
+          "missed": 0,
+          "false_detection": 1,
+          "correctly_absent": 0
+        },
+        "reviewed": [
+          {
+            "frame": 9,
+            "outcome": "correct",
+            "reference_xy": [
+              423.0,
+              144.5
+            ],
+            "detection_xy": [
+              421.875,
+              144.375
+            ],
+            "error_px": 1.1319231422671772,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 13,
+            "outcome": "correct",
+            "reference_xy": [
+              382.5,
+              138.0
+            ],
+            "detection_xy": [
+              380.625,
+              136.875
+            ],
+            "error_px": 2.1866069605669876
+          },
+          {
+            "frame": 18,
+            "outcome": "correct",
+            "reference_xy": [
+              351.5,
+              94.0
+            ],
+            "detection_xy": [
+              350.625,
+              91.875
+            ],
+            "error_px": 2.2980970388562794,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 23,
+            "outcome": "correct",
+            "reference_xy": [
+              368.5,
+              76.5
+            ],
+            "detection_xy": [
+              371.25,
+              71.25
+            ],
+            "error_px": 5.926634795564849,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 27,
+            "outcome": "correct",
+            "reference_xy": [
+              408.0,
+              73.5
+            ],
+            "detection_xy": [
+              406.875,
+              71.25
+            ],
+            "error_px": 2.5155764746872635,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 32,
+            "outcome": "correct",
+            "reference_xy": [
+              462.0,
+              80.5
+            ],
+            "detection_xy": [
+              463.125,
+              80.625
+            ],
+            "error_px": 1.1319231422671772,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 37,
+            "outcome": "correct",
+            "reference_xy": [
+              527.5,
+              103.5
+            ],
+            "detection_xy": [
+              526.875,
+              105.0
+            ],
+            "error_px": 1.625,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 41,
+            "outcome": "correct",
+            "reference_xy": [
+              587.0,
+              138.5
+            ],
+            "detection_xy": [
+              586.875,
+              140.625
+            ],
+            "error_px": 2.1286732957408003,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 46,
+            "outcome": "correct",
+            "reference_xy": [
+              673.0,
+              209.0
+            ],
+            "detection_xy": [
+              671.25,
+              208.125
+            ],
+            "error_px": 1.956559480312316,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 51,
+            "outcome": "correct",
+            "reference_xy": [
+              766.5,
+              300.0
+            ],
+            "detection_xy": [
+              761.25,
+              300.0
+            ],
+            "error_px": 5.25,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 55,
+            "outcome": "correct",
+            "reference_xy": [
+              821.5,
+              283.0
+            ],
+            "detection_xy": [
+              819.0,
+              282.0
+            ],
+            "error_px": 2.692582403567252,
+            "position_source": "flight_observation"
+          },
+          {
+            "frame": 60,
+            "outcome": "correct",
+            "reference_xy": [
+              898.5,
+              282.0
+            ],
+            "detection_xy": [
+              894.0,
+              280.0
+            ],
+            "error_px": 4.924428900898052,
+            "position_source": "flight_observation"
+          },
+          {
+            "frame": 65,
+            "outcome": "correct",
+            "reference_xy": [
+              874.5,
+              232.5
+            ],
+            "detection_xy": [
+              874.2056221696239,
+              231.54437024497128
+            ],
+            "error_px": 0.9999432662472421,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 70,
+            "outcome": "correct",
+            "reference_xy": [
+              751.0,
+              146.5
+            ],
+            "detection_xy": [
+              749.686727232988,
+              145.4485201340329
+            ],
+            "error_px": 1.6823481414705914,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 74,
+            "outcome": "correct",
+            "reference_xy": [
+              690.0,
+              122.0
+            ],
+            "detection_xy": [
+              686.25,
+              120.0
+            ],
+            "error_px": 4.25
+          },
+          {
+            "frame": 79,
+            "outcome": "correct",
+            "reference_xy": [
+              637.0,
+              118.5
+            ],
+            "detection_xy": [
+              635.625,
+              120.0
+            ],
+            "error_px": 2.0348525745124633,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 84,
+            "outcome": "correct",
+            "reference_xy": [
+              600.0,
+              134.5
+            ],
+            "detection_xy": [
+              601.875,
+              131.25
+            ],
+            "error_px": 3.7520827549509086,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 88,
+            "outcome": "correct",
+            "reference_xy": [
+              583.5,
+              103.0
+            ],
+            "detection_xy": [
+              583.125,
+              99.375
+            ],
+            "error_px": 3.6443449342783127,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 93,
+            "outcome": "correct",
+            "reference_xy": [
+              566.0,
+              79.0
+            ],
+            "detection_xy": [
+              562.5,
+              78.75
+            ],
+            "error_px": 3.5089172119045497,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 98,
+            "outcome": "correct",
+            "reference_xy": [
+              555.5,
+              78.5
+            ],
+            "detection_xy": [
+              556.875,
+              76.875
+            ],
+            "error_px": 2.1286732957408003,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 102,
+            "outcome": "correct",
+            "reference_xy": [
+              549.0,
+              99.0
+            ],
+            "detection_xy": [
+              547.5,
+              99.375
+            ],
+            "error_px": 1.5461646096066226,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 107,
+            "outcome": "correct",
+            "reference_xy": [
+              542.0,
+              143.5
+            ],
+            "detection_xy": [
+              540.0,
+              144.375
+            ],
+            "error_px": 2.1830311495716224,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 112,
+            "outcome": "correct",
+            "reference_xy": [
+              534.0,
+              220.0
+            ],
+            "detection_xy": [
+              532.5,
+              221.25
+            ],
+            "error_px": 1.9525624189766635,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 116,
+            "outcome": "correct",
+            "reference_xy": [
+              532.0,
+              251.5
+            ],
+            "detection_xy": [
+              530.625,
+              251.25
+            ],
+            "error_px": 1.3975424859373686,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 121,
+            "outcome": "correct",
+            "reference_xy": [
+              531.0,
+              282.5
+            ],
+            "detection_xy": [
+              530.625,
+              283.125
+            ],
+            "error_px": 0.7288689868556626,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 126,
+            "outcome": "correct",
+            "reference_xy": [
+              530.5,
+              355.5
+            ],
+            "detection_xy": [
+              529.21875,
+              355.78125
+            ],
+            "error_px": 1.3117557413634597
+          },
+          {
+            "frame": 131,
+            "outcome": "correct",
+            "reference_xy": [
+              535.0,
+              230.0
+            ],
+            "detection_xy": [
+              534.375,
+              226.875
+            ],
+            "error_px": 3.1868871959954905,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 135,
+            "outcome": "correct",
+            "reference_xy": [
+              538.5,
+              167.0
+            ],
+            "detection_xy": [
+              540.0,
+              165.0
+            ],
+            "error_px": 2.5,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 140,
+            "outcome": "correct",
+            "reference_xy": [
+              542.0,
+              134.0
+            ],
+            "detection_xy": [
+              543.75,
+              131.25
+            ],
+            "error_px": 3.2596012026013246,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 145,
+            "outcome": "correct",
+            "reference_xy": [
+              544.5,
+              128.0
+            ],
+            "detection_xy": [
+              544.6153846153846,
+              127.38461538461539
+            ],
+            "error_px": 0.626108484465376,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 149,
+            "outcome": "correct",
+            "reference_xy": [
+              553.5,
+              124.0
+            ],
+            "detection_xy": [
+              554.2105263157895,
+              123.0
+            ],
+            "error_px": 1.2267223179796523,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 154,
+            "outcome": "correct",
+            "reference_xy": [
+              569.5,
+              124.0
+            ],
+            "detection_xy": [
+              570.1,
+              124.05
+            ],
+            "error_px": 0.6020797289396372,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 159,
+            "outcome": "correct",
+            "reference_xy": [
+              587.5,
+              137.5
+            ],
+            "detection_xy": [
+              588.75,
+              136.875
+            ],
+            "error_px": 1.3975424859373686,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 163,
+            "outcome": "correct",
+            "reference_xy": [
+              604.0,
+              161.0
+            ],
+            "detection_xy": [
+              605.625,
+              161.25
+            ],
+            "error_px": 1.6441183047457382,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 168,
+            "outcome": "correct",
+            "reference_xy": [
+              625.5,
+              209.0
+            ],
+            "detection_xy": [
+              624.375,
+              208.125
+            ],
+            "error_px": 1.4252192813739224,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 173,
+            "outcome": "correct",
+            "reference_xy": [
+              649.0,
+              283.5
+            ],
+            "detection_xy": [
+              646.875,
+              285.0
+            ],
+            "error_px": 2.6010815058356016,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 177,
+            "outcome": "correct",
+            "reference_xy": [
+              666.0,
+              319.0
+            ],
+            "detection_xy": [
+              669.5723684210526,
+              319.2434210526316
+            ],
+            "error_px": 3.5806521674966056
+          },
+          {
+            "frame": 182,
+            "outcome": "correct",
+            "reference_xy": [
+              681.5,
+              317.0
+            ],
+            "detection_xy": [
+              680.15625,
+              317.578125
+            ],
+            "error_px": 1.4628371673310054
+          },
+          {
+            "frame": 187,
+            "outcome": "correct",
+            "reference_xy": [
+              678.5,
+              205.0
+            ],
+            "detection_xy": [
+              675.0,
+              202.5
+            ],
+            "error_px": 4.301162633521313,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 192,
+            "outcome": "correct",
+            "reference_xy": [
+              661.5,
+              85.0
+            ],
+            "detection_xy": [
+              660.0,
+              82.5
+            ],
+            "error_px": 2.9154759474226504,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 196,
+            "outcome": "correct",
+            "reference_xy": [
+              649.0,
+              35.0
+            ],
+            "detection_xy": [
+              646.875,
+              31.875
+            ],
+            "error_px": 3.7790541144577436,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 201,
+            "outcome": "correct",
+            "reference_xy": [
+              635.0,
+              6.0
+            ],
+            "detection_xy": [
+              632.5892857142858,
+              4.196428571428571
+            ],
+            "error_px": 3.010716403998525
+          },
+          {
+            "frame": 206,
+            "outcome": "false_detection",
+            "reference_xy": null,
+            "detection_xy": [
+              621.0416666666666,
+              2.8125
+            ],
+            "error_px": null
+          },
+          {
+            "frame": 210,
+            "outcome": "correct",
+            "reference_xy": [
+              613.5,
+              11.0
+            ],
+            "detection_xy": [
+              613.125,
+              9.375
+            ],
+            "error_px": 1.6677080080157918,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 215,
+            "outcome": "correct",
+            "reference_xy": [
+              604.0,
+              33.0
+            ],
+            "detection_xy": [
+              603.75,
+              30.0
+            ],
+            "error_px": 3.010398644698074,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 220,
+            "outcome": "correct",
+            "reference_xy": [
+              581.5,
+              57.5
+            ],
+            "detection_xy": [
+              579.375,
+              58.125
+            ],
+            "error_px": 2.2150056433336687,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 224,
+            "outcome": "correct",
+            "reference_xy": [
+              553.0,
+              83.0
+            ],
+            "detection_xy": [
+              549.375,
+              84.375
+            ],
+            "error_px": 3.877015604817706,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 229,
+            "outcome": "correct",
+            "reference_xy": [
+              511.5,
+              136.0
+            ],
+            "detection_xy": [
+              508.125,
+              136.875
+            ],
+            "error_px": 3.4865814202453382,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 234,
+            "outcome": "correct",
+            "reference_xy": [
+              464.0,
+              221.0
+            ],
+            "detection_xy": [
+              463.125,
+              221.25
+            ],
+            "error_px": 0.9100137361600648,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 239,
+            "outcome": "correct",
+            "reference_xy": [
+              492.0,
+              158.5
+            ],
+            "detection_xy": [
+              491.25,
+              155.625
+            ],
+            "error_px": 2.9712160810011783,
+            "position_source": "trajectory_observation"
+          }
+        ]
+      },
+      "bounce": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "offsets_ms": [
+          0.0,
+          0.0
+        ],
+        "matches": [
+          {
+            "reference_frame": 51,
+            "predicted_frame": 51,
+            "offset_ms": 0.0
+          },
+          {
+            "reference_frame": 84,
+            "predicted_frame": 84,
+            "offset_ms": 0.0
+          }
+        ],
+        "missed_frames": [],
+        "false_positive_frames": [],
+        "predicted_frames": [
+          51,
+          84
+        ],
+        "all_predictions": [
+          12,
+          51,
+          84,
+          175
+        ],
+        "observations": [
+          {
+            "frame": 12,
+            "xy": [
+              389.375,
+              146.71875
+            ],
+            "source": null
+          },
+          {
+            "frame": 51,
+            "xy": [
+              762.0,
+              301.125
+            ],
+            "source": "anchored_rebound"
+          },
+          {
+            "frame": 84,
+            "xy": [
+              600.0,
+              134.0
+            ],
+            "source": "anchored_rebound"
+          },
+          {
+            "frame": 175,
+            "xy": [
+              656.9791666666667,
+              320.1041666666667
+            ],
+            "source": null
+          }
+        ]
+      },
+      "bounce_review_seconds": 0.84,
+      "tracknet_ball": {
+        "tp": 29,
+        "fp": 16,
+        "fn": 20,
+        "precision": 0.644,
+        "recall": 0.592,
+        "f1": 0.617
+      },
+      "recovered_reviewed_frames": 43,
+      "rejected_bounces": [
+        {
+          "frame": 2,
+          "t": 0.08,
+          "x": 588.984375,
+          "y": 176.015625,
+          "reason": "lateral_acceleration"
+        },
+        {
+          "frame": 128,
+          "t": 5.12,
+          "x": 475.0,
+          "y": 371.484375,
+          "reason": "weak_vertical_rebound"
+        }
+      ]
+    },
+    {
+      "clip": "match129",
+      "format": "doubles",
+      "variant": "ocv_hybrid_boundary",
+      "frames": 300,
+      "tracking_s": [
+        1.5913150840206072,
+        1.4950287499814294,
+        1.4911473339889199,
+        1.6314190000412054,
+        1.5810684169991873,
+        1.4300256670103408
+      ],
+      "decode_s": 0.37960037495940924,
+      "background_s": 0.12770070898113772,
+      "tracknet_windows": 61,
+      "label_frames": 50,
+      "visible_frames": 40,
+      "ball": {
+        "tp": 37,
+        "fp": 3,
+        "fn": 3,
+        "precision": 0.925,
+        "recall": 0.925,
+        "f1": 0.925
+      },
+      "localization_errors_px": [
+        1.505199322349037,
+        1.5662455107677085,
+        1.0307764064043958,
+        3.328381738923587,
+        3.3024612034057266,
+        3.1548573660309907,
+        3.760402239122831,
+        3.6784847423905402,
+        2.6516504294495533,
+        5.062114182829147,
+        5.724126570927655,
+        7.103036322587686,
+        1.6298006013006623,
+        3.164747225293041,
+        1.3975424859373686,
+        0.9006127064557432,
+        29.801426140371202,
+        1.5811388300841898,
+        1.118033988749895,
+        0.7905694150420949,
+        2.9712160810011783,
+        1.7365554986812255,
+        2.42706097986845,
+        2.576941016011038,
+        1.467273853779018,
+        0.4609772228646875,
+        1.578596203446301,
+        0.4123105625617771,
+        3.005203820042827,
+        2.404423007708918,
+        2.1578345627040085,
+        2.7443123000125187,
+        3.1349840509961133,
+        2.564785566085399,
+        3.7790541144577436,
+        1.976423537605237,
+        1.5654447559561262,
+        3.5750874115187727,
+        3.328381738923587
+      ],
+      "coverage": {
+        "counts": {
+          "correct": 37,
+          "mislocalized": 2,
+          "missed": 1,
+          "false_detection": 1,
+          "correctly_absent": 9
+        },
+        "reviewed": [
+          {
+            "frame": 9,
+            "outcome": "correct",
+            "reference_xy": [
+              508.5,
+              182.0
+            ],
+            "detection_xy": [
+              510.0,
+              181.875
+            ],
+            "error_px": 1.505199322349037,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 14,
+            "outcome": "correct",
+            "reference_xy": [
+              535.5,
+              172.0
+            ],
+            "detection_xy": [
+              536.25,
+              170.625
+            ],
+            "error_px": 1.5662455107677085,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 20,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "background_rejected_observation"
+          },
+          {
+            "frame": 26,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "background_rejected_observation"
+          },
+          {
+            "frame": 31,
+            "outcome": "correct",
+            "reference_xy": [
+              577.5,
+              156.0
+            ],
+            "detection_xy": [
+              577.1,
+              155.05
+            ],
+            "error_px": 1.0307764064043958,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 37,
+            "outcome": "correct",
+            "reference_xy": [
+              585.0,
+              149.0
+            ],
+            "detection_xy": [
+              586.875,
+              146.25
+            ],
+            "error_px": 3.328381738923587,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 43,
+            "outcome": "correct",
+            "reference_xy": [
+              578.5,
+              146.0
+            ],
+            "detection_xy": [
+              575.625,
+              144.375
+            ],
+            "error_px": 3.3024612034057266,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 49,
+            "outcome": "correct",
+            "reference_xy": [
+              553.0,
+              147.0
+            ],
+            "detection_xy": [
+              551.25,
+              144.375
+            ],
+            "error_px": 3.1548573660309907,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 54,
+            "outcome": "correct",
+            "reference_xy": [
+              523.0,
+              166.0
+            ],
+            "detection_xy": [
+              519.375,
+              165.0
+            ],
+            "error_px": 3.760402239122831,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 60,
+            "outcome": "correct",
+            "reference_xy": [
+              515.5,
+              175.0
+            ],
+            "detection_xy": [
+              511.875,
+              174.375
+            ],
+            "error_px": 3.6784847423905402,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 66,
+            "outcome": "correct",
+            "reference_xy": [
+              556.5,
+              139.5
+            ],
+            "detection_xy": [
+              556.875,
+              136.875
+            ],
+            "error_px": 2.6516504294495533,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 72,
+            "outcome": "false_detection",
+            "reference_xy": null,
+            "detection_xy": [
+              585.0,
+              127.5
+            ],
+            "error_px": null,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 77,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "background_rejected_observation"
+          },
+          {
+            "frame": 83,
+            "outcome": "correct",
+            "reference_xy": [
+              614.0,
+              140.5
+            ],
+            "detection_xy": [
+              618.75,
+              138.75
+            ],
+            "error_px": 5.062114182829147,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 89,
+            "outcome": "correct",
+            "reference_xy": [
+              618.0,
+              145.5
+            ],
+            "detection_xy": [
+              615.0,
+              140.625
+            ],
+            "error_px": 5.724126570927655,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 95,
+            "outcome": "mislocalized",
+            "reference_xy": [
+              609.0,
+              125.0
+            ],
+            "detection_xy": [
+              605.625,
+              131.25
+            ],
+            "error_px": 7.103036322587686,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 100,
+            "outcome": "correct",
+            "reference_xy": [
+              586.0,
+              120.5
+            ],
+            "detection_xy": [
+              586.875,
+              121.875
+            ],
+            "error_px": 1.6298006013006623,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 106,
+            "outcome": "correct",
+            "reference_xy": [
+              560.0,
+              127.0
+            ],
+            "detection_xy": [
+              556.875,
+              127.5
+            ],
+            "error_px": 3.164747225293041,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 112,
+            "outcome": "correct",
+            "reference_xy": [
+              551.0,
+              149.5
+            ],
+            "detection_xy": [
+              551.25,
+              148.125
+            ],
+            "error_px": 1.3975424859373686
+          },
+          {
+            "frame": 117,
+            "outcome": "correct",
+            "reference_xy": [
+              583.0,
+              158.0
+            ],
+            "detection_xy": [
+              582.8516294226981,
+              157.11169294789434
+            ],
+            "error_px": 0.9006127064557432,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 123,
+            "outcome": "mislocalized",
+            "reference_xy": [
+              605.5,
+              146.5
+            ],
+            "detection_xy": [
+              603.75,
+              176.25
+            ],
+            "error_px": 29.801426140371202,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 129,
+            "outcome": "correct",
+            "reference_xy": [
+              617.0,
+              158.0
+            ],
+            "detection_xy": [
+              616.5,
+              156.5
+            ],
+            "error_px": 1.5811388300841898,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 135,
+            "outcome": "correct",
+            "reference_xy": [
+              624.5,
+              143.0
+            ],
+            "detection_xy": [
+              624.0,
+              142.0
+            ],
+            "error_px": 1.118033988749895,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 140,
+            "outcome": "correct",
+            "reference_xy": [
+              623.5,
+              138.0
+            ],
+            "detection_xy": [
+              622.75,
+              137.75
+            ],
+            "error_px": 0.7905694150420949,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 146,
+            "outcome": "correct",
+            "reference_xy": [
+              604.5,
+              136.0
+            ],
+            "detection_xy": [
+              603.75,
+              133.125
+            ],
+            "error_px": 2.9712160810011783,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 152,
+            "outcome": "correct",
+            "reference_xy": [
+              579.0,
+              151.0
+            ],
+            "detection_xy": [
+              577.5,
+              151.875
+            ],
+            "error_px": 1.7365554986812255,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 158,
+            "outcome": "correct",
+            "reference_xy": [
+              545.5,
+              194.5
+            ],
+            "detection_xy": [
+              547.5,
+              193.125
+            ],
+            "error_px": 2.42706097986845,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 163,
+            "outcome": "correct",
+            "reference_xy": [
+              564.5,
+              168.5
+            ],
+            "detection_xy": [
+              562.5,
+              166.875
+            ],
+            "error_px": 2.576941016011038,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 169,
+            "outcome": "correct",
+            "reference_xy": [
+              578.5,
+              161.5
+            ],
+            "detection_xy": [
+              578.090909090909,
+              160.0909090909091
+            ],
+            "error_px": 1.467273853779018,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 175,
+            "outcome": "correct",
+            "reference_xy": [
+              587.5,
+              167.0
+            ],
+            "detection_xy": [
+              587.05,
+              166.9
+            ],
+            "error_px": 0.4609772228646875,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 181,
+            "outcome": "correct",
+            "reference_xy": [
+              593.0,
+              167.5
+            ],
+            "detection_xy": [
+              592.391304347826,
+              166.04347826086956
+            ],
+            "error_px": 1.578596203446301,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 186,
+            "outcome": "correct",
+            "reference_xy": [
+              595.5,
+              155.0
+            ],
+            "detection_xy": [
+              595.4,
+              154.6
+            ],
+            "error_px": 0.4123105625617771,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 192,
+            "outcome": "correct",
+            "reference_xy": [
+              593.5,
+              149.0
+            ],
+            "detection_xy": [
+              590.625,
+              148.125
+            ],
+            "error_px": 3.005203820042827,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 198,
+            "outcome": "correct",
+            "reference_xy": [
+              574.0,
+              145.5
+            ],
+            "detection_xy": [
+              571.875,
+              144.375
+            ],
+            "error_px": 2.404423007708918,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 203,
+            "outcome": "correct",
+            "reference_xy": [
+              551.5,
+              159.0
+            ],
+            "detection_xy": [
+              549.375,
+              159.375
+            ],
+            "error_px": 2.1578345627040085,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 209,
+            "outcome": "missed",
+            "reference_xy": [
+              521.5,
+              190.5
+            ],
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "color_rejected_observation"
+          },
+          {
+            "frame": 215,
+            "outcome": "correct",
+            "reference_xy": [
+              532.0,
+              157.0
+            ],
+            "detection_xy": [
+              534.375,
+              155.625
+            ],
+            "error_px": 2.7443123000125187,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 221,
+            "outcome": "correct",
+            "reference_xy": [
+              536.5,
+              147.5
+            ],
+            "detection_xy": [
+              536.25,
+              144.375
+            ],
+            "error_px": 3.1349840509961133,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 226,
+            "outcome": "correct",
+            "reference_xy": [
+              538.0,
+              150.0
+            ],
+            "detection_xy": [
+              536.25,
+              148.125
+            ],
+            "error_px": 2.564785566085399,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 232,
+            "outcome": "correct",
+            "reference_xy": [
+              537.5,
+              161.5
+            ],
+            "detection_xy": [
+              534.375,
+              159.375
+            ],
+            "error_px": 3.7790541144577436,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 238,
+            "outcome": "correct",
+            "reference_xy": [
+              535.0,
+              165.0
+            ],
+            "detection_xy": [
+              534.375,
+              163.125
+            ],
+            "error_px": 1.976423537605237,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 244,
+            "outcome": "correct",
+            "reference_xy": [
+              531.0,
+              152.5
+            ],
+            "detection_xy": [
+              530.2777777777778,
+              151.11111111111111
+            ],
+            "error_px": 1.5654447559561262,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 249,
+            "outcome": "correct",
+            "reference_xy": [
+              521.5,
+              98.5
+            ],
+            "detection_xy": [
+              519.375,
+              95.625
+            ],
+            "error_px": 3.5750874115187727,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 255,
+            "outcome": "correct",
+            "reference_xy": [
+              510.0,
+              36.5
+            ],
+            "detection_xy": [
+              508.125,
+              33.75
+            ],
+            "error_px": 3.328381738923587,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 261,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 267,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 272,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "color_rejected_observation"
+          },
+          {
+            "frame": 278,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "color_rejected_observation"
+          },
+          {
+            "frame": 284,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "color_rejected_observation"
+          },
+          {
+            "frame": 290,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "background_rejected_observation"
+          }
+        ]
+      },
+      "bounce": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "offsets_ms": [
+          0.0
+        ],
+        "matches": [
+          {
+            "reference_frame": 236,
+            "predicted_frame": 236,
+            "offset_ms": 0.0
+          }
+        ],
+        "missed_frames": [],
+        "false_positive_frames": [],
+        "predicted_frames": [
+          236
+        ],
+        "all_predictions": [
+          24,
+          236
+        ],
+        "observations": [
+          {
+            "frame": 24,
+            "xy": [
+              133.21875,
+              176.0625
+            ],
+            "source": "anchored_rebound"
+          },
+          {
+            "frame": 236,
+            "xy": [
+              536.25,
+              171.5625
+            ],
+            "source": null
+          }
+        ]
+      },
+      "bounce_review_seconds": 0.5672333333333334,
+      "tracknet_ball": {
+        "tp": 22,
+        "fp": 6,
+        "fn": 18,
+        "precision": 0.786,
+        "recall": 0.55,
+        "f1": 0.647
+      },
+      "recovered_reviewed_frames": 39,
+      "rejected_bounces": [
+        {
+          "frame": 9,
+          "t": 0.3003,
+          "x": 508.125,
+          "y": 181.875,
+          "reason": "lateral_acceleration"
+        }
+      ]
+    },
+    {
+      "clip": "match129",
+      "format": "doubles",
+      "variant": "ocv_hybrid_projected_rebound",
+      "frames": 300,
+      "tracking_s": [
+        1.5398628329858184,
+        1.5055033329990692,
+        1.486368250043597,
+        1.4403990000137128,
+        1.5676093749934807,
+        1.4314656669739634
+      ],
+      "decode_s": 0.37960037495940924,
+      "background_s": 0.12770070898113772,
+      "tracknet_windows": 61,
+      "label_frames": 50,
+      "visible_frames": 40,
+      "ball": {
+        "tp": 37,
+        "fp": 3,
+        "fn": 3,
+        "precision": 0.925,
+        "recall": 0.925,
+        "f1": 0.925
+      },
+      "localization_errors_px": [
+        1.505199322349037,
+        1.5662455107677085,
+        1.0307764064043958,
+        3.328381738923587,
+        3.3024612034057266,
+        3.1548573660309907,
+        3.760402239122831,
+        3.6784847423905402,
+        2.6516504294495533,
+        5.062114182829147,
+        5.724126570927655,
+        7.103036322587686,
+        1.6298006013006623,
+        3.164747225293041,
+        1.3975424859373686,
+        0.9006127064557432,
+        29.801426140371202,
+        1.5811388300841898,
+        1.118033988749895,
+        0.7905694150420949,
+        2.9712160810011783,
+        1.7365554986812255,
+        2.42706097986845,
+        2.576941016011038,
+        1.467273853779018,
+        0.4609772228646875,
+        1.578596203446301,
+        0.4123105625617771,
+        3.005203820042827,
+        2.404423007708918,
+        2.1578345627040085,
+        2.7443123000125187,
+        3.1349840509961133,
+        2.564785566085399,
+        3.7790541144577436,
+        1.976423537605237,
+        1.5654447559561262,
+        3.5750874115187727,
+        3.328381738923587
+      ],
+      "coverage": {
+        "counts": {
+          "correct": 37,
+          "mislocalized": 2,
+          "missed": 1,
+          "false_detection": 1,
+          "correctly_absent": 9
+        },
+        "reviewed": [
+          {
+            "frame": 9,
+            "outcome": "correct",
+            "reference_xy": [
+              508.5,
+              182.0
+            ],
+            "detection_xy": [
+              510.0,
+              181.875
+            ],
+            "error_px": 1.505199322349037,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 14,
+            "outcome": "correct",
+            "reference_xy": [
+              535.5,
+              172.0
+            ],
+            "detection_xy": [
+              536.25,
+              170.625
+            ],
+            "error_px": 1.5662455107677085,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 20,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "background_rejected_observation"
+          },
+          {
+            "frame": 26,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "background_rejected_observation"
+          },
+          {
+            "frame": 31,
+            "outcome": "correct",
+            "reference_xy": [
+              577.5,
+              156.0
+            ],
+            "detection_xy": [
+              577.1,
+              155.05
+            ],
+            "error_px": 1.0307764064043958,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 37,
+            "outcome": "correct",
+            "reference_xy": [
+              585.0,
+              149.0
+            ],
+            "detection_xy": [
+              586.875,
+              146.25
+            ],
+            "error_px": 3.328381738923587,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 43,
+            "outcome": "correct",
+            "reference_xy": [
+              578.5,
+              146.0
+            ],
+            "detection_xy": [
+              575.625,
+              144.375
+            ],
+            "error_px": 3.3024612034057266,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 49,
+            "outcome": "correct",
+            "reference_xy": [
+              553.0,
+              147.0
+            ],
+            "detection_xy": [
+              551.25,
+              144.375
+            ],
+            "error_px": 3.1548573660309907,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 54,
+            "outcome": "correct",
+            "reference_xy": [
+              523.0,
+              166.0
+            ],
+            "detection_xy": [
+              519.375,
+              165.0
+            ],
+            "error_px": 3.760402239122831,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 60,
+            "outcome": "correct",
+            "reference_xy": [
+              515.5,
+              175.0
+            ],
+            "detection_xy": [
+              511.875,
+              174.375
+            ],
+            "error_px": 3.6784847423905402,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 66,
+            "outcome": "correct",
+            "reference_xy": [
+              556.5,
+              139.5
+            ],
+            "detection_xy": [
+              556.875,
+              136.875
+            ],
+            "error_px": 2.6516504294495533,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 72,
+            "outcome": "false_detection",
+            "reference_xy": null,
+            "detection_xy": [
+              585.0,
+              127.5
+            ],
+            "error_px": null,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 77,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "background_rejected_observation"
+          },
+          {
+            "frame": 83,
+            "outcome": "correct",
+            "reference_xy": [
+              614.0,
+              140.5
+            ],
+            "detection_xy": [
+              618.75,
+              138.75
+            ],
+            "error_px": 5.062114182829147,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 89,
+            "outcome": "correct",
+            "reference_xy": [
+              618.0,
+              145.5
+            ],
+            "detection_xy": [
+              615.0,
+              140.625
+            ],
+            "error_px": 5.724126570927655,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 95,
+            "outcome": "mislocalized",
+            "reference_xy": [
+              609.0,
+              125.0
+            ],
+            "detection_xy": [
+              605.625,
+              131.25
+            ],
+            "error_px": 7.103036322587686,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 100,
+            "outcome": "correct",
+            "reference_xy": [
+              586.0,
+              120.5
+            ],
+            "detection_xy": [
+              586.875,
+              121.875
+            ],
+            "error_px": 1.6298006013006623,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 106,
+            "outcome": "correct",
+            "reference_xy": [
+              560.0,
+              127.0
+            ],
+            "detection_xy": [
+              556.875,
+              127.5
+            ],
+            "error_px": 3.164747225293041,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 112,
+            "outcome": "correct",
+            "reference_xy": [
+              551.0,
+              149.5
+            ],
+            "detection_xy": [
+              551.25,
+              148.125
+            ],
+            "error_px": 1.3975424859373686
+          },
+          {
+            "frame": 117,
+            "outcome": "correct",
+            "reference_xy": [
+              583.0,
+              158.0
+            ],
+            "detection_xy": [
+              582.8516294226981,
+              157.11169294789434
+            ],
+            "error_px": 0.9006127064557432,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 123,
+            "outcome": "mislocalized",
+            "reference_xy": [
+              605.5,
+              146.5
+            ],
+            "detection_xy": [
+              603.75,
+              176.25
+            ],
+            "error_px": 29.801426140371202,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 129,
+            "outcome": "correct",
+            "reference_xy": [
+              617.0,
+              158.0
+            ],
+            "detection_xy": [
+              616.5,
+              156.5
+            ],
+            "error_px": 1.5811388300841898,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 135,
+            "outcome": "correct",
+            "reference_xy": [
+              624.5,
+              143.0
+            ],
+            "detection_xy": [
+              624.0,
+              142.0
+            ],
+            "error_px": 1.118033988749895,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 140,
+            "outcome": "correct",
+            "reference_xy": [
+              623.5,
+              138.0
+            ],
+            "detection_xy": [
+              622.75,
+              137.75
+            ],
+            "error_px": 0.7905694150420949,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 146,
+            "outcome": "correct",
+            "reference_xy": [
+              604.5,
+              136.0
+            ],
+            "detection_xy": [
+              603.75,
+              133.125
+            ],
+            "error_px": 2.9712160810011783,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 152,
+            "outcome": "correct",
+            "reference_xy": [
+              579.0,
+              151.0
+            ],
+            "detection_xy": [
+              577.5,
+              151.875
+            ],
+            "error_px": 1.7365554986812255,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 158,
+            "outcome": "correct",
+            "reference_xy": [
+              545.5,
+              194.5
+            ],
+            "detection_xy": [
+              547.5,
+              193.125
+            ],
+            "error_px": 2.42706097986845,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 163,
+            "outcome": "correct",
+            "reference_xy": [
+              564.5,
+              168.5
+            ],
+            "detection_xy": [
+              562.5,
+              166.875
+            ],
+            "error_px": 2.576941016011038,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 169,
+            "outcome": "correct",
+            "reference_xy": [
+              578.5,
+              161.5
+            ],
+            "detection_xy": [
+              578.090909090909,
+              160.0909090909091
+            ],
+            "error_px": 1.467273853779018,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 175,
+            "outcome": "correct",
+            "reference_xy": [
+              587.5,
+              167.0
+            ],
+            "detection_xy": [
+              587.05,
+              166.9
+            ],
+            "error_px": 0.4609772228646875,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 181,
+            "outcome": "correct",
+            "reference_xy": [
+              593.0,
+              167.5
+            ],
+            "detection_xy": [
+              592.391304347826,
+              166.04347826086956
+            ],
+            "error_px": 1.578596203446301,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 186,
+            "outcome": "correct",
+            "reference_xy": [
+              595.5,
+              155.0
+            ],
+            "detection_xy": [
+              595.4,
+              154.6
+            ],
+            "error_px": 0.4123105625617771,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 192,
+            "outcome": "correct",
+            "reference_xy": [
+              593.5,
+              149.0
+            ],
+            "detection_xy": [
+              590.625,
+              148.125
+            ],
+            "error_px": 3.005203820042827,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 198,
+            "outcome": "correct",
+            "reference_xy": [
+              574.0,
+              145.5
+            ],
+            "detection_xy": [
+              571.875,
+              144.375
+            ],
+            "error_px": 2.404423007708918,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 203,
+            "outcome": "correct",
+            "reference_xy": [
+              551.5,
+              159.0
+            ],
+            "detection_xy": [
+              549.375,
+              159.375
+            ],
+            "error_px": 2.1578345627040085,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 209,
+            "outcome": "missed",
+            "reference_xy": [
+              521.5,
+              190.5
+            ],
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "color_rejected_observation"
+          },
+          {
+            "frame": 215,
+            "outcome": "correct",
+            "reference_xy": [
+              532.0,
+              157.0
+            ],
+            "detection_xy": [
+              534.375,
+              155.625
+            ],
+            "error_px": 2.7443123000125187,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 221,
+            "outcome": "correct",
+            "reference_xy": [
+              536.5,
+              147.5
+            ],
+            "detection_xy": [
+              536.25,
+              144.375
+            ],
+            "error_px": 3.1349840509961133,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 226,
+            "outcome": "correct",
+            "reference_xy": [
+              538.0,
+              150.0
+            ],
+            "detection_xy": [
+              536.25,
+              148.125
+            ],
+            "error_px": 2.564785566085399,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 232,
+            "outcome": "correct",
+            "reference_xy": [
+              537.5,
+              161.5
+            ],
+            "detection_xy": [
+              534.375,
+              159.375
+            ],
+            "error_px": 3.7790541144577436,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 238,
+            "outcome": "correct",
+            "reference_xy": [
+              535.0,
+              165.0
+            ],
+            "detection_xy": [
+              534.375,
+              163.125
+            ],
+            "error_px": 1.976423537605237,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 244,
+            "outcome": "correct",
+            "reference_xy": [
+              531.0,
+              152.5
+            ],
+            "detection_xy": [
+              530.2777777777778,
+              151.11111111111111
+            ],
+            "error_px": 1.5654447559561262,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 249,
+            "outcome": "correct",
+            "reference_xy": [
+              521.5,
+              98.5
+            ],
+            "detection_xy": [
+              519.375,
+              95.625
+            ],
+            "error_px": 3.5750874115187727,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 255,
+            "outcome": "correct",
+            "reference_xy": [
+              510.0,
+              36.5
+            ],
+            "detection_xy": [
+              508.125,
+              33.75
+            ],
+            "error_px": 3.328381738923587,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 261,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 267,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 272,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "color_rejected_observation"
+          },
+          {
+            "frame": 278,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "color_rejected_observation"
+          },
+          {
+            "frame": 284,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "color_rejected_observation"
+          },
+          {
+            "frame": 290,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null,
+            "position_source": "background_rejected_observation"
+          }
+        ]
+      },
+      "bounce": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "offsets_ms": [
+          0.0
+        ],
+        "matches": [
+          {
+            "reference_frame": 236,
+            "predicted_frame": 236,
+            "offset_ms": 0.0
+          }
+        ],
+        "missed_frames": [],
+        "false_positive_frames": [],
+        "predicted_frames": [
+          236
+        ],
+        "all_predictions": [
+          24,
+          236
+        ],
+        "observations": [
+          {
+            "frame": 24,
+            "xy": [
+              133.21875,
+              176.0625
+            ],
+            "source": "anchored_rebound"
+          },
+          {
+            "frame": 236,
+            "xy": [
+              536.25,
+              171.5625
+            ],
+            "source": null
+          }
+        ]
+      },
+      "bounce_review_seconds": 0.5672333333333334,
+      "tracknet_ball": {
+        "tp": 22,
+        "fp": 6,
+        "fn": 18,
+        "precision": 0.786,
+        "recall": 0.55,
+        "f1": 0.647
+      },
+      "recovered_reviewed_frames": 39,
+      "rejected_bounces": [
+        {
+          "frame": 9,
+          "t": 0.3003,
+          "x": 508.125,
+          "y": 181.875,
+          "reason": "lateral_acceleration"
+        }
+      ]
+    },
+    {
+      "clip": "match116",
+      "format": "singles",
+      "variant": "ocv_hybrid_boundary",
+      "frames": 250,
+      "tracking_s": [
+        1.3923798330361024,
+        1.4254140830016695,
+        1.3672149589983746,
+        1.4003865409758873,
+        1.3946277080103755,
+        1.4101794169982895
+      ],
+      "decode_s": 0.31581829098286107,
+      "background_s": 0.1451120419660583,
+      "tracknet_windows": 58,
+      "label_frames": 50,
+      "visible_frames": 49,
+      "ball": {
+        "tp": 48,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.98,
+        "recall": 0.98,
+        "f1": 0.98
+      },
+      "localization_errors_px": [
+        1.2782631541655496,
+        0.5541987784002361,
+        0.7829732782721147,
+        0.2651650429449553,
+        2.1009020974989974,
+        1.7897276329095442,
+        2.8339460121886586,
+        2.5124689052802225,
+        2.850438562747845,
+        3.5794552658190883,
+        2.225561726845607,
+        3.377314021526574,
+        2.404423007708918,
+        2.7443123000125187,
+        2.462214450449026,
+        2.0897198817352365,
+        2.9501059303014867,
+        1.3335482432393866,
+        3.9195492671650225,
+        4.543195461346562,
+        0.375,
+        3.1622776601683795,
+        4.348131782731522,
+        4.47213595499958,
+        3.5816371954736006,
+        4.025310547026154,
+        4.6097722286464435,
+        0.4348591696202993,
+        1.0452662174709346,
+        4.027138023764987,
+        4.9205133671798915,
+        2.0155644370746373,
+        0.8385254915624212,
+        4.266512041469003,
+        3.5355339059327378,
+        0.8620469824783292,
+        0.6560367483761713,
+        1.9525624189766635,
+        3.1622776601683795,
+        3.6763602924631855,
+        1.5811388300841898,
+        0.0,
+        15.219231255224424,
+        2.9712160810011783,
+        1.0077822185373186,
+        0.08491695849785767,
+        1.9445436482630056,
+        2.1224626369925503,
+        1.6179979565942506
+      ],
+      "coverage": {
+        "counts": {
+          "correct": 48,
+          "mislocalized": 1,
+          "missed": 0,
+          "false_detection": 0,
+          "correctly_absent": 1
+        },
+        "reviewed": [
+          {
+            "frame": 9,
+            "outcome": "correct",
+            "reference_xy": [
+              477.0,
+              104.5
+            ],
+            "detection_xy": [
+              476.2650091996649,
+              105.5458227453637
+            ],
+            "error_px": 1.2782631541655496,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 13,
+            "outcome": "correct",
+            "reference_xy": [
+              496.0,
+              206.5
+            ],
+            "detection_xy": [
+              496.12382047231296,
+              205.9598104252982
+            ],
+            "error_px": 0.5541987784002361,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 18,
+            "outcome": "correct",
+            "reference_xy": [
+              524.5,
+              258.0
+            ],
+            "detection_xy": [
+              523.9643757851329,
+              257.4289011863642
+            ],
+            "error_px": 0.7829732782721147,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 23,
+            "outcome": "correct",
+            "reference_xy": [
+              571.5,
+              354.0
+            ],
+            "detection_xy": [
+              571.3125,
+              353.8125
+            ],
+            "error_px": 0.2651650429449553
+          },
+          {
+            "frame": 27,
+            "outcome": "correct",
+            "reference_xy": [
+              542.0,
+              225.0
+            ],
+            "detection_xy": [
+              541.3959194319323,
+              222.987818027474
+            ],
+            "error_px": 2.1009020974989974,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 32,
+            "outcome": "correct",
+            "reference_xy": [
+              523.0,
+              148.5
+            ],
+            "detection_xy": [
+              521.25,
+              148.125
+            ],
+            "error_px": 1.7897276329095442,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 37,
+            "outcome": "correct",
+            "reference_xy": [
+              514.0,
+              112.5
+            ],
+            "detection_xy": [
+              511.875,
+              110.625
+            ],
+            "error_px": 2.8339460121886586,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 42,
+            "outcome": "correct",
+            "reference_xy": [
+              507.5,
+              93.5
+            ],
+            "detection_xy": [
+              510.0,
+              93.75
+            ],
+            "error_px": 2.5124689052802225,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 46,
+            "outcome": "correct",
+            "reference_xy": [
+              504.5,
+              88.5
+            ],
+            "detection_xy": [
+              506.25,
+              86.25
+            ],
+            "error_px": 2.850438562747845,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 51,
+            "outcome": "correct",
+            "reference_xy": [
+              501.0,
+              89.5
+            ],
+            "detection_xy": [
+              502.5,
+              86.25
+            ],
+            "error_px": 3.5794552658190883,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 56,
+            "outcome": "correct",
+            "reference_xy": [
+              500.5,
+              82.0
+            ],
+            "detection_xy": [
+              498.75,
+              80.625
+            ],
+            "error_px": 2.225561726845607,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 60,
+            "outcome": "correct",
+            "reference_xy": [
+              500.5,
+              69.0
+            ],
+            "detection_xy": [
+              500.625,
+              65.625
+            ],
+            "error_px": 3.377314021526574,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 65,
+            "outcome": "correct",
+            "reference_xy": [
+              491.5,
+              64.5
+            ],
+            "detection_xy": [
+              489.375,
+              65.625
+            ],
+            "error_px": 2.404423007708918,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 70,
+            "outcome": "correct",
+            "reference_xy": [
+              465.5,
+              83.0
+            ],
+            "detection_xy": [
+              463.125,
+              84.375
+            ],
+            "error_px": 2.7443123000125187,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 75,
+            "outcome": "correct",
+            "reference_xy": [
+              433.5,
+              126.5
+            ],
+            "detection_xy": [
+              431.25,
+              127.5
+            ],
+            "error_px": 2.462214450449026,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 79,
+            "outcome": "correct",
+            "reference_xy": [
+              403.0,
+              187.5
+            ],
+            "detection_xy": [
+              402.6212975445616,
+              185.4448811142991
+            ],
+            "error_px": 2.0897198817352365,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 84,
+            "outcome": "correct",
+            "reference_xy": [
+              360.5,
+              257.0
+            ],
+            "detection_xy": [
+              358.125,
+              258.75
+            ],
+            "error_px": 2.9501059303014867,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 89,
+            "outcome": "correct",
+            "reference_xy": [
+              308.5,
+              291.5
+            ],
+            "detection_xy": [
+              307.41045277127415,
+              292.2689198615088
+            ],
+            "error_px": 1.3335482432393866,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 93,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 98,
+            "outcome": "correct",
+            "reference_xy": [
+              359.5,
+              217.5
+            ],
+            "detection_xy": [
+              361.63508050908274,
+              214.21301084920123
+            ],
+            "error_px": 3.9195492671650225,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 103,
+            "outcome": "correct",
+            "reference_xy": [
+              440.0,
+              132.0
+            ],
+            "detection_xy": [
+              440.625,
+              127.5
+            ],
+            "error_px": 4.543195461346562,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 108,
+            "outcome": "correct",
+            "reference_xy": [
+              481.5,
+              105.0
+            ],
+            "detection_xy": [
+              481.875,
+              105.0
+            ],
+            "error_px": 0.375,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 112,
+            "outcome": "correct",
+            "reference_xy": [
+              501.5,
+              102.0
+            ],
+            "detection_xy": [
+              502.5,
+              105.0
+            ],
+            "error_px": 3.1622776601683795,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 117,
+            "outcome": "correct",
+            "reference_xy": [
+              517.0,
+              73.5
+            ],
+            "detection_xy": [
+              515.625,
+              69.375
+            ],
+            "error_px": 4.348131782731522,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 122,
+            "outcome": "correct",
+            "reference_xy": [
+              529.0,
+              47.0
+            ],
+            "detection_xy": [
+              525.0,
+              45.0
+            ],
+            "error_px": 4.47213595499958,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 126,
+            "outcome": "correct",
+            "reference_xy": [
+              530.5,
+              40.0
+            ],
+            "detection_xy": [
+              528.75,
+              43.125
+            ],
+            "error_px": 3.5816371954736006,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 131,
+            "outcome": "correct",
+            "reference_xy": [
+              495.5,
+              68.0
+            ],
+            "detection_xy": [
+              493.125,
+              71.25
+            ],
+            "error_px": 4.025310547026154,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 136,
+            "outcome": "correct",
+            "reference_xy": [
+              445.5,
+              124.0
+            ],
+            "detection_xy": [
+              442.5,
+              127.5
+            ],
+            "error_px": 4.6097722286464435,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 141,
+            "outcome": "correct",
+            "reference_xy": [
+              375.0,
+              223.0
+            ],
+            "detection_xy": [
+              375.29403650668394,
+              222.67961736916624
+            ],
+            "error_px": 0.4348591696202993,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 145,
+            "outcome": "correct",
+            "reference_xy": [
+              314.0,
+              274.5
+            ],
+            "detection_xy": [
+              313.9889596790075,
+              273.4547920892481
+            ],
+            "error_px": 1.0452662174709346,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 150,
+            "outcome": "correct",
+            "reference_xy": [
+              234.0,
+              314.0
+            ],
+            "detection_xy": [
+              230.0957476888987,
+              314.9872459438833
+            ],
+            "error_px": 4.027138023764987,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 155,
+            "outcome": "correct",
+            "reference_xy": [
+              197.0,
+              303.0
+            ],
+            "detection_xy": [
+              199.82059996023162,
+              298.9681682003167
+            ],
+            "error_px": 4.9205133671798915,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 159,
+            "outcome": "correct",
+            "reference_xy": [
+              272.0,
+              191.0
+            ],
+            "detection_xy": [
+              270.0,
+              191.25
+            ],
+            "error_px": 2.0155644370746373,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 164,
+            "outcome": "correct",
+            "reference_xy": [
+              325.5,
+              118.5
+            ],
+            "detection_xy": [
+              326.25,
+              118.125
+            ],
+            "error_px": 0.8385254915624212,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 169,
+            "outcome": "correct",
+            "reference_xy": [
+              354.5,
+              81.0
+            ],
+            "detection_xy": [
+              358.125,
+              78.75
+            ],
+            "error_px": 4.266512041469003,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 174,
+            "outcome": "correct",
+            "reference_xy": [
+              377.5,
+              62.5
+            ],
+            "detection_xy": [
+              375.0,
+              60.0
+            ],
+            "error_px": 3.5355339059327378,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 178,
+            "outcome": "correct",
+            "reference_xy": [
+              389.0,
+              57.0
+            ],
+            "detection_xy": [
+              389.25,
+              56.175000000000004
+            ],
+            "error_px": 0.8620469824783292,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 183,
+            "outcome": "correct",
+            "reference_xy": [
+              401.5,
+              58.0
+            ],
+            "detection_xy": [
+              402.0258620689655,
+              57.60775862068966
+            ],
+            "error_px": 0.6560367483761713,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 188,
+            "outcome": "correct",
+            "reference_xy": [
+              410.0,
+              66.0
+            ],
+            "detection_xy": [
+              408.75,
+              67.5
+            ],
+            "error_px": 1.9525624189766635,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 192,
+            "outcome": "correct",
+            "reference_xy": [
+              415.5,
+              74.0
+            ],
+            "detection_xy": [
+              412.5,
+              75.0
+            ],
+            "error_px": 3.1622776601683795,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 197,
+            "outcome": "correct",
+            "reference_xy": [
+              416.5,
+              63.0
+            ],
+            "detection_xy": [
+              414.375,
+              60.0
+            ],
+            "error_px": 3.6763602924631855,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 202,
+            "outcome": "correct",
+            "reference_xy": [
+              417.5,
+              54.5
+            ],
+            "detection_xy": [
+              416.0,
+              54.0
+            ],
+            "error_px": 1.5811388300841898,
+            "position_source": "bridged_transient_observation"
+          },
+          {
+            "frame": 207,
+            "outcome": "correct",
+            "reference_xy": [
+              414.0,
+              51.0
+            ],
+            "detection_xy": [
+              414.0,
+              51.0
+            ],
+            "error_px": 0.0,
+            "position_source": "bridged_transient_observation"
+          },
+          {
+            "frame": 211,
+            "outcome": "mislocalized",
+            "reference_xy": [
+              416.0,
+              52.5
+            ],
+            "detection_xy": [
+              401.25,
+              48.75
+            ],
+            "error_px": 15.219231255224424,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 216,
+            "outcome": "correct",
+            "reference_xy": [
+              393.0,
+              68.5
+            ],
+            "detection_xy": [
+              391.875,
+              71.25
+            ],
+            "error_px": 2.9712160810011783,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 221,
+            "outcome": "correct",
+            "reference_xy": [
+              383.5,
+              110.5
+            ],
+            "detection_xy": [
+              382.5,
+              110.625
+            ],
+            "error_px": 1.0077822185373186,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 225,
+            "outcome": "correct",
+            "reference_xy": [
+              375.5,
+              165.5
+            ],
+            "detection_xy": [
+              375.5324113202223,
+              165.42151180877372
+            ],
+            "error_px": 0.08491695849785767,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 230,
+            "outcome": "correct",
+            "reference_xy": [
+              367.0,
+              255.5
+            ],
+            "detection_xy": [
+              365.625,
+              256.875
+            ],
+            "error_px": 1.9445436482630056,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 235,
+            "outcome": "correct",
+            "reference_xy": [
+              353.0,
+              278.5
+            ],
+            "detection_xy": [
+              351.0,
+              279.2105263157895
+            ],
+            "error_px": 2.1224626369925503,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 240,
+            "outcome": "correct",
+            "reference_xy": [
+              333.5,
+              337.5
+            ],
+            "detection_xy": [
+              332.3161764705883,
+              338.6029411764706
+            ],
+            "error_px": 1.6179979565942506
+          }
+        ]
+      },
+      "bounce": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "offsets_ms": [],
+        "matches": [],
+        "missed_frames": [],
+        "false_positive_frames": [],
+        "predicted_frames": [],
+        "all_predictions": [],
+        "observations": []
+      },
+      "bounce_review_seconds": 0.2,
+      "tracknet_ball": {
+        "tp": 10,
+        "fp": 10,
+        "fn": 39,
+        "precision": 0.5,
+        "recall": 0.204,
+        "f1": 0.29
+      },
+      "recovered_reviewed_frames": 47,
+      "rejected_bounces": []
+    },
+    {
+      "clip": "match116",
+      "format": "singles",
+      "variant": "ocv_hybrid_projected_rebound",
+      "frames": 250,
+      "tracking_s": [
+        1.436739791999571,
+        1.4582310420228168,
+        1.370394249970559,
+        1.4239992919610813,
+        1.374946916999761,
+        1.3655850000213832
+      ],
+      "decode_s": 0.31581829098286107,
+      "background_s": 0.1451120419660583,
+      "tracknet_windows": 58,
+      "label_frames": 50,
+      "visible_frames": 49,
+      "ball": {
+        "tp": 48,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.98,
+        "recall": 0.98,
+        "f1": 0.98
+      },
+      "localization_errors_px": [
+        1.2782631541655496,
+        0.5541987784002361,
+        0.7829732782721147,
+        0.2651650429449553,
+        2.1009020974989974,
+        1.7897276329095442,
+        2.8339460121886586,
+        2.5124689052802225,
+        2.850438562747845,
+        3.5794552658190883,
+        2.225561726845607,
+        3.377314021526574,
+        2.404423007708918,
+        2.7443123000125187,
+        2.462214450449026,
+        2.0897198817352365,
+        2.9501059303014867,
+        1.3335482432393866,
+        3.9195492671650225,
+        4.543195461346562,
+        0.375,
+        3.1622776601683795,
+        4.348131782731522,
+        4.47213595499958,
+        3.5816371954736006,
+        4.025310547026154,
+        4.6097722286464435,
+        0.4348591696202993,
+        1.0452662174709346,
+        4.027138023764987,
+        4.9205133671798915,
+        2.0155644370746373,
+        0.8385254915624212,
+        4.266512041469003,
+        3.5355339059327378,
+        0.8620469824783292,
+        0.6560367483761713,
+        1.9525624189766635,
+        3.1622776601683795,
+        3.6763602924631855,
+        1.5811388300841898,
+        0.0,
+        15.219231255224424,
+        2.9712160810011783,
+        1.0077822185373186,
+        0.08491695849785767,
+        1.9445436482630056,
+        2.1224626369925503,
+        1.6179979565942506
+      ],
+      "coverage": {
+        "counts": {
+          "correct": 48,
+          "mislocalized": 1,
+          "missed": 0,
+          "false_detection": 0,
+          "correctly_absent": 1
+        },
+        "reviewed": [
+          {
+            "frame": 9,
+            "outcome": "correct",
+            "reference_xy": [
+              477.0,
+              104.5
+            ],
+            "detection_xy": [
+              476.2650091996649,
+              105.5458227453637
+            ],
+            "error_px": 1.2782631541655496,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 13,
+            "outcome": "correct",
+            "reference_xy": [
+              496.0,
+              206.5
+            ],
+            "detection_xy": [
+              496.12382047231296,
+              205.9598104252982
+            ],
+            "error_px": 0.5541987784002361,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 18,
+            "outcome": "correct",
+            "reference_xy": [
+              524.5,
+              258.0
+            ],
+            "detection_xy": [
+              523.9643757851329,
+              257.4289011863642
+            ],
+            "error_px": 0.7829732782721147,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 23,
+            "outcome": "correct",
+            "reference_xy": [
+              571.5,
+              354.0
+            ],
+            "detection_xy": [
+              571.3125,
+              353.8125
+            ],
+            "error_px": 0.2651650429449553
+          },
+          {
+            "frame": 27,
+            "outcome": "correct",
+            "reference_xy": [
+              542.0,
+              225.0
+            ],
+            "detection_xy": [
+              541.3959194319323,
+              222.987818027474
+            ],
+            "error_px": 2.1009020974989974,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 32,
+            "outcome": "correct",
+            "reference_xy": [
+              523.0,
+              148.5
+            ],
+            "detection_xy": [
+              521.25,
+              148.125
+            ],
+            "error_px": 1.7897276329095442,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 37,
+            "outcome": "correct",
+            "reference_xy": [
+              514.0,
+              112.5
+            ],
+            "detection_xy": [
+              511.875,
+              110.625
+            ],
+            "error_px": 2.8339460121886586,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 42,
+            "outcome": "correct",
+            "reference_xy": [
+              507.5,
+              93.5
+            ],
+            "detection_xy": [
+              510.0,
+              93.75
+            ],
+            "error_px": 2.5124689052802225,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 46,
+            "outcome": "correct",
+            "reference_xy": [
+              504.5,
+              88.5
+            ],
+            "detection_xy": [
+              506.25,
+              86.25
+            ],
+            "error_px": 2.850438562747845,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 51,
+            "outcome": "correct",
+            "reference_xy": [
+              501.0,
+              89.5
+            ],
+            "detection_xy": [
+              502.5,
+              86.25
+            ],
+            "error_px": 3.5794552658190883,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 56,
+            "outcome": "correct",
+            "reference_xy": [
+              500.5,
+              82.0
+            ],
+            "detection_xy": [
+              498.75,
+              80.625
+            ],
+            "error_px": 2.225561726845607,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 60,
+            "outcome": "correct",
+            "reference_xy": [
+              500.5,
+              69.0
+            ],
+            "detection_xy": [
+              500.625,
+              65.625
+            ],
+            "error_px": 3.377314021526574,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 65,
+            "outcome": "correct",
+            "reference_xy": [
+              491.5,
+              64.5
+            ],
+            "detection_xy": [
+              489.375,
+              65.625
+            ],
+            "error_px": 2.404423007708918,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 70,
+            "outcome": "correct",
+            "reference_xy": [
+              465.5,
+              83.0
+            ],
+            "detection_xy": [
+              463.125,
+              84.375
+            ],
+            "error_px": 2.7443123000125187,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 75,
+            "outcome": "correct",
+            "reference_xy": [
+              433.5,
+              126.5
+            ],
+            "detection_xy": [
+              431.25,
+              127.5
+            ],
+            "error_px": 2.462214450449026,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 79,
+            "outcome": "correct",
+            "reference_xy": [
+              403.0,
+              187.5
+            ],
+            "detection_xy": [
+              402.6212975445616,
+              185.4448811142991
+            ],
+            "error_px": 2.0897198817352365,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 84,
+            "outcome": "correct",
+            "reference_xy": [
+              360.5,
+              257.0
+            ],
+            "detection_xy": [
+              358.125,
+              258.75
+            ],
+            "error_px": 2.9501059303014867,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 89,
+            "outcome": "correct",
+            "reference_xy": [
+              308.5,
+              291.5
+            ],
+            "detection_xy": [
+              307.41045277127415,
+              292.2689198615088
+            ],
+            "error_px": 1.3335482432393866,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 93,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 98,
+            "outcome": "correct",
+            "reference_xy": [
+              359.5,
+              217.5
+            ],
+            "detection_xy": [
+              361.63508050908274,
+              214.21301084920123
+            ],
+            "error_px": 3.9195492671650225,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 103,
+            "outcome": "correct",
+            "reference_xy": [
+              440.0,
+              132.0
+            ],
+            "detection_xy": [
+              440.625,
+              127.5
+            ],
+            "error_px": 4.543195461346562,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 108,
+            "outcome": "correct",
+            "reference_xy": [
+              481.5,
+              105.0
+            ],
+            "detection_xy": [
+              481.875,
+              105.0
+            ],
+            "error_px": 0.375,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 112,
+            "outcome": "correct",
+            "reference_xy": [
+              501.5,
+              102.0
+            ],
+            "detection_xy": [
+              502.5,
+              105.0
+            ],
+            "error_px": 3.1622776601683795,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 117,
+            "outcome": "correct",
+            "reference_xy": [
+              517.0,
+              73.5
+            ],
+            "detection_xy": [
+              515.625,
+              69.375
+            ],
+            "error_px": 4.348131782731522,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 122,
+            "outcome": "correct",
+            "reference_xy": [
+              529.0,
+              47.0
+            ],
+            "detection_xy": [
+              525.0,
+              45.0
+            ],
+            "error_px": 4.47213595499958,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 126,
+            "outcome": "correct",
+            "reference_xy": [
+              530.5,
+              40.0
+            ],
+            "detection_xy": [
+              528.75,
+              43.125
+            ],
+            "error_px": 3.5816371954736006,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 131,
+            "outcome": "correct",
+            "reference_xy": [
+              495.5,
+              68.0
+            ],
+            "detection_xy": [
+              493.125,
+              71.25
+            ],
+            "error_px": 4.025310547026154,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 136,
+            "outcome": "correct",
+            "reference_xy": [
+              445.5,
+              124.0
+            ],
+            "detection_xy": [
+              442.5,
+              127.5
+            ],
+            "error_px": 4.6097722286464435,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 141,
+            "outcome": "correct",
+            "reference_xy": [
+              375.0,
+              223.0
+            ],
+            "detection_xy": [
+              375.29403650668394,
+              222.67961736916624
+            ],
+            "error_px": 0.4348591696202993,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 145,
+            "outcome": "correct",
+            "reference_xy": [
+              314.0,
+              274.5
+            ],
+            "detection_xy": [
+              313.9889596790075,
+              273.4547920892481
+            ],
+            "error_px": 1.0452662174709346,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 150,
+            "outcome": "correct",
+            "reference_xy": [
+              234.0,
+              314.0
+            ],
+            "detection_xy": [
+              230.0957476888987,
+              314.9872459438833
+            ],
+            "error_px": 4.027138023764987,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 155,
+            "outcome": "correct",
+            "reference_xy": [
+              197.0,
+              303.0
+            ],
+            "detection_xy": [
+              199.82059996023162,
+              298.9681682003167
+            ],
+            "error_px": 4.9205133671798915,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 159,
+            "outcome": "correct",
+            "reference_xy": [
+              272.0,
+              191.0
+            ],
+            "detection_xy": [
+              270.0,
+              191.25
+            ],
+            "error_px": 2.0155644370746373,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 164,
+            "outcome": "correct",
+            "reference_xy": [
+              325.5,
+              118.5
+            ],
+            "detection_xy": [
+              326.25,
+              118.125
+            ],
+            "error_px": 0.8385254915624212,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 169,
+            "outcome": "correct",
+            "reference_xy": [
+              354.5,
+              81.0
+            ],
+            "detection_xy": [
+              358.125,
+              78.75
+            ],
+            "error_px": 4.266512041469003,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 174,
+            "outcome": "correct",
+            "reference_xy": [
+              377.5,
+              62.5
+            ],
+            "detection_xy": [
+              375.0,
+              60.0
+            ],
+            "error_px": 3.5355339059327378,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 178,
+            "outcome": "correct",
+            "reference_xy": [
+              389.0,
+              57.0
+            ],
+            "detection_xy": [
+              389.25,
+              56.175000000000004
+            ],
+            "error_px": 0.8620469824783292,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 183,
+            "outcome": "correct",
+            "reference_xy": [
+              401.5,
+              58.0
+            ],
+            "detection_xy": [
+              402.0258620689655,
+              57.60775862068966
+            ],
+            "error_px": 0.6560367483761713,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 188,
+            "outcome": "correct",
+            "reference_xy": [
+              410.0,
+              66.0
+            ],
+            "detection_xy": [
+              408.75,
+              67.5
+            ],
+            "error_px": 1.9525624189766635,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 192,
+            "outcome": "correct",
+            "reference_xy": [
+              415.5,
+              74.0
+            ],
+            "detection_xy": [
+              412.5,
+              75.0
+            ],
+            "error_px": 3.1622776601683795,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 197,
+            "outcome": "correct",
+            "reference_xy": [
+              416.5,
+              63.0
+            ],
+            "detection_xy": [
+              414.375,
+              60.0
+            ],
+            "error_px": 3.6763602924631855,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 202,
+            "outcome": "correct",
+            "reference_xy": [
+              417.5,
+              54.5
+            ],
+            "detection_xy": [
+              416.0,
+              54.0
+            ],
+            "error_px": 1.5811388300841898,
+            "position_source": "bridged_transient_observation"
+          },
+          {
+            "frame": 207,
+            "outcome": "correct",
+            "reference_xy": [
+              414.0,
+              51.0
+            ],
+            "detection_xy": [
+              414.0,
+              51.0
+            ],
+            "error_px": 0.0,
+            "position_source": "bridged_transient_observation"
+          },
+          {
+            "frame": 211,
+            "outcome": "mislocalized",
+            "reference_xy": [
+              416.0,
+              52.5
+            ],
+            "detection_xy": [
+              401.25,
+              48.75
+            ],
+            "error_px": 15.219231255224424,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 216,
+            "outcome": "correct",
+            "reference_xy": [
+              393.0,
+              68.5
+            ],
+            "detection_xy": [
+              391.875,
+              71.25
+            ],
+            "error_px": 2.9712160810011783,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 221,
+            "outcome": "correct",
+            "reference_xy": [
+              383.5,
+              110.5
+            ],
+            "detection_xy": [
+              382.5,
+              110.625
+            ],
+            "error_px": 1.0077822185373186,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 225,
+            "outcome": "correct",
+            "reference_xy": [
+              375.5,
+              165.5
+            ],
+            "detection_xy": [
+              375.5324113202223,
+              165.42151180877372
+            ],
+            "error_px": 0.08491695849785767,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 230,
+            "outcome": "correct",
+            "reference_xy": [
+              367.0,
+              255.5
+            ],
+            "detection_xy": [
+              365.625,
+              256.875
+            ],
+            "error_px": 1.9445436482630056,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 235,
+            "outcome": "correct",
+            "reference_xy": [
+              353.0,
+              278.5
+            ],
+            "detection_xy": [
+              351.0,
+              279.2105263157895
+            ],
+            "error_px": 2.1224626369925503,
+            "position_source": "detail_crop_observation"
+          },
+          {
+            "frame": 240,
+            "outcome": "correct",
+            "reference_xy": [
+              333.5,
+              337.5
+            ],
+            "detection_xy": [
+              332.3161764705883,
+              338.6029411764706
+            ],
+            "error_px": 1.6179979565942506
+          }
+        ]
+      },
+      "bounce": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "offsets_ms": [],
+        "matches": [],
+        "missed_frames": [],
+        "false_positive_frames": [],
+        "predicted_frames": [],
+        "all_predictions": [],
+        "observations": []
+      },
+      "bounce_review_seconds": 0.2,
+      "tracknet_ball": {
+        "tp": 10,
+        "fp": 10,
+        "fn": 39,
+        "precision": 0.5,
+        "recall": 0.204,
+        "f1": 0.29
+      },
+      "recovered_reviewed_frames": 47,
+      "rejected_bounces": []
+    },
+    {
+      "clip": "match132",
+      "format": "singles",
+      "variant": "ocv_hybrid_boundary",
+      "frames": 249,
+      "tracking_s": [
+        1.2351878749905154,
+        1.2180838329950348,
+        1.1806333750137128,
+        1.1766971669858322,
+        1.2153422499541193,
+        1.1577597919967957
+      ],
+      "decode_s": 0.27502091700444,
+      "background_s": 0.14453483297256753,
+      "tracknet_windows": 37,
+      "label_frames": 50,
+      "visible_frames": 46,
+      "ball": {
+        "tp": 45,
+        "fp": 2,
+        "fn": 1,
+        "precision": 0.957,
+        "recall": 0.978,
+        "f1": 0.968
+      },
+      "localization_errors_px": [
+        0.125,
+        1.2819327619912242,
+        2.6983791431153628,
+        2.0348525745124633,
+        1.7677669529663689,
+        2.378287198805056,
+        0.7288689868556626,
+        1.4630874888399532,
+        1.2404777327628818,
+        3.132491021535417,
+        2.1360009363293826,
+        1.0821934106826745,
+        5.270856238441487,
+        4.025310547026154,
+        4.808846015417836,
+        2.850438562747845,
+        4.0945848385398,
+        1.3806701271484076,
+        0.0,
+        0.8385254915624212,
+        0.5496993919294472,
+        0.8672142573834691,
+        0.1641054162668318,
+        1.5023130314433184,
+        6.280501667438114,
+        2.07648271708264,
+        3.0636286715460694,
+        2.18477545794829,
+        3.305965239296216,
+        2.569166469787597,
+        3.377314021526574,
+        1.8027756377319946,
+        5.179587338775165,
+        4.932354914237215,
+        4.301162633521313,
+        2.692582403567252,
+        2.0871203002624816,
+        0.3081364869223251,
+        3.1548573660309907,
+        3.923088706618804,
+        1.7897276329095442,
+        1.4577379737113252,
+        2.57390753524675,
+        3.147419578003543,
+        3.0413812651491097,
+        2.2534695471649933
+      ],
+      "coverage": {
+        "counts": {
+          "correct": 45,
+          "mislocalized": 1,
+          "missed": 0,
+          "false_detection": 1,
+          "correctly_absent": 3
+        },
+        "reviewed": [
+          {
+            "frame": 9,
+            "outcome": "correct",
+            "reference_xy": [
+              564.5,
+              180.0
+            ],
+            "detection_xy": [
+              564.375,
+              180.0
+            ],
+            "error_px": 0.125,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 13,
+            "outcome": "correct",
+            "reference_xy": [
+              568.0,
+              134.0
+            ],
+            "detection_xy": [
+              567.7550467670196,
+              132.74168782890774
+            ],
+            "error_px": 1.2819327619912242,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 18,
+            "outcome": "correct",
+            "reference_xy": [
+              567.0,
+              77.5
+            ],
+            "detection_xy": [
+              564.375,
+              76.875
+            ],
+            "error_px": 2.6983791431153628,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 23,
+            "outcome": "correct",
+            "reference_xy": [
+              562.0,
+              54.0
+            ],
+            "detection_xy": [
+              560.625,
+              52.5
+            ],
+            "error_px": 2.0348525745124633,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 27,
+            "outcome": "correct",
+            "reference_xy": [
+              565.0,
+              57.5
+            ],
+            "detection_xy": [
+              566.25,
+              56.25
+            ],
+            "error_px": 1.7677669529663689,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 32,
+            "outcome": "correct",
+            "reference_xy": [
+              568.0,
+              82.0
+            ],
+            "detection_xy": [
+              568.125,
+              84.375
+            ],
+            "error_px": 2.378287198805056,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 37,
+            "outcome": "correct",
+            "reference_xy": [
+              568.5,
+              132.5
+            ],
+            "detection_xy": [
+              568.125,
+              133.125
+            ],
+            "error_px": 0.7288689868556626,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 41,
+            "outcome": "correct",
+            "reference_xy": [
+              569.5,
+              194.5
+            ],
+            "detection_xy": [
+              568.125,
+              195.0
+            ],
+            "error_px": 1.4630874888399532,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 46,
+            "outcome": "correct",
+            "reference_xy": [
+              570.0,
+              301.5
+            ],
+            "detection_xy": [
+              568.7920306465006,
+              301.7821259408258
+            ],
+            "error_px": 1.2404777327628818,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 51,
+            "outcome": "correct",
+            "reference_xy": [
+              576.5,
+              301.5
+            ],
+            "detection_xy": [
+              573.75,
+              300.0
+            ],
+            "error_px": 3.132491021535417,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 55,
+            "outcome": "correct",
+            "reference_xy": [
+              580.5,
+              305.5
+            ],
+            "detection_xy": [
+              581.25,
+              307.5
+            ],
+            "error_px": 2.1360009363293826,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 60,
+            "outcome": "correct",
+            "reference_xy": [
+              586.5,
+              339.0
+            ],
+            "detection_xy": [
+              585.46875,
+              338.671875
+            ],
+            "error_px": 1.0821934106826745
+          },
+          {
+            "frame": 65,
+            "outcome": "correct",
+            "reference_xy": [
+              516.5,
+              212.5
+            ],
+            "detection_xy": [
+              513.4183117584377,
+              208.22388925913583
+            ],
+            "error_px": 5.270856238441487,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 70,
+            "outcome": "correct",
+            "reference_xy": [
+              472.0,
+              158.0
+            ],
+            "detection_xy": [
+              468.75,
+              155.625
+            ],
+            "error_px": 4.025310547026154,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 74,
+            "outcome": "correct",
+            "reference_xy": [
+              451.0,
+              147.0
+            ],
+            "detection_xy": [
+              446.25,
+              146.25
+            ],
+            "error_px": 4.808846015417836,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 79,
+            "outcome": "correct",
+            "reference_xy": [
+              439.5,
+              126.5
+            ],
+            "detection_xy": [
+              438.75,
+              123.75
+            ],
+            "error_px": 2.850438562747845,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 84,
+            "outcome": "correct",
+            "reference_xy": [
+              439.0,
+              86.0
+            ],
+            "detection_xy": [
+              436.875,
+              82.5
+            ],
+            "error_px": 4.0945848385398,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 88,
+            "outcome": "correct",
+            "reference_xy": [
+              434.5,
+              73.0
+            ],
+            "detection_xy": [
+              433.125,
+              73.125
+            ],
+            "error_px": 1.3806701271484076,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 93,
+            "outcome": "correct",
+            "reference_xy": [
+              442.0,
+              69.0
+            ],
+            "detection_xy": [
+              442.0,
+              69.0
+            ],
+            "error_px": 0.0,
+            "position_source": "flight_observation"
+          },
+          {
+            "frame": 98,
+            "outcome": "correct",
+            "reference_xy": [
+              478.5,
+              79.5
+            ],
+            "detection_xy": [
+              478.125,
+              78.75
+            ],
+            "error_px": 0.8385254915624212,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 102,
+            "outcome": "correct",
+            "reference_xy": [
+              505.5,
+              106.5
+            ],
+            "detection_xy": [
+              505.5681818181818,
+              107.04545454545455
+            ],
+            "error_px": 0.5496993919294472,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 107,
+            "outcome": "correct",
+            "reference_xy": [
+              534.0,
+              168.5
+            ],
+            "detection_xy": [
+              533.9332268471102,
+              169.36463975982042
+            ],
+            "error_px": 0.8672142573834691,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 112,
+            "outcome": "correct",
+            "reference_xy": [
+              572.0,
+              269.5
+            ],
+            "detection_xy": [
+              571.8881480063777,
+              269.62008213510273
+            ],
+            "error_px": 0.1641054162668318,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 116,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 121,
+            "outcome": "correct",
+            "reference_xy": [
+              645.0,
+              362.5
+            ],
+            "detection_xy": [
+              646.25,
+              361.6666666666667
+            ],
+            "error_px": 1.5023130314433184
+          },
+          {
+            "frame": 126,
+            "outcome": "mislocalized",
+            "reference_xy": [
+              672.5,
+              340.5
+            ],
+            "detection_xy": [
+              670.4147010673099,
+              334.57579291752774
+            ],
+            "error_px": 6.280501667438114,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 131,
+            "outcome": "correct",
+            "reference_xy": [
+              658.5,
+              214.0
+            ],
+            "detection_xy": [
+              657.6006627023531,
+              212.12837693447528
+            ],
+            "error_px": 2.07648271708264,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 135,
+            "outcome": "correct",
+            "reference_xy": [
+              654.5,
+              171.0
+            ],
+            "detection_xy": [
+              652.796052631579,
+              168.45394736842104
+            ],
+            "error_px": 3.0636286715460694
+          },
+          {
+            "frame": 140,
+            "outcome": "correct",
+            "reference_xy": [
+              654.0,
+              152.5
+            ],
+            "detection_xy": [
+              651.8181818181818,
+              152.38636363636365
+            ],
+            "error_px": 2.18477545794829
+          },
+          {
+            "frame": 145,
+            "outcome": "correct",
+            "reference_xy": [
+              654.0,
+              121.5
+            ],
+            "detection_xy": [
+              652.796052631579,
+              118.42105263157895
+            ],
+            "error_px": 3.305965239296216
+          },
+          {
+            "frame": 149,
+            "outcome": "correct",
+            "reference_xy": [
+              654.0,
+              93.0
+            ],
+            "detection_xy": [
+              652.7205882352941,
+              90.77205882352942
+            ],
+            "error_px": 2.569166469787597
+          },
+          {
+            "frame": 154,
+            "outcome": "correct",
+            "reference_xy": [
+              654.5,
+              81.0
+            ],
+            "detection_xy": [
+              654.375,
+              84.375
+            ],
+            "error_px": 3.377314021526574,
+            "position_source": "color_verified_observation"
+          },
+          {
+            "frame": 159,
+            "outcome": "correct",
+            "reference_xy": [
+              626.5,
+              78.0
+            ],
+            "detection_xy": [
+              625.0,
+              77.0
+            ],
+            "error_px": 1.8027756377319946,
+            "position_source": "bridged_transient_observation"
+          },
+          {
+            "frame": 163,
+            "outcome": "correct",
+            "reference_xy": [
+              595.5,
+              80.5
+            ],
+            "detection_xy": [
+              590.625,
+              78.75
+            ],
+            "error_px": 5.179587338775165,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 168,
+            "outcome": "correct",
+            "reference_xy": [
+              558.0,
+              93.0
+            ],
+            "detection_xy": [
+              553.125,
+              93.75
+            ],
+            "error_px": 4.932354914237215,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 173,
+            "outcome": "correct",
+            "reference_xy": [
+              521.0,
+              117.5
+            ],
+            "detection_xy": [
+              517.5,
+              120.0
+            ],
+            "error_px": 4.301162633521313,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 177,
+            "outcome": "correct",
+            "reference_xy": [
+              490.0,
+              149.0
+            ],
+            "detection_xy": [
+              487.5,
+              150.0
+            ],
+            "error_px": 2.692582403567252,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 182,
+            "outcome": "correct",
+            "reference_xy": [
+              444.0,
+              205.5
+            ],
+            "detection_xy": [
+              441.95671770998376,
+              205.07447840116657
+            ],
+            "error_px": 2.0871203002624816,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 187,
+            "outcome": "false_detection",
+            "reference_xy": null,
+            "detection_xy": [
+              405.3934152996095,
+              248.0140968665175
+            ],
+            "error_px": null,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 192,
+            "outcome": "correct",
+            "reference_xy": [
+              434.5,
+              170.0
+            ],
+            "detection_xy": [
+              434.4931191588286,
+              169.69194034896208
+            ],
+            "error_px": 0.3081364869223251,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 196,
+            "outcome": "correct",
+            "reference_xy": [
+              452.0,
+              132.0
+            ],
+            "detection_xy": [
+              453.75,
+              129.375
+            ],
+            "error_px": 3.1548573660309907,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 201,
+            "outcome": "correct",
+            "reference_xy": [
+              467.0,
+              106.5
+            ],
+            "detection_xy": [
+              465.0,
+              103.125
+            ],
+            "error_px": 3.923088706618804,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 206,
+            "outcome": "correct",
+            "reference_xy": [
+              477.0,
+              101.0
+            ],
+            "detection_xy": [
+              476.25,
+              99.375
+            ],
+            "error_px": 1.7897276329095442,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 210,
+            "outcome": "correct",
+            "reference_xy": [
+              482.5,
+              108.0
+            ],
+            "detection_xy": [
+              483.75,
+              108.75
+            ],
+            "error_px": 1.4577379737113252,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 215,
+            "outcome": "correct",
+            "reference_xy": [
+              486.0,
+              115.0
+            ],
+            "detection_xy": [
+              483.75,
+              116.25
+            ],
+            "error_px": 2.57390753524675
+          },
+          {
+            "frame": 220,
+            "outcome": "correct",
+            "reference_xy": [
+              485.0,
+              88.5
+            ],
+            "detection_xy": [
+              481.875,
+              88.125
+            ],
+            "error_px": 3.147419578003543,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 224,
+            "outcome": "correct",
+            "reference_xy": [
+              479.5,
+              63.0
+            ],
+            "detection_xy": [
+              480.0,
+              60.0
+            ],
+            "error_px": 3.0413812651491097,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 229,
+            "outcome": "correct",
+            "reference_xy": [
+              462.0,
+              11.5
+            ],
+            "detection_xy": [
+              461.25,
+              9.375
+            ],
+            "error_px": 2.2534695471649933,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 234,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 239,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          }
+        ]
+      },
+      "bounce": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "offsets_ms": [
+          0.0,
+          0.0
+        ],
+        "matches": [
+          {
+            "reference_frame": 47,
+            "predicted_frame": 47,
+            "offset_ms": 0.0
+          },
+          {
+            "reference_frame": 214,
+            "predicted_frame": 214,
+            "offset_ms": 0.0
+          }
+        ],
+        "missed_frames": [],
+        "false_positive_frames": [],
+        "predicted_frames": [
+          47,
+          214
+        ],
+        "all_predictions": [
+          47,
+          77,
+          124,
+          214
+        ],
+        "observations": [
+          {
+            "frame": 47,
+            "xy": [
+              569.75,
+              315.875
+            ],
+            "source": null
+          },
+          {
+            "frame": 77,
+            "xy": [
+              439.6875,
+              149.25
+            ],
+            "source": null
+          },
+          {
+            "frame": 124,
+            "xy": [
+              668.25,
+              375.75
+            ],
+            "source": null
+          },
+          {
+            "frame": 214,
+            "xy": [
+              486.1607142857143,
+              120.9375
+            ],
+            "source": null
+          }
+        ]
+      },
+      "bounce_review_seconds": 1.0,
+      "tracknet_ball": {
+        "tp": 38,
+        "fp": 8,
+        "fn": 8,
+        "precision": 0.826,
+        "recall": 0.826,
+        "f1": 0.826
+      },
+      "recovered_reviewed_frames": 40,
+      "rejected_bounces": [
+        {
+          "frame": 10,
+          "t": 0.4,
+          "x": 565.125,
+          "y": 178.875,
+          "reason": "weak_vertical_rebound"
+        },
+        {
+          "frame": 24,
+          "t": 0.96,
+          "x": 559.6875,
+          "y": 53.4375,
+          "reason": "weak_vertical_rebound"
+        },
+        {
+          "frame": 60,
+          "t": 2.4,
+          "x": 585.46875,
+          "y": 338.671875,
+          "reason": "lateral_acceleration"
+        }
+      ]
+    },
+    {
+      "clip": "match132",
+      "format": "singles",
+      "variant": "ocv_hybrid_projected_rebound",
+      "frames": 249,
+      "tracking_s": [
+        1.1321026670048013,
+        1.1421010000049137,
+        1.2178822500281967,
+        1.224302540998906,
+        1.1758046250324696,
+        1.1675961670116521
+      ],
+      "decode_s": 0.27502091700444,
+      "background_s": 0.14453483297256753,
+      "tracknet_windows": 37,
+      "label_frames": 50,
+      "visible_frames": 46,
+      "ball": {
+        "tp": 45,
+        "fp": 2,
+        "fn": 1,
+        "precision": 0.957,
+        "recall": 0.978,
+        "f1": 0.968
+      },
+      "localization_errors_px": [
+        0.125,
+        1.2819327619912242,
+        2.6983791431153628,
+        2.0348525745124633,
+        1.7677669529663689,
+        2.378287198805056,
+        0.7288689868556626,
+        1.4630874888399532,
+        1.2404777327628818,
+        3.132491021535417,
+        2.1360009363293826,
+        1.0821934106826745,
+        5.270856238441487,
+        4.025310547026154,
+        4.808846015417836,
+        2.850438562747845,
+        4.0945848385398,
+        1.3806701271484076,
+        0.0,
+        0.8385254915624212,
+        0.5496993919294472,
+        0.8672142573834691,
+        0.1641054162668318,
+        1.5023130314433184,
+        6.280501667438114,
+        2.07648271708264,
+        3.0636286715460694,
+        2.18477545794829,
+        3.305965239296216,
+        2.569166469787597,
+        3.377314021526574,
+        1.8027756377319946,
+        5.179587338775165,
+        4.932354914237215,
+        4.301162633521313,
+        2.692582403567252,
+        2.0871203002624816,
+        0.3081364869223251,
+        3.1548573660309907,
+        3.923088706618804,
+        1.7897276329095442,
+        1.4577379737113252,
+        2.57390753524675,
+        3.147419578003543,
+        3.0413812651491097,
+        2.2534695471649933
+      ],
+      "coverage": {
+        "counts": {
+          "correct": 45,
+          "mislocalized": 1,
+          "missed": 0,
+          "false_detection": 1,
+          "correctly_absent": 3
+        },
+        "reviewed": [
+          {
+            "frame": 9,
+            "outcome": "correct",
+            "reference_xy": [
+              564.5,
+              180.0
+            ],
+            "detection_xy": [
+              564.375,
+              180.0
+            ],
+            "error_px": 0.125,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 13,
+            "outcome": "correct",
+            "reference_xy": [
+              568.0,
+              134.0
+            ],
+            "detection_xy": [
+              567.7550467670196,
+              132.74168782890774
+            ],
+            "error_px": 1.2819327619912242,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 18,
+            "outcome": "correct",
+            "reference_xy": [
+              567.0,
+              77.5
+            ],
+            "detection_xy": [
+              564.375,
+              76.875
+            ],
+            "error_px": 2.6983791431153628,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 23,
+            "outcome": "correct",
+            "reference_xy": [
+              562.0,
+              54.0
+            ],
+            "detection_xy": [
+              560.625,
+              52.5
+            ],
+            "error_px": 2.0348525745124633,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 27,
+            "outcome": "correct",
+            "reference_xy": [
+              565.0,
+              57.5
+            ],
+            "detection_xy": [
+              566.25,
+              56.25
+            ],
+            "error_px": 1.7677669529663689,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 32,
+            "outcome": "correct",
+            "reference_xy": [
+              568.0,
+              82.0
+            ],
+            "detection_xy": [
+              568.125,
+              84.375
+            ],
+            "error_px": 2.378287198805056,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 37,
+            "outcome": "correct",
+            "reference_xy": [
+              568.5,
+              132.5
+            ],
+            "detection_xy": [
+              568.125,
+              133.125
+            ],
+            "error_px": 0.7288689868556626,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 41,
+            "outcome": "correct",
+            "reference_xy": [
+              569.5,
+              194.5
+            ],
+            "detection_xy": [
+              568.125,
+              195.0
+            ],
+            "error_px": 1.4630874888399532,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 46,
+            "outcome": "correct",
+            "reference_xy": [
+              570.0,
+              301.5
+            ],
+            "detection_xy": [
+              568.7920306465006,
+              301.7821259408258
+            ],
+            "error_px": 1.2404777327628818,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 51,
+            "outcome": "correct",
+            "reference_xy": [
+              576.5,
+              301.5
+            ],
+            "detection_xy": [
+              573.75,
+              300.0
+            ],
+            "error_px": 3.132491021535417,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 55,
+            "outcome": "correct",
+            "reference_xy": [
+              580.5,
+              305.5
+            ],
+            "detection_xy": [
+              581.25,
+              307.5
+            ],
+            "error_px": 2.1360009363293826,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 60,
+            "outcome": "correct",
+            "reference_xy": [
+              586.5,
+              339.0
+            ],
+            "detection_xy": [
+              585.46875,
+              338.671875
+            ],
+            "error_px": 1.0821934106826745
+          },
+          {
+            "frame": 65,
+            "outcome": "correct",
+            "reference_xy": [
+              516.5,
+              212.5
+            ],
+            "detection_xy": [
+              513.4183117584377,
+              208.22388925913583
+            ],
+            "error_px": 5.270856238441487,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 70,
+            "outcome": "correct",
+            "reference_xy": [
+              472.0,
+              158.0
+            ],
+            "detection_xy": [
+              468.75,
+              155.625
+            ],
+            "error_px": 4.025310547026154,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 74,
+            "outcome": "correct",
+            "reference_xy": [
+              451.0,
+              147.0
+            ],
+            "detection_xy": [
+              446.25,
+              146.25
+            ],
+            "error_px": 4.808846015417836,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 79,
+            "outcome": "correct",
+            "reference_xy": [
+              439.5,
+              126.5
+            ],
+            "detection_xy": [
+              438.75,
+              123.75
+            ],
+            "error_px": 2.850438562747845,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 84,
+            "outcome": "correct",
+            "reference_xy": [
+              439.0,
+              86.0
+            ],
+            "detection_xy": [
+              436.875,
+              82.5
+            ],
+            "error_px": 4.0945848385398,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 88,
+            "outcome": "correct",
+            "reference_xy": [
+              434.5,
+              73.0
+            ],
+            "detection_xy": [
+              433.125,
+              73.125
+            ],
+            "error_px": 1.3806701271484076,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 93,
+            "outcome": "correct",
+            "reference_xy": [
+              442.0,
+              69.0
+            ],
+            "detection_xy": [
+              442.0,
+              69.0
+            ],
+            "error_px": 0.0,
+            "position_source": "flight_observation"
+          },
+          {
+            "frame": 98,
+            "outcome": "correct",
+            "reference_xy": [
+              478.5,
+              79.5
+            ],
+            "detection_xy": [
+              478.125,
+              78.75
+            ],
+            "error_px": 0.8385254915624212,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 102,
+            "outcome": "correct",
+            "reference_xy": [
+              505.5,
+              106.5
+            ],
+            "detection_xy": [
+              505.5681818181818,
+              107.04545454545455
+            ],
+            "error_px": 0.5496993919294472,
+            "position_source": "motion_linked_heatmap"
+          },
+          {
+            "frame": 107,
+            "outcome": "correct",
+            "reference_xy": [
+              534.0,
+              168.5
+            ],
+            "detection_xy": [
+              533.9332268471102,
+              169.36463975982042
+            ],
+            "error_px": 0.8672142573834691,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 112,
+            "outcome": "correct",
+            "reference_xy": [
+              572.0,
+              269.5
+            ],
+            "detection_xy": [
+              571.8881480063777,
+              269.62008213510273
+            ],
+            "error_px": 0.1641054162668318,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 116,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 121,
+            "outcome": "correct",
+            "reference_xy": [
+              645.0,
+              362.5
+            ],
+            "detection_xy": [
+              646.25,
+              361.6666666666667
+            ],
+            "error_px": 1.5023130314433184
+          },
+          {
+            "frame": 126,
+            "outcome": "mislocalized",
+            "reference_xy": [
+              672.5,
+              340.5
+            ],
+            "detection_xy": [
+              670.4147010673099,
+              334.57579291752774
+            ],
+            "error_px": 6.280501667438114,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 131,
+            "outcome": "correct",
+            "reference_xy": [
+              658.5,
+              214.0
+            ],
+            "detection_xy": [
+              657.6006627023531,
+              212.12837693447528
+            ],
+            "error_px": 2.07648271708264,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 135,
+            "outcome": "correct",
+            "reference_xy": [
+              654.5,
+              171.0
+            ],
+            "detection_xy": [
+              652.796052631579,
+              168.45394736842104
+            ],
+            "error_px": 3.0636286715460694
+          },
+          {
+            "frame": 140,
+            "outcome": "correct",
+            "reference_xy": [
+              654.0,
+              152.5
+            ],
+            "detection_xy": [
+              651.8181818181818,
+              152.38636363636365
+            ],
+            "error_px": 2.18477545794829
+          },
+          {
+            "frame": 145,
+            "outcome": "correct",
+            "reference_xy": [
+              654.0,
+              121.5
+            ],
+            "detection_xy": [
+              652.796052631579,
+              118.42105263157895
+            ],
+            "error_px": 3.305965239296216
+          },
+          {
+            "frame": 149,
+            "outcome": "correct",
+            "reference_xy": [
+              654.0,
+              93.0
+            ],
+            "detection_xy": [
+              652.7205882352941,
+              90.77205882352942
+            ],
+            "error_px": 2.569166469787597
+          },
+          {
+            "frame": 154,
+            "outcome": "correct",
+            "reference_xy": [
+              654.5,
+              81.0
+            ],
+            "detection_xy": [
+              654.375,
+              84.375
+            ],
+            "error_px": 3.377314021526574,
+            "position_source": "color_verified_observation"
+          },
+          {
+            "frame": 159,
+            "outcome": "correct",
+            "reference_xy": [
+              626.5,
+              78.0
+            ],
+            "detection_xy": [
+              625.0,
+              77.0
+            ],
+            "error_px": 1.8027756377319946,
+            "position_source": "bridged_transient_observation"
+          },
+          {
+            "frame": 163,
+            "outcome": "correct",
+            "reference_xy": [
+              595.5,
+              80.5
+            ],
+            "detection_xy": [
+              590.625,
+              78.75
+            ],
+            "error_px": 5.179587338775165,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 168,
+            "outcome": "correct",
+            "reference_xy": [
+              558.0,
+              93.0
+            ],
+            "detection_xy": [
+              553.125,
+              93.75
+            ],
+            "error_px": 4.932354914237215,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 173,
+            "outcome": "correct",
+            "reference_xy": [
+              521.0,
+              117.5
+            ],
+            "detection_xy": [
+              517.5,
+              120.0
+            ],
+            "error_px": 4.301162633521313,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 177,
+            "outcome": "correct",
+            "reference_xy": [
+              490.0,
+              149.0
+            ],
+            "detection_xy": [
+              487.5,
+              150.0
+            ],
+            "error_px": 2.692582403567252,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 182,
+            "outcome": "correct",
+            "reference_xy": [
+              444.0,
+              205.5
+            ],
+            "detection_xy": [
+              441.95671770998376,
+              205.07447840116657
+            ],
+            "error_px": 2.0871203002624816,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 187,
+            "outcome": "false_detection",
+            "reference_xy": null,
+            "detection_xy": [
+              405.3934152996095,
+              248.0140968665175
+            ],
+            "error_px": null,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 192,
+            "outcome": "correct",
+            "reference_xy": [
+              434.5,
+              170.0
+            ],
+            "detection_xy": [
+              434.4931191588286,
+              169.69194034896208
+            ],
+            "error_px": 0.3081364869223251,
+            "position_source": "streak_center_observation"
+          },
+          {
+            "frame": 196,
+            "outcome": "correct",
+            "reference_xy": [
+              452.0,
+              132.0
+            ],
+            "detection_xy": [
+              453.75,
+              129.375
+            ],
+            "error_px": 3.1548573660309907,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 201,
+            "outcome": "correct",
+            "reference_xy": [
+              467.0,
+              106.5
+            ],
+            "detection_xy": [
+              465.0,
+              103.125
+            ],
+            "error_px": 3.923088706618804,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 206,
+            "outcome": "correct",
+            "reference_xy": [
+              477.0,
+              101.0
+            ],
+            "detection_xy": [
+              476.25,
+              99.375
+            ],
+            "error_px": 1.7897276329095442,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 210,
+            "outcome": "correct",
+            "reference_xy": [
+              482.5,
+              108.0
+            ],
+            "detection_xy": [
+              483.75,
+              108.75
+            ],
+            "error_px": 1.4577379737113252,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 215,
+            "outcome": "correct",
+            "reference_xy": [
+              486.0,
+              115.0
+            ],
+            "detection_xy": [
+              483.75,
+              116.25
+            ],
+            "error_px": 2.57390753524675
+          },
+          {
+            "frame": 220,
+            "outcome": "correct",
+            "reference_xy": [
+              485.0,
+              88.5
+            ],
+            "detection_xy": [
+              481.875,
+              88.125
+            ],
+            "error_px": 3.147419578003543,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 224,
+            "outcome": "correct",
+            "reference_xy": [
+              479.5,
+              63.0
+            ],
+            "detection_xy": [
+              480.0,
+              60.0
+            ],
+            "error_px": 3.0413812651491097,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 229,
+            "outcome": "correct",
+            "reference_xy": [
+              462.0,
+              11.5
+            ],
+            "detection_xy": [
+              461.25,
+              9.375
+            ],
+            "error_px": 2.2534695471649933,
+            "position_source": "trajectory_observation"
+          },
+          {
+            "frame": 234,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          },
+          {
+            "frame": 239,
+            "outcome": "correctly_absent",
+            "reference_xy": null,
+            "detection_xy": null,
+            "error_px": null
+          }
+        ]
+      },
+      "bounce": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "offsets_ms": [
+          0.0,
+          0.0
+        ],
+        "matches": [
+          {
+            "reference_frame": 47,
+            "predicted_frame": 47,
+            "offset_ms": 0.0
+          },
+          {
+            "reference_frame": 214,
+            "predicted_frame": 214,
+            "offset_ms": 0.0
+          }
+        ],
+        "missed_frames": [],
+        "false_positive_frames": [],
+        "predicted_frames": [
+          47,
+          214
+        ],
+        "all_predictions": [
+          47,
+          77,
+          124,
+          214
+        ],
+        "observations": [
+          {
+            "frame": 47,
+            "xy": [
+              569.75,
+              315.875
+            ],
+            "source": null
+          },
+          {
+            "frame": 77,
+            "xy": [
+              439.6875,
+              149.25
+            ],
+            "source": null
+          },
+          {
+            "frame": 124,
+            "xy": [
+              668.25,
+              375.75
+            ],
+            "source": null
+          },
+          {
+            "frame": 214,
+            "xy": [
+              486.1607142857143,
+              120.9375
+            ],
+            "source": null
+          }
+        ]
+      },
+      "bounce_review_seconds": 1.0,
+      "tracknet_ball": {
+        "tp": 38,
+        "fp": 8,
+        "fn": 8,
+        "precision": 0.826,
+        "recall": 0.826,
+        "f1": 0.826
+      },
+      "recovered_reviewed_frames": 40,
+      "rejected_bounces": [
+        {
+          "frame": 10,
+          "t": 0.4,
+          "x": 565.125,
+          "y": 178.875,
+          "reason": "weak_vertical_rebound"
+        },
+        {
+          "frame": 24,
+          "t": 0.96,
+          "x": 559.6875,
+          "y": 53.4375,
+          "reason": "weak_vertical_rebound"
+        },
+        {
+          "frame": 60,
+          "t": 2.4,
+          "x": 585.46875,
+          "y": 338.671875,
+          "reason": "lateral_acceleration"
+        }
+      ]
+    }
+  ],
+  "roi_attribution": {},
+  "roi_attribution_by_clip": {},
+  "coverage_reference": "ocv_hybrid_boundary",
+  "coverage_vs_reference_by_clip": {
+    "match101": {
+      "ocv_hybrid_projected_rebound": {
+        "ball": {
+          "gained_frames": [],
+          "lost_frames": []
+        },
+        "bounce": {
+          "gained_frames": [],
+          "lost_frames": []
+        }
+      }
+    },
+    "match129": {
+      "ocv_hybrid_projected_rebound": {
+        "ball": {
+          "gained_frames": [],
+          "lost_frames": []
+        },
+        "bounce": {
+          "gained_frames": [],
+          "lost_frames": []
+        }
+      }
+    },
+    "match116": {
+      "ocv_hybrid_projected_rebound": {
+        "ball": {
+          "gained_frames": [],
+          "lost_frames": []
+        },
+        "bounce": {
+          "gained_frames": [],
+          "lost_frames": []
+        }
+      }
+    },
+    "match132": {
+      "ocv_hybrid_projected_rebound": {
+        "ball": {
+          "gained_frames": [],
+          "lost_frames": []
+        },
+        "bounce": {
+          "gained_frames": [],
+          "lost_frames": []
+        }
+      }
+    }
+  },
+  "external_trackers": {},
+  "reference_manifest": {
+    "path": "benchmarks/fixed_camera_ball/holdout_manifest.json",
+    "sha256": "6e0a4f14fbd9afab223e0412d3047f96891a93754082aa3d94dc15c4ef250fa4"
+  }
+}

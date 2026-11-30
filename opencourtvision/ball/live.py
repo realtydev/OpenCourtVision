@@ -78,7 +78,7 @@ def _quad_fit(t, v):
     return coef, v - A @ coef
 
 
-def reversals(idx, xy, min_deg=REVERSAL_DEG, min_step_px=1.0):
+def reversals(idx, xy, min_deg=REVERSAL_DEG, min_step_px=1.0, min_spacing=3):
     """Indices k into the tracklet where the direction of motion turns by >= min_deg (bounce or contact) or image-y
     velocity flips from down to up (ground bounce)."""
     if len(idx) < 5: return []
@@ -92,7 +92,7 @@ def reversals(idx, xy, min_deg=REVERSAL_DEG, min_step_px=1.0):
         ang = np.degrees(np.arccos(np.clip(a @ b / (na * nb), -1, 1)))
         bounce = v[k - 1, 1] > 0.3 and v[k + 1, 1] < -0.3 and xy[k, 1] >= max(xy[k - 1, 1], xy[k + 1, 1])
         if ang >= min_deg or bounce:
-            if not out or k - out[-1] >= 3: out.append(k)
+            if not out or k - out[-1] >= min_spacing: out.append(k)
     return out
 
 

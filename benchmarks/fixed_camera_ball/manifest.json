@@ -1,0 +1,148 @@
+{
+  "name": "RacketVision fixed-camera tennis pilot (source-audited match100 contact)",
+  "source": "linfeng302/RacketVision",
+  "revision": "85157ca21faa2abca96d837dd2b963738029bcc8",
+  "split": "tennis/test",
+  "source_size": [
+    1920,
+    1080
+  ],
+  "size": [
+    960,
+    540
+  ],
+  "ball_tolerance_px": 6,
+  "bounce_tolerance_ms": 80,
+  "clips": [
+    {
+      "id": "match100",
+      "format": "singles",
+      "frames": 250,
+      "fps": 25,
+      "video": "tennis/videos/match100_000.mp4",
+      "ball": "tennis/all/match100/csv/000_ball.csv",
+      "video_sha256": "cf53915b63d6ec89f04b4f61513a0b07243dfe9e4eff5a0d17236b41218e561c",
+      "ball_sha256": "c1fea1df9e09bd3c0986d1dadbf9bba5f440d364f039b8ee8ac278901bf6d972",
+      "bounce_frames": [
+        37,
+        65,
+        98,
+        123,
+        153,
+        194
+      ],
+      "bounce_review_windows": [
+        [
+          33,
+          41
+        ],
+        [
+          61,
+          69
+        ],
+        [
+          94,
+          102
+        ],
+        [
+          118,
+          126
+        ],
+        [
+          148,
+          168
+        ],
+        [
+          188,
+          196
+        ]
+      ]
+    },
+    {
+      "id": "match105",
+      "format": "singles",
+      "frames": 249,
+      "fps": 25,
+      "video": "tennis/videos/match105_000.mp4",
+      "ball": "tennis/all/match105/csv/000_ball.csv",
+      "video_sha256": "a518fd0850781642b2233cb1a8e0d910f253952f0d9d3d206326ce8d35ad0d0c",
+      "ball_sha256": "26e07e6f6d825bf42cb439da571c76ea12bfcbf217ca26c00443a20566a168eb",
+      "bounce_frames": [
+        188
+      ],
+      "bounce_review_windows": [
+        [
+          128,
+          134
+        ],
+        [
+          182,
+          192
+        ],
+        [
+          198,
+          204
+        ]
+      ]
+    },
+    {
+      "id": "match109",
+      "format": "doubles",
+      "frames": 240,
+      "fps": 25,
+      "video": "tennis/videos/match109_000.mp4",
+      "ball": "tennis/all/match109/csv/000_ball.csv",
+      "video_sha256": "3196a48f63faa3552926aec0f27ebb290b86f26b1fb235f366059855098493f6",
+      "ball_sha256": "06e6c75913bd2ebcb7d93e6cdce18bad35d47348ebf9c239d2160f5cc01435a8",
+      "bounce_frames": [],
+      "bounce_review_windows": [
+        [
+          220,
+          229
+        ]
+      ]
+    },
+    {
+      "id": "match11",
+      "format": "doubles",
+      "frames": 249,
+      "fps": 25,
+      "video": "tennis/videos/match11_000.mp4",
+      "ball": "tennis/all/match11/csv/000_ball.csv",
+      "video_sha256": "1099dfe9667ff2a7995c07f57830d805e01e8275c473a8c2a7c7da04d7ceaf51",
+      "ball_sha256": "b7a44e9828cc1240d2d3e32a96c11b62ddb8cdd0f038d57b2d43816a402f58be",
+      "bounce_frames": [
+        102,
+        172,
+        225
+      ],
+      "bounce_review_windows": [
+        [
+          97,
+          107
+        ],
+        [
+          168,
+          178
+        ],
+        [
+          219,
+          229
+        ]
+      ]
+    }
+  ],
+  "bounce_reference_audit": {
+    "parent_manifest_sha256": "64e518deb1876c4029367e2218201e3e1fd93f105322dde8ac9e122a0d3dbb3b",
+    "clip": "match100",
+    "floor_bounce_reference": 153,
+    "estimated_contact_seconds": 6.1,
+    "reclassified_reference": 165,
+    "reclassified_event": "racket_contact",
+    "review_window": [
+      148,
+      168
+    ],
+    "evidence": "Native sequential frames show the floor rebound between 152 and 153 and ball\u2013racket contact at 164\u2013165."
+  }
+}

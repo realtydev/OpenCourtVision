@@ -264,6 +264,17 @@ cleaned with tennis-vision's rules (≤ 1 per 400 ms, ≤ 2 m off court). Every 
 `ocv-bench-ball` reports proxy metrics (event-time agreement with SwingVision and audio hits, false-track rate, fps)
 until labelled frames exist, then precision/recall against `labels/ball/*.csv`. Weights are never committed.
 
+For accuracy-first tracking, use `BallEngine(tracking_mode="tracknet_full", tracknet=detector)` or select
+`--variants engine_tracknet_full` in `ocv-bench-ball`. Every frame gets a TrackNet detection opportunity and accepted
+peaks carry through to the output track and bounce heuristic. Use `engine_tracknet_full_live` to measure the effect
+of applying the existing live filter to those same detections.
+[Fixed-camera comparison](benchmarks/fixed_camera_ball/README.md)
+
+Use `BallEngine(tracking_mode="tracknet_hybrid", tracknet=detector)` or
+`--variants engine_tracknet_hybrid` to recover weaker TrackNet peaks in short gaps between full-frame anchors.
+Recoveries retain lower position confidence and are marked in `tracknet_recovered`.
+[Recovery benchmark](benchmarks/fixed_camera_ball/README.md#trajectory-supported-recovery)
+
 ### `ocv-pose`: pose, strokes and mechanics *(WIP)*
 
 ```bash

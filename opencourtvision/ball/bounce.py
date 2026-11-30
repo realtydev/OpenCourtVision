@@ -16,16 +16,25 @@ import numpy as np
 from .live import CONTACT_S, reversals
 
 
-def detect_bounces(trs, fps, hits=(), t0=0.0):
-    """-> [dict(frame, t, x, y)] for live tracklets."""
+def detect_bounces(trs, fps, hits=(), t0=0.0, *, coherent_rebounds=False):
+    """Find floor-bounce candidates in live tracklets before time-based cleanup.
+
+    Coherent mode tests nearby reversals individually so an earlier turn cannot
+    hide a later vertical rebound. A strong horizontal turnback suggests contact.
+    """
     hits = np.asarray(sorted(hits), float)
     out = []
     for tr in trs:
         if not tr.live: continue
-        for k in reversals(tr.idx, tr.xy):
+        for k in reversals(tr.idx, tr.xy, min_spacing=1 if coherent_rebounds else 3):
             if not (1 <= k < len(tr.idx) - 1): continue
             v_in, v_out = tr.xy[k, 1] - tr.xy[k - 1, 1], tr.xy[k + 1, 1] - tr.xy[k, 1]
             if not (v_in > 0 and v_out < 0): continue
+            if coherent_rebounds:
+                dx_in = tr.xy[k, 0] - tr.xy[k - 2, 0]
+                dx_out = tr.xy[k + 2, 0] - tr.xy[k, 0]
+                if dx_in * dx_out < 0 and min(abs(dx_in), abs(dx_out)) > 3:
+                    continue
             t = t0 + tr.idx[k] / fps
             if len(hits) and np.min(np.abs(hits - t)) <= CONTACT_S: continue
             out.append(dict(frame=int(tr.idx[k]), t=float(t), x=float(tr.xy[k, 0]), y=float(tr.xy[k, 1])))
