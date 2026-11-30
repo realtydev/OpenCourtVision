@@ -88,8 +88,11 @@ The projected mode now checks both directions when a track abruptly changes obje
 | Clip and reference | Previous ball F1 | New ball F1 | Labeled centers in crop |
 |---|---:|---:|---:|
 | match22, publisher | 89.80% | 95.92% | 43/50 → 50/50 |
+| match129, publisher | 95.00% | 96.30% | 40/40 → 40/40 |
 | match213, publisher | 71.64% | 81.36% | 31/31 → 30/31 |
 | match213, provisional source audit | 85.25% | 98.11% | 24/26 → 26/26 |
+
+On match129, several measured flight chords converge on the same bright, desaturated pixel in frame 209. The neutral-ball pass fills that short positional gap.
 
 The frozen match213 reference contains seven visible positions that follow a racket, hand or shoe. The source audit corrects or excludes those rows and adds the visible return at frame 70. The publisher reference remains the frozen comparison. Use `--reviewed-labels` on the crop audit to score a separate CSV and report both reference hashes. Match22 retained the same count of vertical player cuts. Its horizontal motion-box proxy showed one extra far-side exclusion and three extra frames with any exclusion, alongside ten fewer frames with an edge slicing a box.
 

@@ -6,7 +6,7 @@ import numpy as np
 from .contact_observations import _gap_centers
 
 
-def _moving_spots(frames, i, center):
+def _moving_spots(frames, i, center, neutral=False):
     """A faint streak can share the court's hue but brighten a compact group of pixels briefly."""
     x, y = np.rint(center).astype(int)
     height, width = frames[i].shape[:2]
@@ -21,7 +21,8 @@ def _moving_spots(frames, i, center):
     before = cv2.cvtColor(frames[max(0, i - 2)][region], cv2.COLOR_BGR2GRAY)
     after = cv2.cvtColor(frames[min(len(frames) - 1, i + 2)][region], cv2.COLOR_BGR2GRAY)
     change = cv2.min(cv2.subtract(gray, before), cv2.subtract(gray, after))
-    mask = cv2.inRange(cv2.cvtColor(now, cv2.COLOR_BGR2HSV), (22, 23, 115), (52, 255, 255))
+    lower, upper = ((0, 0, 170), (179, 55, 255)) if neutral else ((22, 23, 115), (52, 255, 255))
+    mask = cv2.inRange(cv2.cvtColor(now, cv2.COLOR_BGR2HSV), lower, upper)
     mask[change < 22] = 0
     _, labels, stats, centers = cv2.connectedComponentsWithStats(mask)
     for label, ((u, v, w, h, area), local) in enumerate(zip(stats[1:], centers[1:], strict=True), 1):
@@ -36,7 +37,7 @@ def _moving_spots(frames, i, center):
             yield point
 
 
-def _measurements(frames, positions, known, fps):
+def _measurements(frames, positions, known, fps, *, neutral=False, search_near=None):
     centers = [[point] if np.isfinite(point).all() else [] for point in positions]
     for a, b in zip(known[:-1], known[1:], strict=True):
         if b - a <= max(4, round(fps * .4)):
@@ -45,8 +46,11 @@ def _measurements(frames, positions, known, fps):
     rows = []
     for i, search in enumerate(centers):
         spots = []
+        if search_near is not None and not search_near[i]:
+            rows.append(np.empty((0, 2)))
+            continue
         for center in search:
-            for point in _moving_spots(frames, i, center):
+            for point in _moving_spots(frames, i, center, neutral):
                 if not any(np.linalg.norm(point - other) < 2 for other in spots):
                     spots.append(point)
         # Crowded patches cannot establish which speck is the ball. Bound the fit cost as well.
@@ -144,4 +148,64 @@ def recover_faint_flights(frames, positions, fps):
             for j, point in matches.items():
                 if not np.isfinite(out[j]).all():
                     out[j], changed[j] = point, True
+    return out, changed
+
+
+def _chord_vote(rows, positions, a, b, i, fps):
+    """Return the unique spot on this chord if another exposure confirms the flight."""
+    velocity = (positions[b] - positions[a]) / (b - a)
+    if not 2.2 < np.linalg.norm(velocity) * fps / 25 < 60:
+        return None
+    expected = positions[a] + (i - a) * velocity
+    close = np.flatnonzero(np.linalg.norm(rows[i] - expected, axis=1) < 3.5)
+    if len(close) != 1:
+        return None
+    for t in range(a + 1, b):
+        if t != i:
+            expected = positions[a] + (t - a) * velocity
+            if np.count_nonzero(np.linalg.norm(rows[t] - expected, axis=1) < 5) == 1:
+                return close[0]
+    return None
+
+
+def recover_neutral_flights(frames, positions, fps):
+    """Fill short gaps where bright, desaturated ball pixels agree with multiple measured flight chords."""
+    out = positions.copy()
+    changed = np.zeros(len(out), bool)
+    known = np.flatnonzero(np.isfinite(positions).all(axis=1))
+    span = max(3, round(fps * .4))
+    missing = [i for a, b in zip(known[:-1], known[1:], strict=True) if 1 < b - a <= span
+               for i in range(a + 1, b)]
+    if not missing:
+        return out, changed
+    search_near = np.zeros(len(out), bool)
+    for i in missing:
+        search_near[max(0, i - span):i + span + 1] = True
+    rows = _measurements(frames, positions, known, fps, neutral=True, search_near=search_near)
+    anchors = np.array([i for i in known if np.count_nonzero(np.linalg.norm(rows[i] - positions[i], axis=1) < 4) == 1])
+    for i in missing:
+        if not len(rows[i]):
+            continue
+        nearby = anchors[np.abs(anchors - i) < span]
+        supported = set()
+        # Extend a measured point by one exposure. Confirm the opposite flank persists for
+        # three consecutive measured exposures, so scattered jersey or logo pixels cannot vote.
+        for step in (-1, 1):
+            anchor = i - step
+            if anchor not in nearby:
+                continue
+            opposite = nearby[(nearby - i) * step >= 2][::step]
+            previous, previous_spot, run = None, None, 0
+            for other in opposite:
+                a, b = sorted((anchor, other))
+                spot = _chord_vote(rows, positions, a, b, i, fps)
+                if spot is not None and spot == previous_spot and other == previous + step:
+                    run += 1
+                else:
+                    run = int(spot is not None)
+                if run >= 3:
+                    supported.add(spot)
+                previous, previous_spot = other, spot
+        if len(supported) == 1:
+            out[i], changed[i] = rows[i][supported.pop()], True
     return out, changed
