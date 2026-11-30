@@ -357,13 +357,13 @@ value contains `video` (local file path), `fps` (native frame rate), and
 `image_size`). Pixel coordinates and calibration must describe the
 decoded image before display rotation. The native fitter supports fixed
 cameras and checks the supplied cadence against the decoded timestamps.
-Use the repository's optional tracker dependencies and local weights.
+Use FFmpeg, ffprobe, the repository's optional tracker dependencies, and local weights.
 
 The runner defaults to primary test views. Use `--split development` for
 development, `--include-secondary` to include alternate views, or
 `--far-pass` for a separately scored crop run. The runner checks each
-asset's digest and verifies the BGR decoder's exact integer PTS and time
-base against the manifest. A mismatched asset, calibration size, clock,
+asset's digest, probes the source clock once per view, and verifies the BGR
+decoder's exact integer PTS and time base against the manifest. A mismatched asset, calibration size, clock,
 or cadence fails the run. `--max-samples` bounds the decoded frames per
 window and defaults to 240. The exporter trims context predictions to
 scoring windows, and the scorer applies review and uncertainty masking.

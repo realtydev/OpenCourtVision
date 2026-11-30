@@ -168,3 +168,13 @@ def test_rejects_stale_scoring_bounds_with_the_same_revision(holdout):
         intervals[0][0] = new_start
     with pytest.raises(ValueError, match="annotation export differs from the manifest"):
         run_holdout(manifest, decoded, annotations, assets, SyntheticTracker())
+
+
+def test_rejects_a_media_origin_that_differs_from_the_asset(holdout):
+    manifest, decoded, _, assets = holdout
+    view = manifest["matches"][0]["views"][0]
+    view["media_zero_pts"] -= 1
+    decoded["views"][0]["media_zero_pts"] = view["media_zero_pts"]
+    annotations = export_annotations(manifest, (), decoded_index=decoded)
+    with pytest.raises(ValueError, match="local video clock differs from the holdout asset"):
+        run_holdout(manifest, decoded, annotations, assets, SyntheticTracker())

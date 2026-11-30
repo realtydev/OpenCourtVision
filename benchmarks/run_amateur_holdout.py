@@ -12,6 +12,7 @@ from benchmarks.export_amateur_holdout_predictions import TRACKS_SCHEMA, export_
 from opencourtvision.ball.physics3d import Camera, Config
 from opencourtvision.labels.amateur_holdout import SPLITS
 from opencourtvision.labels.export_amateur_holdout import export_annotations
+from opencourtvision.labels.index_amateur_holdout import probe_holdout_clock
 from opencourtvision.research.unconstrained.court_ball import _native_far_roi, track_native
 from opencourtvision.research.unconstrained.court_video import decode_native_context
 
@@ -34,6 +35,12 @@ def _open_asset(asset, view):
             digest.update(chunk)
     if digest.hexdigest() != view["source"]["sha256"] or _asset_identity(path) != identity:
         raise ValueError("local video checksum differs from the holdout asset or file changed")
+    try:
+        actual_clock = probe_holdout_clock(path)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("FFprobe could not read the local video clock") from exc
+    if actual_clock != (view["image_size"], view["time_base"], view["media_zero_pts"]):
+        raise ValueError("local video clock differs from the holdout asset")
     camera = Camera(**asset["camera"])
     if camera.image_size != tuple(view["image_size"]):
         raise ValueError("calibration image size differs from the holdout view")
