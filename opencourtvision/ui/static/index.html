@@ -315,15 +315,74 @@
       <div id="allHighlightsList"></div>
     </section>
 
-    <!-- ============ Trainer (fix queue across matches) ============ -->
+    <!-- ============ Trainer (call-the-point labeling + fix queue) ============ -->
     <section class="page-view" id="page-trainer" aria-labelledby="trainerHeading" hidden>
       <div class="page-head">
         <h1 id="trainerHeading">Trainer</h1>
+        <span class="ctx-sub" id="trainerProgress"></span>
       </div>
-      <p class="muted">Uncertain calls across all matches, most uncertain first. One tap fixes a call and re-runs the scoring for that match. Fixes save as ocv.point_labels.v1 labels through the match Review tab; one-tap fixes here apply a correction directly.</p>
-      <p class="empty-note" id="trainerEmpty">Nothing in the fix queue — every analyzed call is confident, or no match is analyzed yet.</p>
-      <div id="trainerList"></div>
-      <p class="status-line" id="trainerStatus" data-kind="info" role="status" aria-live="polite"></p>
+      <p class="muted">Two ways to make the calls better. <strong>Label points</strong> is call-the-point: watch the clip, tap the winner, and the next point rolls in — every call saves as an ocv.point_labels.v1 label right away. <strong>Fix queue</strong> collects the engine's uncertain calls across all matches for one-tap corrections.</p>
+      <div class="chip-row mode-switch" role="group" aria-label="Trainer mode">
+        <button type="button" class="chip" id="trainerModeLabelBtn" aria-pressed="true">Label points</button>
+        <button type="button" class="chip" id="trainerModeFixBtn" aria-pressed="false">Fix queue</button>
+      </div>
+
+      <!-- Label mode: call-the-point -->
+      <div id="trainerLabelWrap">
+        <div class="stat-grid" id="trainerStats" hidden>
+          <div class="stat-tile"><div class="stat-value" id="trainerStatLabelled">0</div><div class="stat-label">Points labelled</div></div>
+          <div class="stat-tile"><div class="stat-value" id="trainerStatToGo">0</div><div class="stat-label">To go</div></div>
+          <div class="stat-tile"><div class="stat-value" id="trainerStatMatches">0</div><div class="stat-label">Matches with points</div></div>
+        </div>
+        <div class="empty-hero" id="trainerLabelEmpty" hidden>
+          <span class="empty-mark" aria-hidden="true">OCV</span>
+          <strong id="trainerLabelEmptyTitle">No points to label yet</strong>
+          <span id="trainerLabelEmptyText">Analyze a match and its points land here, ready to call.</span>
+        </div>
+        <section class="panel trainer-stage" id="trainerStage" hidden aria-labelledby="trainerPointLabel">
+          <div class="context-strip">
+            <span class="ctx-point" id="trainerPointLabel">Point –</span>
+            <span class="ctx-sub" id="trainerPointSub"></span>
+            <span class="ctx-chip" id="trainerCtxScore" hidden></span>
+            <span class="ctx-chip" id="trainerCtxServer" hidden></span>
+            <span class="ctx-chip" id="trainerCtxTime" hidden></span>
+            <button type="button" class="ctx-suggestion" id="trainerSuggestion" hidden></button>
+          </div>
+          <div class="video-wrap stage-video">
+            <video id="trainerVideo" controls preload="metadata" playsinline></video>
+          </div>
+          <div class="call-row">
+            <button type="button" class="call-btn" id="trainerCallA" aria-pressed="false"><span id="trainerCallAName">A</span><span class="call-sub">won the point · tap or press A</span></button>
+            <button type="button" class="call-btn" id="trainerCallB" aria-pressed="false"><span id="trainerCallBName">B</span><span class="call-sub">won the point · tap or press B</span></button>
+          </div>
+          <div class="call-sub-row">
+            <button type="button" class="btn btn-secondary" id="trainerSkipBtn">Skip (S)</button>
+            <button type="button" class="btn btn-secondary" id="trainerReplayBtn">Replay (R)</button>
+            <button type="button" class="btn btn-secondary" id="trainerFavBtn" aria-pressed="false">☆ Favourite (F)</button>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-secondary" id="trainerPrevBtn">‹ Prev (P)</button>
+            <button type="button" class="btn btn-secondary" id="trainerNextBtn">Next (N) ›</button>
+          </div>
+          <div class="progress-line" id="trainerProgressWrap">
+            <progress id="trainerProgressBar" max="100" value="0">0%</progress>
+            <span class="mono" id="trainerProgressText"></span>
+          </div>
+          <p class="status-line" id="trainerLabelStatus" data-kind="info" role="status" aria-live="polite"></p>
+          <p class="kbd-hint">Shortcuts: <kbd>A</kbd>/<kbd>B</kbd> call the winner · <kbd>Enter</kbd> accept OCV's suggestion · <kbd>S</kbd> skip · <kbd>R</kbd> replay · <kbd>F</kbd> favourite · <kbd>P</kbd>/<kbd>N</kbd> prev/next point · <kbd>Space</kbd> play/pause. Fine-tuning (times, kind, side, notes) lives in the match Review tab.</p>
+        </section>
+        <section class="panel queue-panel" id="trainerQueuePanel" hidden aria-labelledby="trainerQueueHeading">
+          <h2 id="trainerQueueHeading">Up next</h2>
+          <ol class="points-list" id="trainerQueueList"></ol>
+        </section>
+      </div>
+
+      <!-- Fix mode: the correction queue -->
+      <div id="trainerFixWrap" hidden>
+        <p class="muted">Uncertain calls across all matches, most uncertain first. One tap fixes a call and re-runs the scoring for that match. Fixes save as ocv.point_labels.v1 labels through the match Review tab; one-tap fixes here apply a correction directly.</p>
+        <p class="empty-note" id="trainerEmpty">Nothing in the fix queue — every analyzed call is confident, or no match is analyzed yet.</p>
+        <div id="trainerList"></div>
+        <p class="status-line" id="trainerStatus" data-kind="info" role="status" aria-live="polite"></p>
+      </div>
     </section>
 
     <!-- ============ Skills ============ -->

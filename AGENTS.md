@@ -67,6 +67,29 @@ Don't work on a later step's broadcast feature while an earlier step is still on
 
 Green CI alone is not enough. Every PR waits for the **full-suite QA** check (`muse-qa/full-suite`), which passes only while the PR carries the `muse-qa-passed` label. The QA run is `scripts/qa.sh` (ruff plus the full pytest suite). **Anyone with write access to the repo may run it on the PR head and apply the label when it passes green — Muse is not a choke point.** The label asserts the suite passed on that exact head; any new push removes it and QA must be re-run. The private evaluation against the maintainer's real-footage labels stays with the maintainer's team and is required before merging accuracy or behaviour changes. A PR that regresses the suite or the private eval won't be merged, even if CI is green. The maintainer's team merges; bots don't.
 
+### Multi-agent QA (Muse, Gemini, Grok Bot)
+
+Several agents build and QA in parallel. They do not step on each other:
+
+- Anyone can complete the QA, including the submitter. The check is the
+  same whoever runs it: the full suite on the exact head, claimed first,
+  with the counts posted. What matters is that the run happened on that
+  head, not who ran it.
+- Claim before you run. Whoever starts QA posts a comment on the PR first:
+  `QAing head <sha> — <agent>`. That is the lock: no other agent starts the
+  suite on that PR until the claim clears (result posted or head changed).
+  One full-suite run at a time on the shared machine; separate worktrees
+  per agent.
+- Label only on a fully green suite on that exact head. Post the result as
+  a comment (ruff + pytest counts). Applying the label twice is harmless —
+  it is the same label — so a race cannot wrongly merge anything; the waste
+  a race causes is a duplicate suite run, which the claim prevents.
+- The label can only be applied by someone with GitHub write access. An
+  agent that can run QA but cannot label posts its result and the label
+  goes on through the maintainer, Muse, or Alex.
+- QA and review are separate steps. One reviewer per PR, not the builder,
+  and ideally not the QA agent either.
+
 ## Where to look
 
 - Scoring and detection: `opencourtvision/scoring/`, `opencourtvision/detection/` (match start: `detection/match_start.py`)

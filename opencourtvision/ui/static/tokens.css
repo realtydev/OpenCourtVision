@@ -555,3 +555,78 @@ kbd {
   .app-shell .page { padding-bottom: 5rem; }
   .app-header .match-title { display: none; }
 }
+
+/* ---------- Trainer: call-the-point (ported from the redesign) ---------- */
+
+/* The hidden attribute always wins, even over component display rules
+   (context chips, the stage, the mode wraps). */
+[hidden] { display: none !important; }
+
+.mode-switch { margin-bottom: var(--ocv-space-4); }
+
+/* Designed empty state (hero) */
+.empty-hero {
+  display: grid; gap: var(--ocv-space-2); justify-items: start;
+  padding: var(--ocv-space-8) var(--ocv-space-5);
+  border: 1px dashed var(--ocv-border-strong); border-radius: var(--ocv-radius-lg);
+  background: var(--ocv-surface); color: var(--ocv-text-muted);
+  font-size: var(--ocv-text-sm); margin-bottom: var(--ocv-space-4);
+}
+.empty-hero strong { color: var(--ocv-text); font-size: var(--ocv-text-lg); }
+.empty-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.75rem; height: 2.75rem; border-radius: 50%;
+  background: var(--ocv-highlight); color: var(--ocv-highlight-text);
+  font-size: var(--ocv-text-sm); font-weight: 800; letter-spacing: 0.03em;
+}
+
+/* Labeling stage: context strip, clip, one-tap calls */
+.trainer-stage { padding: var(--ocv-space-5); margin-bottom: var(--ocv-space-4); }
+.context-strip {
+  display: flex; align-items: center; gap: var(--ocv-space-3); flex-wrap: wrap;
+  margin-bottom: var(--ocv-space-3);
+}
+.ctx-point { font-size: var(--ocv-text-xl); font-weight: 800; line-height: var(--ocv-leading-tight); }
+.ctx-sub { color: var(--ocv-text-muted); font-size: var(--ocv-text-sm); font-weight: 600; }
+.ctx-chip {
+  display: inline-flex; align-items: center;
+  padding: var(--ocv-space-1) var(--ocv-space-3); border-radius: 999px;
+  background: var(--ocv-surface-muted); color: var(--ocv-text);
+  font-size: var(--ocv-text-sm); font-weight: 600;
+}
+.ctx-suggestion {
+  margin-left: auto;
+  display: inline-flex; align-items: center;
+  padding: var(--ocv-space-2) var(--ocv-space-4); border-radius: 999px;
+  border: 1px solid var(--ocv-accent);
+  background: var(--ocv-accent-soft); color: var(--ocv-accent);
+  font-size: var(--ocv-text-sm); font-weight: 700;
+}
+.ctx-suggestion:hover:not(:disabled) { background: var(--ocv-accent); color: var(--ocv-on-accent); }
+.stage-video video { max-height: 52vh; }
+.call-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ocv-space-3); margin-top: var(--ocv-space-4); }
+.call-btn {
+  display: grid; gap: var(--ocv-space-1); justify-items: center;
+  padding: var(--ocv-space-4) var(--ocv-space-3);
+  border-radius: var(--ocv-radius-md);
+  border: 2px solid var(--ocv-accent);
+  background: var(--ocv-accent-soft); color: var(--ocv-accent);
+  font-weight: 700;
+}
+.call-btn > span:first-child { font-size: var(--ocv-text-xl); font-weight: 800; line-height: var(--ocv-leading-tight); }
+.call-btn .call-sub { font-size: var(--ocv-text-xs); font-weight: 600; color: var(--ocv-text-muted); }
+.call-btn:hover:not(:disabled) { background: var(--ocv-accent); color: var(--ocv-on-accent); }
+.call-btn:hover:not(:disabled) .call-sub { color: var(--ocv-on-accent); }
+.call-btn[aria-pressed="true"] { background: var(--ocv-highlight); border-color: var(--ocv-highlight); color: var(--ocv-highlight-text); }
+.call-btn[aria-pressed="true"] .call-sub { color: var(--ocv-highlight-text); }
+.call-sub-row { display: flex; gap: var(--ocv-space-2); flex-wrap: wrap; align-items: center; margin-top: var(--ocv-space-3); }
+.call-sub-row .spacer { flex: 1; }
+.progress-line { display: flex; align-items: center; gap: var(--ocv-space-3); margin-top: var(--ocv-space-4); }
+.progress-line progress { flex: 1; }
+.queue-panel { margin-bottom: var(--ocv-space-4); }
+
+@media (max-width: 700px) {
+  .trainer-stage { padding: var(--ocv-space-4); }
+  .call-btn > span:first-child { font-size: var(--ocv-text-lg); }
+  .ctx-suggestion { margin-left: 0; }
+}
