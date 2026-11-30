@@ -65,7 +65,7 @@ Don't work on a later step's broadcast feature while an earlier step is still on
 
 ## How PRs get merged
 
-Green CI alone is not enough. Every PR waits for the **full-suite QA** check (`muse-qa/full-suite`), which passes only while the PR carries the `muse-qa-passed` label. The QA run is `scripts/qa.sh` (ruff plus the full pytest suite). **Anyone with write access to the repo may run it on the PR head and apply the label when it passes green — Muse is not a choke point.** The label asserts the suite passed on that exact head; any new push removes it and QA must be re-run. The private evaluation against the maintainer's real-footage labels stays with the maintainer's team and is required before merging accuracy or behaviour changes. A PR that regresses the suite or the private eval won't be merged, even if CI is green. The maintainer's team merges; bots don't.
+Green CI alone is not enough. Every PR waits for the **full-suite QA** check (`qa/full-suite`), which passes only while the PR carries the `qa-passed` label. The QA run is `scripts/qa.sh` (ruff plus the full pytest suite). **Anyone with write access to the repo may run it on the PR head and apply the label when it passes green — Muse is not a choke point.** The label asserts the suite passed on that exact head; any new push removes it and QA must be re-run. The private evaluation against the maintainer's real-footage labels stays with the maintainer's team and is required before merging accuracy or behaviour changes. A PR that regresses the suite or the private eval won't be merged, even if CI is green. The maintainer's team merges; bots don't.
 
 ### Multi-agent QA (Muse, Gemini, Grok Bot)
 
