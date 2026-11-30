@@ -234,7 +234,7 @@ def _reachable(before, after, point_candidates, fmt):
     return not before.isdisjoint(after)
 
 
-def score_timeline(segs, C, start, *, fmt=_TENNIS):
+def score_timeline(segs, C, start, *, fmt=_TENNIS, serves=None):
     """Show score calls and flag impossible regular-game progressions.
 
     Use an explicit supported format for padel. Unknown formats and Star Point
@@ -242,6 +242,10 @@ def score_timeline(segs, C, start, *, fmt=_TENNIS):
     point each. A fault-like or single-hit candidate may have been a fault or
     a point. The check has no set score or tiebreak context and never chooses
     point winners.
+
+    `serves` (opt-in) is one observation per segment from
+    `detection.serve_position.serve_observations`. Each row then also carries
+    the observed server, side and their confidences (None when withheld).
     """
     if fmt is not None and fmt.deuce_rule not in _VALIDATED_DEUCE_RULES:
         fmt = None
@@ -267,15 +271,26 @@ def score_timeline(segs, C, start, *, fmt=_TENNIS):
         if last:
             optional = bool(s.get("fault_like") or s.get("serve_only"))
             point_candidates.extend(optional or r.get("hits") == 1 for r in s.get("rallies") or [s])
+        if serves is not None:
+            obs = serves[i] if i < len(serves) else {}
+            row.update(server=obs.get("server"), side=obs.get("side"),
+                       server_conf=float(obs.get("server_confidence") or 0.0),
+                       side_conf=float(obs.get("side_confidence") or 0.0))
         rows.append(row)
     return rows
 
 
 def write_score_csv(rows, path):
+    serve_cols = any("server" in r for r in rows)
     with open(path, "w") as f:
-        f.write("point,start_s,start_hms,score_before,confidence,callout_heard,flag\n")
+        f.write("point,start_s,start_hms,score_before,confidence,callout_heard,flag"
+                + (",server,serve_side,server_confidence,serve_side_confidence" if serve_cols else "") + "\n")
         for r in rows:
-            f.write(f"{r['point']},{r['start']:.3f},{hms(r['start'])},{r['score_before']},{r['conf']},\"{r['callout']}\",{r['flag']}\n")
+            f.write(f"{r['point']},{r['start']:.3f},{hms(r['start'])},{r['score_before']},{r['conf']},\"{r['callout']}\",{r['flag']}")
+            if serve_cols:
+                f.write(f",{r.get('server') or ''},{r.get('side') or ''},"
+                        f"{r.get('server_conf', 0.0):.2f},{r.get('side_conf', 0.0):.2f}")
+            f.write("\n")
 
 
 def found_callouts(C, start):
