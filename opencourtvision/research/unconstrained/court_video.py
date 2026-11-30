@@ -38,7 +38,6 @@ def _decode_presentation(path, image_size, window_s, stride, max_samples, pixel_
     start, end = map(float, window_s)
     if not (isfinite(start) and isfinite(end) and 0 <= start < end):
         raise ValueError("video window must be finite, increasing and nonnegative")
-    width, height = image_size
     if type(stride) is not int or type(max_samples) is not int or min(stride, max_samples) < 1:
         raise ValueError("stride and max_samples must be positive integers")
 
@@ -50,13 +49,29 @@ def _decode_presentation(path, image_size, window_s, stride, max_samples, pixel_
         f"select='not(mod(n,{stride}))'{format_filter},showinfo=checksum=0"
     )
     seek = ["-ss", str(floor(start))] if start >= 1 else []
-    protocols = [] if pixel_format else ["-protocol_whitelist", "file"]
+    ticks, time_base, pixels = _decode_frames(
+        path, image_size, filters, max_samples, pixel_format, seek, normalized_clock=True,
+    )
+    times = tuple(tick * float(time_base) for tick in ticks)
+    if not (start <= times[0] <= times[-1] < end) or any(a >= b for a, b in zip(times, times[1:])):
+        raise ValueError("video presentation times must be strictly increasing within the source window")
+    return times, pixels
+
+
+def _decode_frames(path, image_size, filters, max_samples, pixel_format, seek, *, normalized_clock):
+    width, height = image_size
+    clock = ["-start_at_zero"] if normalized_clock else []
+    if not normalized_clock:
+        protocols = ["-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,avi,mpegts"]
+    else:
+        protocols = [] if pixel_format else ["-protocol_whitelist", "file"]
+    stream = "0:v:0" if normalized_clock else "0:V:0"
     output = (["-c:v", "rawvideo", "-threads:v", "1", "-f", "rawvideo", "pipe:1"]
               if pixel_format else ["-f", "null", "-"])
     decoded = subprocess.run([
         ffmpeg_bin(), "-nostdin", "-hide_banner", "-loglevel", "info", "-xerror",
-        "-copyts", "-start_at_zero", "-noautorotate", *seek, *protocols, "-i", os.fspath(path),
-        "-map", "0:v:0",
+        "-copyts", *clock, "-noautorotate", *seek, *protocols, "-i", os.fspath(path),
+        "-map", stream,
         "-vf", filters, "-fps_mode", "passthrough", "-frames:v", str(max_samples + 1), *output,
     ], check=True, capture_output=True)
     log = decoded.stderr.decode(errors="replace")
@@ -75,12 +90,41 @@ def _decode_presentation(path, image_size, window_s, stride, max_samples, pixel_
         for i, (index, _, fmt, w, h) in enumerate(records)
     ):
         raise ValueError("decoded video pixels and presentation samples must match the calibrated image size")
-    # Match the select filter's conversion from ticks to seconds.
-    seconds_per_tick = float(Fraction(bases[0]))
-    times = tuple(int(pts) * seconds_per_tick for _, pts, _, _, _ in records)
-    if not (start <= times[0] <= times[-1] < end) or any(a >= b for a, b in zip(times, times[1:])):
-        raise ValueError("video presentation times must be strictly increasing within the source window")
-    return times, decoded.stdout
+    return tuple(int(pts) for _, pts, _, _, _ in records), Fraction(bases[0]), decoded.stdout
+
+
+def decode_native_context(path, view, window, *, max_samples):
+    """Read one validated holdout context as BGR and check absolute integer ticks."""
+    start, end = window["context_pts"]
+    expected = tuple(pts for _, pts in window["exposures"])
+    if len(expected) > max_samples:
+        raise ValueError("video window exceeds max_samples")
+    width, height = view["image_size"]
+    base = Fraction(*view["time_base"])
+    origin = view["media_zero_pts"]
+    # Seek a full second before the context. Exact trim bounds and showinfo
+    # stay on the unshifted stream clock regardless of the seek offset.
+    before = floor((start - origin) * base) - 1
+    seek = ["-ss", str(before)] if before > 0 else []
+    filters = f"trim=start_pts={start}:end_pts={end},format=bgr24,showinfo=checksum=0"
+    def decode_exact(input_seek):
+        ticks, decoded_base, pixels = _decode_frames(
+            path, (width, height), filters, len(expected), "bgr24", input_seek, normalized_clock=False,
+        )
+        if decoded_base != base or ticks != expected:
+            raise ValueError("decoded integer PTS or time base differs from the holdout context")
+        return ticks, pixels
+
+    if seek:
+        try:
+            ticks, pixels = decode_exact(seek)
+        except (ValueError, subprocess.CalledProcessError):
+            # Some demuxers seek beyond the keyframe needed by the exact trim.
+            ticks, pixels = decode_exact([])
+    else:
+        ticks, pixels = decode_exact([])
+    times = tuple(float((tick - origin) * base) for tick in ticks)
+    return ticks, times, np.frombuffer(pixels, dtype=np.uint8).reshape(len(ticks), height, width, 3)
 
 
 def video_presentation_times(path, *, image_size, window_s, max_samples=120):
