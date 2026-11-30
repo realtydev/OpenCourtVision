@@ -18,7 +18,9 @@ in-game score. A call is never adopted on its own. It can do exactly two things:
   * re-anchor a game whose replay has stalled (an abstained point, a side conflict), but only when
     the called point total equals the number of serves observed in the game AND the called score's
     own serve side matches the observed side. Verified against serve side + serve count, the call
-    supplies the counts the outcomes could not.
+    supplies the counts the outcomes could not. A call that contradicts a rally winner
+    already observed in the game can never re-anchor it: locked points are ground truth
+    the belief signal may not rewrite.
 
 Changeovers are deliberately not used at all: players sometimes don't switch, so ends are noise
 for scoring. Server rotation (one server per game, alternating) is structural and segments games.
@@ -118,9 +120,15 @@ class _GameRun:
         self.contested = False
         self.used_call = False
         self.played = 0                     # serves observed in this game
+        self.wins = {"A": 0, "B": 0}        # rally winners observed in this game (locked or not)
         self.verdicts = []
         self.winner = None
         self.next_index = first_index
+
+    def _tally(self, p):
+        self.played += 1
+        if p.winner is not None:
+            self.wins[p.winner] += 1
 
     def _verdict(self, idx, status, shown, reasons):
         self.verdicts.append(PointVerdict(idx, self.game_no, status, shown, reasons))
@@ -132,6 +140,9 @@ class _GameRun:
         for counts in _call_counts(self.st, p.called, self.fmt):
             if sum(counts) != self.played:
                 continue                    # the call must account for every serve seen
+            if counts[0] < self.wins["A"] or counts[1] < self.wins["B"]:
+                continue                    # and it must not contradict a rally winner
+                                            # already observed in this game (locked or held)
             cand = replace(self.st, pts=counts)
             if p.serve_side is not None and serve_side(cand, self.fmt) not in (None, p.serve_side):
                 continue                    # and its own serve side must match the observed one
@@ -146,11 +157,11 @@ class _GameRun:
         self.next_index = idx + 1
         if self.winner is not None:
             self._verdict(idx, "held", self.shown, ["game already decided by the locked score"])
-            self.played += 1
+            self._tally(p)
             return
         if not self.locked and not self._try_reanchor(p):
             self._verdict(idx, "held", self.shown, ["game score held: an earlier point is unresolved"])
-            self.played += 1
+            self._tally(p)
             return
         st = self.st
         reasons = []
@@ -169,19 +180,19 @@ class _GameRun:
         if p.winner is None:
             self._verdict(idx, "abstained", None, reasons + ["no rally outcome: point not scored"])
             self.locked = False
-            self.played += 1
+            self._tally(p)
             return
         if side_bad or call_bad:
             self._verdict(idx, "held", self.shown, reasons + ["score held: evidence does not agree"])
             self.locked = False
-            self.played += 1
+            self._tally(p)
             return
         after = advance(st, p.winner, self.fmt)
         self.winner = _game_winner(st, after)
         self.st = after
         self.shown = score_call(after, self.fmt)
         self._verdict(idx, "locked", self.shown, reasons or ["serve side and rally outcome agree"])
-        self.played += 1
+        self._tally(p)
 
 
 def _segment(points, fmt, first_server):
@@ -259,11 +270,15 @@ def blind_score(points, fmt, first_server=None):
 
 def _assemble_sets(games, fmt):
     """Set scores from determined game winners in order. An undetermined game makes its set
-    incomplete (its winner is not counted) but does not stop later determined games counting."""
+    incomplete (its winner is not counted) but does not stop later determined games counting.
+    Set completion mirrors rules.py exactly: two clear games at the target, or target+1 by
+    one game ONLY where a tiebreak is actually in effect for that set -- with tiebreak="none"
+    (or an advantage final set) 7-6 is not a set win and play continues to 8-6."""
     sets = []
     a = b = 0
     complete = True
     target = fmt.games_per_set
+    sets_won = [0, 0]
     for g in games:
         if not g.determined:
             complete = False
@@ -272,8 +287,14 @@ def _assemble_sets(games, fmt):
             a += 1
         else:
             b += 1
-        if (max(a, b) >= target and abs(a - b) >= 2) or (max(a, b) == target + 1 and abs(a - b) == 1):
+        final_set = sets_won[0] + sets_won[1] == 2 * fmt.sets_to_win - 2
+        tb_applies = fmt.tiebreak_at is not None and not (
+            final_set and fmt.final_set == "advantage_set")
+        set_won = (max(a, b) >= target and abs(a - b) >= 2) or (
+            tb_applies and max(a, b) == target + 1 and abs(a - b) == 1)
+        if set_won:
             sets.append((a, b, complete))
+            sets_won[0 if a > b else 1] += 1
             a = b = 0
             complete = True
     if a or b or not sets:

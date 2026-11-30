@@ -6,7 +6,7 @@ serve side / called score are read off the true state, then individual tests mut
 import pytest
 
 from opencourtvision.scoring.blind import BlindPoint, blind_score
-from opencourtvision.scoring.formats import get_format
+from opencourtvision.scoring.formats import get_format, with_options
 from opencourtvision.scoring.rules import replay, score_call, serve_side
 
 FMT = get_format("tennis")            # advantage scoring, tiebreak at 6-6
@@ -145,3 +145,33 @@ def test_empty_and_wrong_system():
     assert res.set_score == (0, 0) and res.guaranteed is True and res.points == []
     with pytest.raises(ValueError):
         blind_score(points_from_winners(["A"]), get_format("pickleball"))
+
+
+def test_callout_contradicting_locked_winners_cannot_reanchor():
+    # Alex's case on the #285 review: points 1-2 lock at 15-0, 30-0 for A; point 3's
+    # winner abstains; before point 4 the players call "0-40". The call matches the
+    # serve count and parity but contradicts both locked winners, so it must not
+    # re-anchor the game, award it to B, or mark the set score guaranteed.
+    pts = [BlindPoint(server="A", winner="A", serve_side="deuce"),
+           BlindPoint(server="A", winner="A", serve_side="ad"),
+           BlindPoint(server="A", winner=None, serve_side="deuce"),
+           BlindPoint(server="A", winner="B", serve_side="ad", called="0-40")]
+    res = blind_score(pts, FMT)
+    assert res.points[0].status == "locked" and res.points[1].status == "locked"
+    assert res.points[3].status == "held"
+    g = res.games[0]
+    assert not g.determined and g.winner is None and g.source is None
+    assert res.guaranteed is False
+    assert res.sets == [(0, 0, False)] and res.set_score == (0, 0)
+
+
+def test_no_tiebreak_format_set_runs_past_7_6():
+    # Alex's second case on the #285 review: padel with tiebreak="none", fully
+    # observed. Alternating 4-0 games to 6-6, then A takes two more: the rules
+    # replay finishes ONE set 8-6; 7-6 must not be treated as a set win.
+    fmt = with_options(get_format("padel"), tiebreak="none")
+    winners = four_love(["A", "B"] * 6 + ["A", "A"])
+    res = blind_score(points_from_winners(winners, fmt=fmt), fmt)
+    assert res.sets == [(8, 6, True)]
+    assert res.set_score == (8, 6) and res.guaranteed is True
+    assert all(g.determined for g in res.games)
