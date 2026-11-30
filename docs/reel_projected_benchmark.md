@@ -62,6 +62,8 @@ python -m benchmarks.reel_crop_audit \
 
 On match166, the tracker locates frame 192 within **3.2 source pixels**. Keeping its ball center and frame 210's ball center in the same uninterrupted 9:16 shot would require bridging **832 px**. The 608 px viewport, 18 frames of maximum pan at 25 fps, and rounding allowance give **830.88 px**. The acceleration check allows maximum width throughout the shot and retains all 38 previously framed labels. Even with those relaxed width bounds, the right edge at frame 192 reaches only **x=1629.6** against the label at **x=1658**. A missing witness leaves the cause unresolved. The test applies to continuous crops at the supplied motion bounds. [Publisher's clip](https://huggingface.co/datasets/linfeng302/RacketVision/blob/85157ca21faa2abca96d837dd2b963738029bcc8/tennis/videos/match166_000.mp4)
 
+Add `--retention-bound` with `--acceleration-limit` to bound how many labeled centers any continuous horizontal path could retain. This solve allows full-height crop width at every frame and relaxes player framing, zoom and vertical constraints. A bound below the label count proves a loss under the supplied caps. A bound equal to the full count leaves the real shot's feasibility unresolved. With 0.5 crop widths/s and 1.35 crop widths/s², match25 and match309 each have 44 recorded visible centers and an upper bound of 43. This bound applies even if the camera can choose which center to omit.
+
 [Related work on ball tracking and virtual camera paths](reel_tracking_prior_art.md)
 
 ## Faint-flight and repeat-render checks

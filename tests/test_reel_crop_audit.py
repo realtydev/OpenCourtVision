@@ -1,4 +1,4 @@
-from benchmarks.reel_crop_audit import audit, pan_conflict, reachable_edge
+from benchmarks.reel_crop_audit import audit, horizontal_retention_bound, pan_conflict, reachable_edge
 
 
 def test_pan_conflict_is_symmetric_and_requires_missing_beyond_the_limit():
@@ -41,3 +41,20 @@ def test_frozen_and_reviewed_scores_use_visible_and_absent_rows(tmp_path):
     assert a["detector"] == dict(tp=0, fp=2, fn=2, f1=0.)
     assert b["detector"] == dict(tp=2, fp=0, fn=0, f1=1.)
     assert a["reference_sha256"] != b["reference_sha256"]
+
+
+
+def test_retention_bound_proves_an_omission_without_fixing_the_retained_set():
+    # Either outside point fits independently with the central observation;
+    # retaining both requires more motion than the two frame steps allow.
+    labels = [(0, 30.), (1, 100.), (2, 170.)]
+    result = horizontal_retention_bound(labels, 3, 200, 100, 10, 1.)
+    assert result["status"] == "optimal"
+    assert result["max_retained"] == 2
+    assert result["relaxed_omitted_frames"] in ([0], [2])
+
+
+def test_retention_bound_reports_space_in_a_relaxed_feasible_path():
+    labels = [(0, 30.), (1, 100.), (2, 170.)]
+    result = horizontal_retention_bound(labels, 3, 200, 100, 20, 1.)
+    assert result == dict(status="optimal", max_retained=3, relaxed_omitted_frames=[])

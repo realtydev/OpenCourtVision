@@ -5,7 +5,7 @@ import csv
 import hashlib
 import io
 import json
-from math import hypot, isfinite
+from math import ceil, hypot, isfinite
 from pathlib import Path
 
 ROUNDING_SLACK = 2.
@@ -47,8 +47,53 @@ def reachable_edge(frame, side, retained, n, source_width, max_width, pan_step, 
     return dict(status="bounded", source_x=float(solution.x[frame] + side * half))
 
 
+
+def horizontal_retention_bound(labels, n, source_width, max_width, pan_step, acceleration_step):
+    """Upper-bound retention over all paths, relaxing individual widths and player constraints."""
+    import numpy as np
+    from scipy.optimize import Bounds, LinearConstraint, milp
+    from scipy.sparse import csr_matrix, diags, hstack, vstack
+
+    count = len(labels)
+    if count < 2:
+        return dict(status="optimal", max_retained=count, relaxed_omitted_frames=[])
+    velocity = diags((-1, 1), (0, 1), shape=(n - 1, n), dtype=float)
+    motion = [velocity, -velocity]
+    limits = [np.full(2 * (n - 1), pan_step)]
+    if n > 2:
+        acceleration = diags((1, -2, 1), (0, 1, 2), shape=(n - 2, n), dtype=float)
+        motion.extend((acceleration, -acceleration))
+        limits.append(np.full(2 * (n - 2), acceleration_step))
+    caps = vstack(motion)
+    frames = [frame for frame, _ in labels]
+    x = np.array([x for _, x in labels])
+    sample = csr_matrix((np.ones(count), (np.arange(count), frames)), shape=(count, n))
+    # A binary one waives the visibility constraint. The coordinate domain is
+    # relaxed to the entire source, so exclusion proves a loss under real bounds.
+    waive = diags(np.full(count, -source_width, dtype=float))
+    matrix = vstack((hstack((caps, csr_matrix((caps.shape[0], count)))),
+                     hstack((sample, waive)), hstack((-sample, waive))))
+    half = max_width / 2 + ROUNDING_SLACK
+    objective = np.r_[np.zeros(n), np.ones(count)]
+    solution = milp(objective, integrality=objective,
+                    bounds=Bounds(0, np.r_[np.full(n, source_width), np.ones(count)]),
+                    constraints=LinearConstraint(matrix, -np.inf, np.concatenate((*limits, x + half, half - x))),
+                    options={"time_limit": 10.0, "mip_rel_gap": 0.0})
+    relax_omissions = None
+    if solution.x is not None:
+        relax_omissions = [frame for frame, waived in zip(frames, solution.x[n:], strict=True) if waived > .5]
+    if solution.status == 0:
+        return dict(status="optimal", max_retained=count - len(relax_omissions),
+                    relaxed_omitted_frames=relax_omissions)
+    dual = getattr(solution, "mip_dual_bound", None)
+    if dual is None or not isfinite(dual):
+        return dict(status="unresolved", max_retained=count, relaxed_omitted_frames=relax_omissions)
+    # An integer omission count can be rounded up from the solver's lower bound.
+    proven_omissions = min(count, max(0, ceil(dual - 1e-6)))
+    return dict(status="bounded", max_retained=count - proven_omissions, relaxed_omitted_frames=relax_omissions)
+
 def audit(moment, source_size, output_size, labels, fps, pan_limit, position_tolerance,
-          acceleration_limit=None, absent=()):
+          acceleration_limit=None, absent=(), *, retention_bound=False):
     """Score visible labels. Label frame numbers are zero-based on the moment's pre-ramp grid."""
     sw, sh = source_size
     ow, oh = output_size
@@ -96,12 +141,20 @@ def audit(moment, source_size, output_size, labels, fps, pan_limit, position_tol
     denominator = 2 * matched + false_positives + false_negatives
     detector = dict(tp=matched, fp=false_positives, fn=false_negatives,
                     f1=2 * matched / denominator if denominator else None)
-    return dict(visible=len(rows), retained=len(retained), matched=matched, detector=detector,
-                proven_conflicts=sum(r.get("pan_conflict") is not None or r.get("acceleration_bound", {}).get("conflict", False)
-                                     for r in rows), frames=rows)
+    report = dict(visible=len(rows), retained=len(retained), matched=matched, detector=detector,
+                  proven_conflicts=sum(r.get("pan_conflict") is not None or r.get("acceleration_bound", {}).get("conflict", False)
+                                       for r in rows), frames=rows)
+    if retention_bound and acceleration_limit is None:
+        raise ValueError("A retention bound requires an acceleration limit")
+    if retention_bound and not moment["wide"]:
+        width = plan["cw0"]
+        report["horizontal_retention_bound"] = horizontal_retention_bound(
+            [(row["frame"], row["x"]) for row in rows], len(positions), sw, width,
+            width * pan_limit / fps, width * acceleration_limit / fps**2)
+    return report
 
 
-def audit_reference(path, trail, moment, pan_limit, position_tolerance, acceleration_limit):
+def audit_reference(path, trail, moment, pan_limit, position_tolerance, acceleration_limit, *, retention_bound=False):
     labels, absent, seen = [], [], set()
     contents = path.read_bytes()
     for row in csv.DictReader(io.StringIO(contents.decode("utf-8-sig"), newline="")):
@@ -115,7 +168,7 @@ def audit_reference(path, trail, moment, pan_limit, position_tolerance, accelera
         else:
             absent.append(frame)
     result = audit(moment, trail["source_size"], trail["output_size"], labels, trail["fps"], pan_limit,
-                   position_tolerance, acceleration_limit, absent=absent)
+                   position_tolerance, acceleration_limit, absent=absent, retention_bound=retention_bound)
     result["reference_sha256"] = hashlib.sha256(contents).hexdigest()
     return result
 
@@ -130,12 +183,16 @@ def main():
                     help="upper bound across this continuous shot, in full-height crop widths per second")
     ap.add_argument("--acceleration-limit", type=float,
                     help="optional upper bound in full-height crop widths per second squared")
+    ap.add_argument("--retention-bound", action="store_true",
+                    help="upper-bound coverage for any continuous horizontal path at the supplied motion caps")
     ap.add_argument("--position-tolerance", type=float, default=20., help="matching tolerance in source pixels")
     args = ap.parse_args()
     if not isfinite(args.pan_limit) or args.pan_limit <= 0:
         ap.error("--pan-limit must be positive and finite")
     if args.acceleration_limit is not None and (not isfinite(args.acceleration_limit) or args.acceleration_limit <= 0):
         ap.error("--acceleration-limit must be positive and finite")
+    if args.retention_bound and args.acceleration_limit is None:
+        ap.error("--retention-bound requires --acceleration-limit")
     if not isfinite(args.position_tolerance) or args.position_tolerance < 0:
         ap.error("--position-tolerance must be nonnegative and finite")
     trail = json.loads(args.trajectory.read_text())
@@ -145,7 +202,8 @@ def main():
     if len(selected) != 1:
         ap.error("--moment must name exactly one exported shot")
     def score(path):
-        return audit_reference(path, trail, selected[0], args.pan_limit, args.position_tolerance, args.acceleration_limit)
+        return audit_reference(path, trail, selected[0], args.pan_limit, args.position_tolerance,
+                               args.acceleration_limit, retention_bound=args.retention_bound)
 
     try:
         frozen = score(args.labels)
