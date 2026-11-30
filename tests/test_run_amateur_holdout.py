@@ -15,6 +15,7 @@ from opencourtvision.ffmpeg import ffmpeg_bin, ffprobe_bin
 from opencourtvision.labels.amateur_holdout import INDEX_SCHEMA, SCHEMA
 from opencourtvision.labels.export_amateur_holdout import export_annotations
 from opencourtvision.labels.index_amateur_holdout import index_view
+from opencourtvision.research.unconstrained.court_video import decode_native_context
 
 
 @pytest.fixture
@@ -135,3 +136,35 @@ def test_rejects_annotations_from_another_revision_before_opening_assets(holdout
     annotations["dataset_revision"] = "obsolete"
     with pytest.raises(ValueError, match="same dataset revision"):
         run_holdout(manifest, decoded, annotations, {}, SyntheticTracker())
+
+
+def test_native_context_matches_a_later_transport_stream_window(tmp_path):
+    if not shutil.which(ffmpeg_bin()) or not shutil.which(ffprobe_bin()):
+        pytest.skip("requires FFmpeg and ffprobe")
+    path = tmp_path / "synthetic.ts"
+    subprocess.run([
+        ffmpeg_bin(), "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+        "testsrc2=size=64x48:rate=30", "-t", "8", "-c:v", "libx264", "-g", "120", str(path),
+    ], check=True)
+    index = index_view("main", path)
+    ticks = index["pts"]
+    expected = tuple(ticks[68:78])
+    window = {
+        "context_pts": [ticks[68], ticks[78]],
+        "exposures": list(enumerate(expected, start=68)),
+    }
+    decoded, _, frames = decode_native_context(path, index, window, max_samples=len(expected))
+    assert decoded == expected
+    assert frames.shape == (len(expected), 48, 64, 3)
+
+
+def test_rejects_stale_scoring_bounds_with_the_same_revision(holdout):
+    manifest, decoded, annotations, assets = holdout
+    annotations = json.loads(json.dumps(annotations))
+    window = manifest["matches"][0]["views"][0]["windows"][0]
+    new_start = decoded["views"][0]["pts"][71]
+    window["scoring_pts"][0] = new_start
+    for intervals in window["reviewed"].values():
+        intervals[0][0] = new_start
+    with pytest.raises(ValueError, match="annotation export differs from the manifest"):
+        run_holdout(manifest, decoded, annotations, assets, SyntheticTracker())

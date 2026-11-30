@@ -107,11 +107,22 @@ def decode_native_context(path, view, window, *, max_samples):
     before = floor((start - origin) * base) - 1
     seek = ["-ss", str(before)] if before > 0 else []
     filters = f"trim=start_pts={start}:end_pts={end},format=bgr24,showinfo=checksum=0"
-    ticks, decoded_base, pixels = _decode_frames(
-        path, (width, height), filters, len(expected), "bgr24", seek, normalized_clock=False,
-    )
-    if decoded_base != base or ticks != expected:
-        raise ValueError("decoded integer PTS or time base differs from the holdout context")
+    def decode_exact(input_seek):
+        ticks, decoded_base, pixels = _decode_frames(
+            path, (width, height), filters, len(expected), "bgr24", input_seek, normalized_clock=False,
+        )
+        if decoded_base != base or ticks != expected:
+            raise ValueError("decoded integer PTS or time base differs from the holdout context")
+        return ticks, pixels
+
+    if seek:
+        try:
+            ticks, pixels = decode_exact(seek)
+        except (ValueError, subprocess.CalledProcessError):
+            # Some demuxers seek beyond the keyframe needed by the exact trim.
+            ticks, pixels = decode_exact([])
+    else:
+        ticks, pixels = decode_exact([])
     times = tuple(float((tick - origin) * base) for tick in ticks)
     return ticks, times, np.frombuffer(pixels, dtype=np.uint8).reshape(len(ticks), height, width, 3)
 

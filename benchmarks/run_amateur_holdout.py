@@ -7,10 +7,11 @@ import subprocess
 from math import isfinite
 from pathlib import Path
 
-from benchmarks.eval_amateur_holdout import ANNOTATION_SCHEMA, score_holdout
+from benchmarks.eval_amateur_holdout import ANNOTATION_SCHEMA, _index, score_holdout
 from benchmarks.export_amateur_holdout_predictions import TRACKS_SCHEMA, export_predictions
 from opencourtvision.ball.physics3d import Camera, Config
-from opencourtvision.labels.amateur_holdout import SPLITS, validate_manifest
+from opencourtvision.labels.amateur_holdout import SPLITS
+from opencourtvision.labels.export_amateur_holdout import export_annotations
 from opencourtvision.research.unconstrained.court_ball import _native_far_roi, track_native
 from opencourtvision.research.unconstrained.court_video import decode_native_context
 
@@ -47,7 +48,7 @@ def run_holdout(manifest, decoded_index, annotations, assets, tracker, *, split=
     """Decode the selected windows, run the tracker, and return aggregate and scoped scores."""
     if decoded_index is None:
         raise ValueError("runner requires a decoded frame index")
-    validate_manifest(manifest, decoded_index)
+    expected_annotations = export_annotations(manifest, (), decoded_index=decoded_index)
     if split not in SPLITS:
         raise ValueError("unknown holdout split")
     if type(max_samples) is not int or max_samples < 1:
@@ -55,6 +56,14 @@ def run_holdout(manifest, decoded_index, annotations, assets, tracker, *, split=
     if (not isinstance(annotations, dict) or annotations.get("schema") != ANNOTATION_SCHEMA
             or annotations.get("dataset_revision") != manifest["dataset_revision"]):
         raise ValueError("expected a holdout annotation export for the same dataset revision")
+    references = _index(annotations, ANNOTATION_SCHEMA)
+    for expected in expected_annotations["windows"]:
+        if expected["split"] != split or not (include_secondary or expected["primary"]):
+            continue
+        window_id = expected["window_id"]
+        reference = references.get(window_id, {})
+        if any(reference.get(key) != value for key, value in expected.items() if key != "ball"):
+            raise ValueError(f"window {window_id}: annotation export differs from the manifest")
     options = {"split": split, "include_secondary": include_secondary}
     tracks = {"schema": TRACKS_SCHEMA, "dataset_revision": manifest["dataset_revision"], "windows": []}
     selected = [view for match in manifest["matches"] if match["split"] == split
