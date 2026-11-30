@@ -25,7 +25,8 @@ from .store import MAX_UPLOAD_BYTES, MatchStore
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 STATIC_ALLOW = {"app.js": "text/javascript; charset=utf-8",
                 "pages.js": "text/javascript; charset=utf-8",
-                "tokens.css": "text/css; charset=utf-8"}
+                "tokens.css": "text/css; charset=utf-8",
+                "ocv-mark.svg": "image/svg+xml"}
 CHUNK = 1 << 20
 MAX_JSON_BYTES = 10 * 1024 * 1024
 MAX_LABELS_BYTES = 50 * 1024 * 1024
