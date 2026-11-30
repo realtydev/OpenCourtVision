@@ -337,3 +337,33 @@ outside the scoring interval are omitted. Unbracketed frame indices and
 tracker break events supply no prediction. Native tracker hits export as
 contacts. This conversion uses scoring bounds and leaves review and
 uncertainty masking to the scorer.
+
+## Run the holdout on local footage
+
+The runner reads the #220 annotation JSON and validated decoded index. It
+decodes the full context of each selected window, runs the native HeatNet
+tracker with raw observations enabled, and sends #264's output to #222.
+The command writes the scorer's JSON report to stdout.
+
+```sh
+python -m benchmarks.run_amateur_holdout manifest.json annotations.json \
+  --decoded-index decoded.json --assets local-assets.json \
+  --weights /path/to/heatnet.pt > scores.json
+```
+
+In `local-assets.json`, use each manifest `view_id` as an object key. Its
+value contains `video` (local file path), `fps` (native frame rate), and
+`camera` (the calibrated pinhole camera's `K`, `R`, `t`, and
+`image_size`). Pixel coordinates and calibration must describe the
+decoded image before display rotation. The native fitter supports fixed
+cameras and checks the supplied cadence against the decoded timestamps.
+Use the repository's optional tracker dependencies and local weights.
+
+The runner defaults to primary test views. Use `--split development` for
+development, `--include-secondary` to include alternate views, or
+`--far-pass` for a separately scored crop run. The runner checks each
+asset's digest and verifies the BGR decoder's exact integer PTS and time
+base against the manifest. A mismatched asset, calibration size, clock,
+or cadence fails the run. `--max-samples` bounds the decoded frames per
+window and defaults to 240. The exporter trims context predictions to
+scoring windows, and the scorer applies review and uncertainty masking.
