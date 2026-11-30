@@ -447,6 +447,7 @@ window.OCVPages = (function () {
     entries: {},       // matchId -> { summary, points, labels, detail, timeline }
     order: [],         // matchIds with points, in queue order
     items: [],         // [{ matchId, idx }] — session queue, unsure first per match
+    loadErrors: [],    // entries whose saved labels could not be read (kept out of the queue)
     pos: -1,
     clipEnd: null,
     saving: false,
@@ -514,13 +515,30 @@ window.OCVPages = (function () {
     } catch (err) { return null; }
     if (!points.length) return null;
     var labels = null;
-    try { labels = await apiGet("/api/matches/" + encodeURIComponent(id) + "/labels"); }
-    catch (err) { labels = null; }
-    if (!labels || !Array.isArray(labels.points)) labels = buildTrainerLabels(summary, points);
+    try {
+      labels = await apiGet("/api/matches/" + encodeURIComponent(id) + "/labels");
+      if (!labels || !Array.isArray(labels.points)) {
+        // A stored document that does not parse as a labels doc: never
+        // invent a replacement for it — the next save would silently
+        // erase the real labels. Keep the match out of the queue.
+        return { summary: summary, points: points, labels: null, labelsError: true, detail: null, timeline: null };
+      }
+    } catch (err) {
+      if (err && err.status === 404) {
+        // The server reports no saved labels for this match, so starting
+        // a fresh document from the detected points is the intended flow.
+        labels = buildTrainerLabels(summary, points);
+      } else {
+        // A failed read (network error, 500, …) must not be mistaken for
+        // "no labels yet": synthesized defaults here would let the next
+        // save overwrite labels that really are on the server.
+        return { summary: summary, points: points, labels: null, labelsError: true, detail: null, timeline: null };
+      }
+    }
     points.forEach(function (p, i) {
       if (!labels.points[i]) labels.points[i] = trainerLabelPoint(points, i);
     });
-    return { summary: summary, points: points, labels: labels, detail: null, timeline: null };
+    return { summary: summary, points: points, labels: labels, dirtyPoints: {}, detail: null, timeline: null };
   }
 
   async function loadTrainerLabels() {
@@ -532,11 +550,12 @@ window.OCVPages = (function () {
       setStatus($("trainerLabelStatus"), "Could not load matches: " + err.message, "error");
       return;
     }
-    tq.entries = {}; tq.order = []; tq.items = [];
+    tq.entries = {}; tq.order = []; tq.items = []; tq.loadErrors = [];
     var summaries = (Array.isArray(matches) ? matches : []).filter(function (m) { return (m.n_points || 0) > 0; });
     for (var s = 0; s < summaries.length; s++) {
       var entry = await loadTrainerEntry(summaries[s]);
       if (!entry) continue;
+      if (entry.labelsError) { tq.loadErrors.push(entry); continue; }
       tq.entries[summaries[s].id] = entry;
       tq.order.push(summaries[s].id);
       var unsure = [], suggested = [];
@@ -553,7 +572,17 @@ window.OCVPages = (function () {
     renderTrainerStats();
     renderTrainerQueue();
     updateTrainerProgress();
-    setStatus($("trainerLabelStatus"), "", "info");
+    if (tq.loadErrors.length) {
+      var failedNames = tq.loadErrors.map(function (e) {
+        return (e.summary && (e.summary.name || e.summary.video_name)) || e.summary.id;
+      }).join(", ");
+      setStatus($("trainerLabelStatus"),
+        "Could not load saved labels for " + failedNames +
+        " — left out of the queue so nothing gets overwritten. Reload the Trainer to retry.",
+        "error");
+    } else {
+      setStatus($("trainerLabelStatus"), "", "info");
+    }
     showTrainerItem(tq.pos, true);
   }
 
@@ -681,6 +710,11 @@ window.OCVPages = (function () {
     if (!empty) return;
     var total = trainerTotals().total;
     empty.hidden = false;
+    if (total === 0 && tq.loadErrors.length) {
+      $("trainerLabelEmptyTitle").textContent = "Saved labels could not be loaded";
+      $("trainerLabelEmptyText").textContent = "One or more matches were left out of the queue because their saved labels could not be read — nothing was overwritten. Reload the Trainer to retry.";
+      return;
+    }
     $("trainerLabelEmptyTitle").textContent = total > 0 ? "All caught up" : "No points to label yet";
     $("trainerLabelEmptyText").textContent = total > 0
       ? "Every point across your analyzed matches has a call. Analyze another match to keep going."
@@ -761,14 +795,63 @@ window.OCVPages = (function () {
   }
 
   async function persistTrainerLabels(entry) {
+    var statusEl = $("trainerLabelStatus");
+    if (!entry || entry.labelsError || !entry.labels) {
+      setStatus(statusEl,
+        "This match's saved labels could not be loaded, so saving is disabled for it — reload the Trainer to retry.", "error");
+      return false;
+    }
+    var path = "/api/matches/" + encodeURIComponent(entry.summary.id) + "/labels";
+    // Re-read the server's current document before saving. The cached
+    // copy goes stale whenever labels are saved elsewhere (e.g. Match
+    // Review) after this page loaded, and posting it would silently
+    // revert those edits. Merge only the fields the Trainer owns
+    // (winner call, winner source, favourite) for the points it changed
+    // onto the fresh document; everything else keeps the server's values.
+    var fresh = null;
     try {
-      await apiPostJson("/api/matches/" + encodeURIComponent(entry.summary.id) + "/labels", entry.labels);
-      return true;
+      fresh = await apiGet(path);
     } catch (err) {
-      setStatus($("trainerLabelStatus"),
+      if (err && err.status === 404) {
+        fresh = null; // nothing saved yet — post our document as-is
+      } else {
+        setStatus(statusEl,
+          "Save failed: could not re-check the saved labels (" + err.message + ") — nothing was overwritten; tap the winner again to retry.", "error");
+        return false;
+      }
+    }
+    var doc = entry.labels;
+    if (fresh !== null) {
+      if (!fresh || !Array.isArray(fresh.points)) {
+        setStatus(statusEl,
+          "Save failed: the saved labels for this match could not be read back — nothing was overwritten. Reload the Trainer and try again.", "error");
+        return false;
+      }
+      doc = fresh;
+      Object.keys(entry.dirtyPoints || {}).forEach(function (k) {
+        var i = Number(k);
+        var mine = entry.labels.points[i];
+        if (!mine) return;
+        var cur = doc.points[i];
+        if (cur) {
+          cur.winner = mine.winner;
+          cur.winner_src = mine.winner_src;
+          cur.favorite = mine.favorite;
+        } else {
+          doc.points[i] = mine;
+        }
+      });
+    }
+    try {
+      await apiPostJson(path, doc);
+    } catch (err) {
+      setStatus(statusEl,
         "Save failed: " + err.message + " — your call is still on screen; tap the winner again to retry.", "error");
       return false;
     }
+    entry.labels = doc;
+    entry.dirtyPoints = {};
+    return true;
   }
 
   async function callTrainerWinner(winner) {
@@ -777,6 +860,7 @@ window.OCVPages = (function () {
     cur.label.winner = winner;
     cur.label.winner_src = "user";
     cur.point.winner = winner;
+    cur.entry.dirtyPoints[cur.item.idx] = true;
     tq.saving = true;
     renderTrainerStage();
     var ok = await persistTrainerLabels(cur.entry);
@@ -827,6 +911,7 @@ window.OCVPages = (function () {
     if (!cur || !cur.label || tq.saving) return;
     cur.label.favorite = !cur.label.favorite;
     cur.point.favorite = cur.label.favorite;
+    cur.entry.dirtyPoints[cur.item.idx] = true;
     tq.saving = true;
     renderTrainerStage();
     var ok = await persistTrainerLabels(cur.entry);
