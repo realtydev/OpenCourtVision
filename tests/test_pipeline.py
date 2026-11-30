@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 
+from benchmarks.eval_structural_start import opening
 from opencourtvision.events import Event, save
 from opencourtvision.ffmpeg import duration
 from opencourtvision.pipeline import add_arguments, run
@@ -20,8 +21,14 @@ def test_full_pipeline_with_story_and_render(clips, tmp_path):
     rally = next(r for r in gt["rallies"] if r[0] >= gt["match_start_s"] and len(r) >= 5)
     pose = tmp_path / "pose.json"
     save(pose, [Event("contact", rally[2], "near", verified=True, attrs={"precontact_displacement_m": 3.0})])
+    advisory_start = gt["match_start_s"] + 4
+    observations = tmp_path / "point-observations.json"
+    observations.write_text(json.dumps(opening(advisory_start, 20)), encoding="utf-8")
     rep = run(_args(clips["match_sim"]["mp4"], work, "--story", "--story-pose", str(pose),
-                    "--render", out, "--name", "Synthetic"))
+                    "--render", out, "--name", "Synthetic", "--structural-observations", str(observations)))
+    assert rep["structural_start"]["start_s"] == advisory_start
+    report = json.loads((tmp_path / "work" / "swingcut_report.json").read_text())
+    assert report["structural_start"] == rep["structural_start"]
     assert abs(rep["match_start_s"] - gt["match_start_s"]) <= 2.1  # snapped to a 2 s keyframe grid later; start itself is exact
     assert rep["checks"]["segments"] == len(gt["rallies"]) - sum(1 for r in gt["rallies"] if r[0] < gt["match_start_s"])
     for f in ("rallies.json", "segments.csv", "score_timeline.csv", "story.json", "swingcut_report.json"):
@@ -67,6 +74,7 @@ def test_match_mode_without_final_runs_and_withholds_measured_final(clips, tmp_p
     assert a.final is None
     rep = run(a)
     assert abs(rep["match_start_s"] - gt["match_start_s"]) <= 2.1
+    assert "structural_start" not in rep
     assert rep["final_override"] is None
     assert rep["final_score_measured"]["measured"] is False
     assert rep["winners_accepted"] == 0

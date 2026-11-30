@@ -183,6 +183,19 @@ ocv-match-start match.mp4 --out start.json --sheet start_sheet.jpg
 ocv-match-start match.wav --transcript whisper.json      # fuse with the first cluster of spoken score calls
 ```
 
+Use `--structural-observations points.json` for a separate, advisory start
+estimate. Supply a JSON array of observed point starts with `t_s` (source
+seconds), `server` (`A` or `B`), `side` (`deuce` or `ad`), and `ends` (0 or 1 for
+the end occupied by side A). Use null for unobserved fields. The report looks
+for an opening game with one server, alternating sides, and 18–30 seconds
+between starts, followed by the other server opening on deuce at swapped
+ends. If the first observed game boundary lacks that confirmation, the
+result stays null even when a later game changes ends. Pass the same
+option to `ocv-swingcut` in match mode to include the advisory result
+in `swingcut_report.json`. The audio estimate, contact sheet, and cuts
+use their existing inputs. [ITF Rules of Tennis](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf)
+
+
 ### `ocv-reel`: ball-follow 9:16 reel *(WIP)*
 
 ```bash
