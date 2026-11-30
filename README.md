@@ -98,7 +98,7 @@ ocv-swingcut path/to/match.mp4 --final "6-4 6-3" --work work/ --story --render e
 ## Requirements
 
 - Python 3.10+ with `numpy` and `scipy` (core). Add `opencv-python` for the reel and `mlx-whisper` for `--stt`.
-- **ffmpeg / ffprobe.** We recommend a **static build** (for example from evermeet.cx or osxexperts.net for macOS arm64, or johnvansickle.com for Linux), dropped into `~/bin/ffmpeg` and `~/bin/ffprobe`. Lookup order is `$OCV_FFMPEG`/`$OCV_FFPROBE`, then `~/bin/`, then `PATH`. A static build avoids Homebrew dependency churn and gives the same filters everywhere. The pipeline needs `drawtext` (libfreetype), `loudnorm`, `minterpolate`, `sendcmd` and, on macOS, `h264_videotoolbox`.
+- **ffmpeg / ffprobe.** We recommend a **static build** (for example from evermeet.cx or osxexperts.net for macOS arm64, or BtbN's FFmpeg-Builds `linux64-gpl` — a versioned release such as `n8.1`, not the master snapshot — for Linux), dropped into `~/bin/ffmpeg` and `~/bin/ffprobe`. Lookup order is `$OCV_FFMPEG`/`$OCV_FFPROBE`, then `~/bin/`, then `PATH`; for ffmpeg, a candidate is skipped for the next one when it lacks a filter the pipeline needs or predates ffmpeg 5 (the `-fps_mode` calls need 5+). A static build avoids Homebrew dependency churn, but not every static build ships every filter — the johnvansickle 7.0.2 Linux build omits `drawtext`. The pipeline needs `drawtext` (libfreetype), `loudnorm`, `minterpolate`, `sendcmd` and, on macOS, `h264_videotoolbox`.
 - **Apple Silicon target (M2 Pro).** `--stt` uses mlx-whisper on the Apple GPU. The reel decodes with `-hwaccel videotoolbox` and encodes with `h264_videotoolbox`, and the optional TrackNet runs on `mps`. On Linux the reel falls back to software decode and `libx264`, and `--stt` is unavailable.
 - Fonts: `$OCV_FONT`, else macOS Arial Bold or DejaVu Sans Bold, else the fontconfig default.
 
@@ -123,6 +123,20 @@ review and correct points. Corrections save as `ocv.point_labels.v1`
 (`<video-stem>.labels.json`) for `ocv eval`. See [docs/ocv-ui.md](docs/ocv-ui.md)
 for the full flow, options (`--port`, `--data`, `--engine`, `--allow-root`),
 and keyboard shortcuts.
+
+Screenshots below use the stub engine and a generated test video.
+
+![Import a match](docs/media/ui/ocv-ui-import.png)
+*Import: drop a video in or register a local path — nothing leaves the machine.*
+
+![Review a point](docs/media/ui/ocv-ui-review.png)
+*Review: video, live score strip, and the point under review — winner, kind, notes, favourites.*
+
+![Score timeline](docs/media/ui/ocv-ui-score-timeline.png)
+*Score timeline: every point's score before and after, with a verified/unverified badge.*
+
+![Highlights](docs/media/ui/ocv-ui-highlights.png)
+*Highlights: your favourites first, then the engine's suggested clips — click any clip to jump to it.*
 
 ### `ocv-swingcut`: full match pipeline
 
@@ -168,6 +182,19 @@ selected sport and its source in `highlights.json`.
 ocv-match-start match.mp4 --out start.json --sheet start_sheet.jpg
 ocv-match-start match.wav --transcript whisper.json      # fuse with the first cluster of spoken score calls
 ```
+
+Use `--structural-observations points.json` for a separate, advisory start
+estimate. Supply a JSON array of observed point starts with `t_s` (source
+seconds), `server` (`A` or `B`), `side` (`deuce` or `ad`), and `ends` (0 or 1 for
+the end occupied by side A). Use null for unobserved fields. The report looks
+for an opening game with one server, alternating sides, and 18–30 seconds
+between starts, followed by the other server opening on deuce at swapped
+ends. If the first observed game boundary lacks that confirmation, the
+result stays null even when a later game changes ends. Pass the same
+option to `ocv-swingcut` in match mode to include the advisory result
+in `swingcut_report.json`. The audio estimate, contact sheet, and cuts
+use their existing inputs. [ITF Rules of Tennis](https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf)
+
 
 ### `ocv-reel`: ball-follow 9:16 reel *(WIP)*
 

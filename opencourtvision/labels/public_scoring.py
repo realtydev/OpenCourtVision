@@ -50,8 +50,12 @@ def _read_manifest(path):
             raise ValueError(f"{video_id}: scoring requires a full singles or doubles tennis match")
         if row["source_license"] not in _SOURCE_LICENSES or row["label_license"] != _LABEL_LICENSE:
             raise ValueError(f"{video_id}: expected the source CC BY label and the separate {_LABEL_LICENSE} label licence")
-        if date.fromisoformat(row["license_checked_on"]).isoformat() != row["license_checked_on"]:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["license_checked_on"]):
             raise ValueError(f"{video_id}: licence check date must use YYYY-MM-DD")
+        try:
+            date.fromisoformat(row["license_checked_on"])
+        except ValueError as exc:
+            raise ValueError(f"{video_id}: invalid licence check date") from exc
         by_id[video_id] = row
     return by_id
 

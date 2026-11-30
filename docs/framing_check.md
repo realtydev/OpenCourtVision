@@ -306,3 +306,28 @@ code is imported.
 
 v2 adds no runtime dependency. The v2 bench runs RF-DETR Nano (`rfdetr`, Apache-2.0) from a separate box-only venv; it
 is not imported by the package, and the weights aren't bundled.
+
+### Use a calibrated boundary for player detections
+
+For a court with known run-off on all four sides, pass a margin in metres
+to `FramingChecker(size, p={"PLAYER_COURT_MARGIN_M": margin_m})`. Each
+box's bottom centre is projected onto the calibrated court plane. Detections
+beyond the court plus that margin, or behind the camera plane, are excluded
+from the player counts. Existing bench exclusion still applies. Omit the
+margin to use the standard play zone.
+
+Detector clients can reuse `filter_player_boxes(H, boxes, margin_m=margin_m)`
+to obtain the retained boxes in input order, including confidence columns.
+Here `H` maps court metres to the undistorted image of the detections. Stereo
+callers can set `player_court_margin_m` on `CourtView` or pass it to
+`court_view_from_video`. Format inference checks that the selected ground
+zone is visible before using its counts.
+
+```sh
+python -m benchmarks.eval_court_player_mask
+```
+
+This generated comparison contains four players and two spectators beyond
+the far fence in each frame. It reports count accuracy and the time for the
+geometry and count stage. Select a margin that includes the playable run-off
+at the actual venue.

@@ -41,7 +41,9 @@ class CourtView:
     Supply motion proxies of the same full image as the samples. Use one
     consistent end assignment within the view. For local court seeds, specify
     which support layout is visible, independently of match format. Player
-    boxes should cover one caller-selected active-play window. Set
+    boxes should cover one caller-selected active-play window. Supply
+    player_court_margin_m to bound ball-independent player counting to the
+    calibrated court plus measured run-off. Set
     auto_initialize to acquire a local orientation from paint frames and
     the visible support layout. Local paint updates and background-assisted
     recovery preserve that orientation.
@@ -54,6 +56,7 @@ class CourtView:
     offset_s: float
     support_layout: Literal["singles", "doubles"] | None = None
     auto_initialize: bool = False
+    player_court_margin_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -105,7 +108,8 @@ def _calibrate_view(view):
             height = detect_centre_tape(sample.net_frame, pose, t_s=sample.t_s)
             if height is not None:
                 net_heights.append(replace(height, t_s=to_match_time(height.t_s, view.offset_s)))
-    return ViewCalibration(tuple(poses), tuple(net_heights), infer_tennis_format(players)), ball_track
+    observed_format = infer_tennis_format(players, player_court_margin_m=view.player_court_margin_m)
+    return ViewCalibration(tuple(poses), tuple(net_heights), observed_format), ball_track
 
 
 def reconstruct_court(
