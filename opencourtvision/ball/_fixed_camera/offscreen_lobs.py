@@ -3,9 +3,14 @@
 import numpy as np
 
 
-def _crossings(positions, window, unit):
+def _crossings(positions, window, unit, project_exit):
     """Find top-edge endpoints with a measured incoming flight and an abrupt loss."""
-    for i in np.flatnonzero(positions[:, 1] <= 10 * unit):
+    # A fast ball can cross the top border between consecutive exposures.
+    next_y = 2 * positions[:, 1] - np.r_[np.nan, positions[:-1, 1]]
+    at_edge = positions[:, 1] <= 10 * unit
+    if project_exit:
+        at_edge |= next_y <= 0
+    for i in np.flatnonzero(at_edge):
         if i < window or i + 1 >= len(positions):
             continue
         flight = positions[i - window:i + 1]
@@ -17,6 +22,8 @@ def _crossings(positions, window, unit):
         velocity = (flight[-1] - flight[0]) / times[-1]
         if velocity[1] * times[-1] > -6 * unit:
             continue
+        if positions[i, 1] > 10 * unit and positions[i, 1] + velocity[1] > 0:
+            continue
         offsets = flight - flight[0] - times[:, None] * velocity
         if np.linalg.norm(offsets, axis=1).max() > 7 * unit:
             continue
@@ -26,7 +33,7 @@ def _crossings(positions, window, unit):
         yield i, velocity
 
 
-def suppress_offscreen_lobs(positions, frame_size, fps):
+def suppress_offscreen_lobs(positions, frame_size, fps, *, project_exit=False):
     """Remove interior detections between compatible top-edge exit and entry flights.
 
     The exit and entry each need several observations moving toward the boundary
@@ -40,8 +47,8 @@ def suppress_offscreen_lobs(positions, frame_size, fps):
     removed = np.zeros(len(out), dtype=bool)
     unit = frame_size[0] / 960
     window = max(2, round(fps * .16))
-    exits = list(_crossings(positions, window, unit))
-    entries = sorted((len(out) - 1 - i, -v) for i, v in _crossings(positions[::-1], window, unit))
+    exits = list(_crossings(positions, window, unit, project_exit))
+    entries = sorted((len(out) - 1 - i, -v) for i, v in _crossings(positions[::-1], window, unit, project_exit))
     for start, outgoing in exits:
         for end, returning in entries:
             gap = end - start

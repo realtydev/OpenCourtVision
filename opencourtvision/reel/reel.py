@@ -11,6 +11,7 @@ import os
 import pickle
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -177,13 +178,10 @@ def build(cfg, work, out=None, tracknet_dir=None):
         raise ValueError("choose either a TrackNet device or a Core ML cache")
     if tracker == "legacy" and any((weights, device, coreml_cache)):
         raise ValueError("TrackNetV3 weights and backend options require the projected tracker")
+    projected_mode = tracker == "projected"
     projected = None
-    if tracker == "projected":
-        from ..ball.fixed_camera import ANALYSIS_SIZE, ProjectedBallTracker
-
-        projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
-    tn = ball.TrackNet(tracknet_dir) if tracknet_dir and projected is None else None
-    aligned = projected is not None or bool(cfg.get("crop_trajectory"))
+    tn = ball.TrackNet(tracknet_dir) if tracknet_dir and not projected_mode else None
+    aligned = projected_mode or bool(cfg.get("crop_trajectory"))
     frame_clock = {"aligned": True} if aligned else {}
     # The legacy cache has no media or frame-clock identity.
     det_cache = None if aligned else cfg.get("det_cache")
@@ -204,11 +202,24 @@ def build(cfg, work, out=None, tracknet_dir=None):
             b = a + duration
             m["a"], m["b"] = a, b
         ct = verified_contacts(events, a, b)
-        use_weak = projected is None and not ct and not m.get("end_card") and m.get("mode") != "wide"
+        use_weak = not projected_mode and not ct and not m.get("end_card") and m.get("mode") != "wide"
         dc = os.path.join(det_cache, f"det_{name}_{a:.2f}_{b:.2f}.pkl") if det_cache else None
         weak_cache = f"{dc}.weak-v3" if dc else None
         weak_candidates = None
-        if dc and os.path.exists(dc):
+        if projected_mode:
+            # Player motion and projected tracking read independent aligned frame streams.
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                frames = ball.decode(src, a, b, AW, AH, FPS, hw, **frame_clock)
+                motion = worker.submit(ball.detect, frames, a, FPS, [a + (b - a) * 0.5],
+                                       with_boxes=True, detect_ball=False)
+                from ..ball.fixed_camera import ANALYSIS_SIZE, ProjectedBallTracker
+
+                if projected is None:
+                    projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
+                dw, dh = ANALYSIS_SIZE
+                detected = projected.track(ball.decode(src, a, b, dw, dh, FPS, hw, **frame_clock), FPS)
+                _, act, fd, _, boxes = motion.result()
+        elif dc and os.path.exists(dc):
             with open(dc, "rb") as f:
                 hsv_pos, tn_pos, act, fd, boxes = pickle.load(f)
                 detector_mtime = os.fstat(f.fileno()).st_mtime_ns
@@ -238,14 +249,12 @@ def build(cfg, work, out=None, tracknet_dir=None):
             weak_candidates = [] if use_weak or weak_cache else None
             frames = ball.decode(src, a, b, AW, AH, FPS, hw, **frame_clock)
             cands, act, fd, small, boxes = ball.detect(frames, a, FPS, [a + (b - a) * 0.5],
-                                                       keep_small=tn is not None, with_boxes=True, weak_candidates=weak_candidates,
-                                                       detect_ball=projected is None)
-            if len(act) == 0:
+                                                       keep_small=tn is not None, with_boxes=True, weak_candidates=weak_candidates)
+            if not len(act):
                 raise RuntimeError(f"moment {name}: no frames decoded")
-            if projected is None:
-                hsv_pos = ball.track(cands, AW, AH)
-                tn_pos = tn.run(small) if tn else np.full((len(hsv_pos), 2), np.nan)
-                small = None
+            hsv_pos = ball.track(cands, AW, AH)
+            tn_pos = tn.run(small) if tn else np.full((len(hsv_pos), 2), np.nan)
+            small = None
             if dc:
                 os.makedirs(det_cache, exist_ok=True)
                 with open(dc, "wb") as f:
@@ -254,8 +263,10 @@ def build(cfg, work, out=None, tracknet_dir=None):
                     detector_mtime = os.fstat(f.fileno()).st_mtime_ns
                 _write_weak_cache(weak_cache, detector_mtime, weak_candidates)
         n = len(act)
+        if not n:
+            raise RuntimeError(f"moment {name}: no frames decoded")
         boxes, box_src = load_player_boxes(cfg.get("player_boxes"), name, a, n, boxes, FPS)
-        if projected is None:
+        if not projected_mode:
             pos = np.where(np.isnan(tn_pos), hsv_pos, tn_pos)  # fuse: TrackNet first, HSV fills gaps
             hd, td, fdz = ~np.isnan(hsv_pos[:, 0]), ~np.isnan(tn_pos[:, 0]), ~np.isnan(pos[:, 0])
             both = hd & td
@@ -266,9 +277,6 @@ def build(cfg, work, out=None, tracknet_dir=None):
                 stats["n_" + key] = stats.get("n_" + key, 0) + int(arr.sum())
             conf = ball.frame_confidence(hsv_pos, tn_pos)
         else:
-            dw, dh = ANALYSIS_SIZE
-            frames = ball.decode(src, a, b, dw, dh, FPS, hw, **frame_clock)
-            detected = projected.track(frames, FPS)
             if detected.shape != (n, 2):
                 raise RuntimeError(f"moment {name}: expected {n} projected frames, got {len(detected)}")
             pos = detected * [AW / dw, AH / dh]
@@ -330,6 +338,8 @@ def build(cfg, work, out=None, tracknet_dir=None):
             cw, ch = camera.crop_size(hfrac, SH)
             cx = np.clip(camera.follow_pan(np.clip(pp["planned"], cw / 2, SW - cw / 2), cw, cw_def, FPS, pp["fast"], punch_frames, cam),
                          cw / 2, SW - cw / 2)                  # float centre path
+            if projected_mode and not m.get("end_card"):
+                cx = camera.contain_ball_path(cx, cw, bx, SW, FPS, cam, pp["fast"], punch_frames, boxes=boxes, scale=S)
         x = np.clip(np.round(cx - cw / 2), 0, SW - cw).astype(int)
         if gp is not None and gp.get("planner") == "locked_wide":
             y = np.zeros(n, int)                                       # the whole source frame

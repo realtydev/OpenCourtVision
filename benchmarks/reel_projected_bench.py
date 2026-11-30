@@ -114,6 +114,7 @@ def verify_pixels(path, moments, output_size):
 def evaluate(root, cfg, tracker, args):
     ratios = []
     follow_pan = camera.follow_pan
+    contain_ball_path = camera.contain_ball_path
 
     def record_pan(planned, cw, cw_def, fps, fast, punch, config):
         centers = follow_pan(planned, cw, cw_def, fps, fast, punch, config)
@@ -121,13 +122,22 @@ def evaluate(root, cfg, tracker, args):
         ratios.append(camera.cap_report(clipped, cw, fps, fast, config)[0])
         return centers
 
+    def record_containment(center, cw, ball_x, source_width, fps, config, fast, punch, **kwargs):
+        corrected = contain_ball_path(center, cw, ball_x, source_width, fps, config, fast, punch, **kwargs)
+        ratios[-1] = camera.cap_report(corrected, cw, fps, fast, config)[0]
+        return corrected
+
     work = root / tracker
     opts = ["--ball-tracker", tracker, "--crop-trajectory", "--work", str(work), "--out", str(root / f"{tracker}.mp4")]
     if tracker == "projected":
         for option in ("tracknet_weights", "tracknet_device", "tracknet_coreml_cache"):
             if value := getattr(args, option):
                 opts.extend(["--" + option.replace("_", "-"), str(value)])
-    with patch.object(camera, "follow_pan", record_pan), contextlib.redirect_stdout(io.StringIO()):
+    with (
+        patch.object(camera, "follow_pan", record_pan),
+        patch.object(camera, "contain_ball_path", record_containment),
+        contextlib.redirect_stdout(io.StringIO()),
+    ):
         reel.main([str(cfg), *opts])
     artifact = json.loads((work / "crop_trajectory.json").read_text())
     output_size = np.array(artifact["output_size"])

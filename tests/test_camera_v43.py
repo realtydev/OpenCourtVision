@@ -121,3 +121,28 @@ def test_framing_risk_triggers_auto_wide_or_reject():
     ybad = np.full(n, 2160 - 900)                                                       # vertical: crop below the far players
     vq = C.role_clip_qa(p["roles"], _x(p), ybad, p["cw"], np.full(n, 900), S, SW, FPS, 0.0)
     assert not vq["pass"] and C.infeasible_decision(p, 0, roles_qa=vq)[0] == "wide"
+
+
+def test_projected_no_contact_plan_anticipates_an_excursion_without_losing_prior_coverage():
+    from opencourtvision.reel.camera import cap_report, contain_ball_path
+
+    n, fps = 81, 25
+    width = np.full(n, 300.)
+    center = np.full(n, 500.)
+    ball = np.interp(np.arange(n), [0, 35, 65, 80], [400., 700., 400., 400.])
+    fast = np.zeros(n, bool)
+    path = contain_ball_path(center, width, ball, 1000, fps, fast=fast)
+    assert np.all(np.abs(path - ball) < width / 2)
+    speed, acceleration, reversals = cap_report(path, width, fps, fast)
+    assert max(speed, acceleration) <= 1.000001 and not reversals
+    np.testing.assert_array_equal(contain_ball_path(path, width, ball, 1000, fps), path)
+
+
+def test_projected_pan_preserves_player_at_crop_edge_when_ball_reaches_outside():
+    n = 81
+    widths = np.full(n, 300.)
+    center = np.full(n, 500.)
+    ball = np.interp(np.arange(n), [0, 40, 80], [400., 710., 400.])
+    boxes = [[(350., 400., 30., 50., 90.)] for _ in range(n)]
+    path = C.contain_ball_path(center, widths, ball, 1000, 25, boxes=boxes)
+    np.testing.assert_array_equal(path, center)

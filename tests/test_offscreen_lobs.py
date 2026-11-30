@@ -45,3 +45,13 @@ def test_ambiguous_or_continuously_visible_flight_is_preserved(cause):
 def test_validates_camera_dimensions_and_frame_rate(fps, size):
     with pytest.raises(ValueError, match="positive"):
         suppress_offscreen_lobs(_lob(), size, fps)
+
+
+def test_fast_lob_crosses_between_exposures_with_the_last_center_short_of_edge():
+    positions = _lob()
+    positions[:6, 1] = 16 + 20 * np.arange(5, -1, -1)
+    baseline, removed = suppress_offscreen_lobs(positions, (960, 540), 25)
+    assert not removed.any()
+    out, removed = suppress_offscreen_lobs(positions, (960, 540), 25, project_exit=True)
+    np.testing.assert_equal(np.flatnonzero(removed), np.arange(10, 16))
+    np.testing.assert_equal(out[~removed], baseline[~removed])

@@ -364,6 +364,7 @@ def crop_render(x, y, cw, ch, SW, SH, out_w=1080, out_h=1920):
 
 def crop_render_cmds(plan, fps, *, aligned=False):
     # A threshold halfway between CFR ticks is immune to decimal and FFmpeg time-base rounding.
+    fps = float(fps)
     times = (f"{max(0, i - 0.5) / fps:.6f}" if aligned else f"{i / fps:.4f}" for i in range(len(plan["win_x"])))
     return [f"{t} crop@win x {plan['win_x'][i]}, scale@zoom w {plan['sw'][i]}, scale@zoom h {plan['sh'][i]}, "
             f"crop@out x {plan['ox'][i]}, crop@out y {plan['oy'][i]};" for i, t in enumerate(times)]
@@ -715,6 +716,51 @@ def gate_plan(gates, n, fps, cw, SW, fast=None, cfg=CAMERA, lead_s=0.35, win=6, 
                          w_ball, ball_in, safety, w_lead, list(mono or []) + segs, _round + 1, w_soft, cuts, w_cut, keep, w_keep,
                          lead_by_gate, slow)
     return x, [s_ < 0.5 for s_ in slack], slack
+
+
+def contain_ball_path(center, widths, ball_x, source_width, fps, cfg=CAMERA, fast=None, punch_frames=None, *, boxes=None, scale=1.):
+    """Anticipate observed excursions on a no-contact crop, keeping already framed observations and the pan caps."""
+    observed = np.flatnonzero(np.isfinite(ball_x))
+    if len(center) < 4 or not len(observed) or np.any(punch_frames):
+        return center
+
+    def contained(path):
+        # Leave a pixel on each side for the integer crop sent to FFmpeg.
+        return np.abs(path[observed] - ball_x[observed]) < widths[observed] / 2 - 1
+
+    prior = contained(center)
+    if prior.all():
+        return center
+    # A keep row spanning the usable crop penalizes any departure from the original
+    # camera centre. A measured ball outside the crop carries a stronger penalty.
+    keep = [(i, ball_x[i], ball_x[i], 5.) for i in observed]
+    half = widths * (.5 - cfg["rel_margin"]) - 2
+    keep.extend((i, x - half[i], x + half[i], .5) for i, x in enumerate(center))
+    budget = float(cfg.get("plan_budget_s", 20.))
+    limits = dict(cfg, _deadline=min(cfg.get("_deadline", np.inf), time.monotonic() + budget))
+    try:
+        corrected, _, _ = gate_plan([], len(center), fps, widths, source_width, fast, limits, keep=keep,
+                                    w_jmax=20., w_pref=.01)
+    except (PlanTimeout, RuntimeError):
+        return center
+    def player_losses(path):
+        if boxes is None:
+            return np.zeros(3, int)
+        left = np.clip(np.round(path - widths / 2), 0, source_width - widths)
+        counts = partner_stats(boxes, left, widths, scale, SW=source_width)
+        return np.array([counts[key].sum() for key in ("far_out", "any_out", "sliced")])
+
+    baseline = player_losses(center)
+    # Test progressively smaller corrections when ball and player framing compete.
+    for fraction in (1., .75, .5, .25):
+        candidate = center + (corrected - center) * fraction
+        retained = contained(candidate)
+        if np.any(prior & ~retained) or retained.sum() <= prior.sum():
+            continue
+        speed, acceleration, reversals = cap_report(candidate, widths, fps, fast, cfg)
+        if max(speed, acceleration) <= 1.000001 and not reversals and np.all(player_losses(candidate) <= baseline):
+            return candidate
+    return center
 
 
 def cap_report(x, cw, fps, fast=None, cfg=CAMERA, detail=False):

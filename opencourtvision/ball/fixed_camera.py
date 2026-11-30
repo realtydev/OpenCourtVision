@@ -10,6 +10,7 @@ from ._fixed_camera.background_observations import reject_background_observation
 from ._fixed_camera.ball_color import refine_with_ball_color
 from ._fixed_camera.bounce_filter import filter_bounces
 from ._fixed_camera.budget_crop import recover_from_budget_crop
+from ._fixed_camera.contact_observations import recover_contact_observations
 from ._fixed_camera.crop_recovery import recover_from_center_crop
 from ._fixed_camera.fast_crop import recover_from_fast_crop
 from ._fixed_camera.flight_observations import recover_flight_observations
@@ -122,7 +123,11 @@ def run_recovery(variant, detector, detail, frames, fps, size):
     if variant in BOUNDARY_VARIANTS:
         pos, reconciled = reconcile_peak_choices(pos, wrapper.peak_rows, size[0], fps, removed)
         sources["reconciled_peak_observation"] = reconciled
-        pos, suppressed = suppress_offscreen_lobs(pos, size, fps)
+        projected = variant == PROJECTED_REBOUND_VARIANT
+        if projected:
+            pos, contacts = recover_contact_observations(frames, pos, fps)
+            sources["contact_color_observation"] = contacts
+        pos, suppressed = suppress_offscreen_lobs(pos, size, fps, project_exit=projected)
         sources["offscreen_rejected_observation"] = suppressed
     if variant == PROJECTED_REBOUND_VARIANT:
         bounces = recover_projected_rebounds(observed, wrapper.component_rows, bounces, fps)
