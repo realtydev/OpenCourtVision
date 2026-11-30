@@ -83,7 +83,9 @@ def heatmap_blobs(hm, th=0.5, scale=(1.0, 1.0), max_blobs=4):
     n, lab, st, cen = cv2.connectedComponentsWithStats(m, 8)
     out = []
     for k in range(1, n):
-        peak = float(hm[lab == k].max())
+        x, y, w, h, _ = st[k]
+        box = np.s_[y:y + h, x:x + w]
+        peak = float(hm[box][lab[box] == k].max())
         out.append((float(cen[k][0] * scale[0]), float(cen[k][1] * scale[1]), peak))
     return sorted(out, key=lambda b: -b[2])[:max_blobs]
 
@@ -91,11 +93,14 @@ def heatmap_blobs(hm, th=0.5, scale=(1.0, 1.0), max_blobs=4):
 class TrackNetV3:
     """Usage: tn = TrackNetV3(); tn.set_background(frames_sample); blobs = tn.detect(frames8) -> 8 lists of (x, y, score)."""
 
-    def __init__(self, weights=None, device=None, threads=None):
+    def __init__(self, weights=None, device=None, threads=None, *, fast_mps=False, input_size=(W, H)):
         import torch
 
         from ._vendor.tracknetv3 import TrackNet
         self.torch = torch
+        self.input_size = tuple(input_size)
+        if len(self.input_size) != 2 or any(side < 8 or side % 8 for side in self.input_size):
+            raise ValueError("TrackNet input dimensions must be positive multiples of eight")
         if threads: torch.set_num_threads(threads)
         self.device = pick_device(torch, device)
         weights = weights or privacy.bundled("tracknetv3/TrackNet_best.pt") or os.path.join(cache_dir(), "TrackNet_best.pt")
@@ -108,33 +113,67 @@ class TrackNetV3:
             raise ValueError(f"unsupported TrackNetV3 checkpoint config {p.get('bg_mode')!r}/{p.get('seq_len')}")
         net = TrackNet(in_dim=(SEQ_LEN + 1) * 3, out_dim=SEQ_LEN)
         net.load_state_dict(ck["model"])
-        self.net = net.to(self.device).eval()
+        net.eval()
+        self.fast_mps = fast_mps and self.device == "mps"
+        if self.fast_mps:
+            from ._vendor.tracknetv3.model import Conv2DBlock
+
+            for block in net.modules():
+                if isinstance(block, Conv2DBlock):
+                    block.conv = torch.nn.utils.fuse_conv_bn_eval(block.conv, block.bn)
+                    block.bn = torch.nn.Identity()
+            net.half()
+        self.net = net.to(self.device)
         self.bg = None
         self.windows_run = 0
 
-    @staticmethod
-    def _prep(frame_bgr):
+    def _prep(self, frame_bgr):
         import cv2
-        return cv2.resize(frame_bgr, (W, H), interpolation=cv2.INTER_AREA)[:, :, ::-1].astype(np.float32)
+        return cv2.resize(frame_bgr, self.input_size, interpolation=cv2.INTER_AREA)[:, :, ::-1].astype(np.float32)
 
     def set_background(self, frames_bgr):
         """Median of a sample of frames (BGR, any size) = the upstream 'median image'."""
         self.bg = np.median(np.stack([self._prep(f) for f in frames_bgr]), 0).astype(np.float32)
 
     def heatmaps(self, frames_bgr):
-        """8 BGR frames (same size) -> (8, 288, 512) heatmaps. Fewer than 8 frames are padded with the last one."""
+        """Return one input-sized heatmap per frame, padding short windows with their last frame."""
         fr = list(frames_bgr)
         n = len(fr)
-        if n == 0: return np.zeros((0, H, W), np.float32)
+        if n == 0: return np.zeros((0, *self.input_size[::-1]), np.float32)
         fr = fr + [fr[-1]] * (SEQ_LEN - n)
         imgs = [self._prep(f) for f in fr]
         if self.bg is None: self.bg = np.median(np.stack(imgs), 0)
         x = np.concatenate([np.moveaxis(self.bg, -1, 0)] + [np.moveaxis(i, -1, 0) for i in imgs], 0) / 255.0
-        with self.torch.no_grad():
-            y = self.net(self.torch.from_numpy(x[None].astype(np.float32)).to(self.device)).float().cpu().numpy()[0]
+        y = self._forward_batch(x[None])
         self.windows_run += 1
         return y[:n]
 
+    def _forward_batch(self, batch):
+        tensor = np.ascontiguousarray(batch, dtype=np.float16) if self.fast_mps else batch.astype(np.float32)
+        with self.torch.no_grad():
+            return self.net(self.torch.from_numpy(tensor).to(self.device)).float().cpu().numpy()[0]
+
     def detect(self, frames_bgr, th=0.5):
         fh, fw = frames_bgr[0].shape[:2]
-        return [heatmap_blobs(h, th, (fw / W, fh / H)) for h in self.heatmaps(frames_bgr)]
+        heatmaps = self.heatmaps(frames_bgr)
+        mh, mw = heatmaps.shape[-2:]
+        return [heatmap_blobs(h, th, (fw / mw, fh / mh)) for h in heatmaps]
+
+    def detect_with_weak_peaks(self, frames_bgr):
+        """Decode strong peaks, with optional weaker candidates where the usual detector is empty."""
+        import cv2
+
+        fh, fw = frames_bgr[0].shape[:2]
+        heatmaps = self.heatmaps(frames_bgr)
+        mh, mw = heatmaps.shape[-2:]
+        scale = (fw / mw, fh / mh)
+        rows = []
+        for heatmap in heatmaps:
+            peak = cv2.minMaxLoc(heatmap)[1]
+            if peak > 0.5:
+                rows.append((heatmap_blobs(heatmap, scale=scale), []))
+            elif peak > 0.3:
+                rows.append(([], heatmap_blobs(heatmap, th=0.3, scale=scale)))
+            else:
+                rows.append(([], []))
+        return rows

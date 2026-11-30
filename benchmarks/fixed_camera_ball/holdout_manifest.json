@@ -1,0 +1,114 @@
+{
+  "name": "RacketVision fixed-camera tennis extension holdout",
+  "source": "linfeng302/RacketVision",
+  "revision": "85157ca21faa2abca96d837dd2b963738029bcc8",
+  "split": "tennis/test",
+  "source_size": [
+    1920,
+    1080
+  ],
+  "size": [
+    960,
+    540
+  ],
+  "ball_tolerance_px": 6,
+  "bounce_tolerance_ms": 80,
+  "clips": [
+    {
+      "id": "match101",
+      "format": "doubles",
+      "frames": 249,
+      "fps": 25,
+      "video": "tennis/videos/match101_000.mp4",
+      "ball": "tennis/all/match101/csv/000_ball.csv",
+      "video_sha256": "a22f3c86db8e02b407ef53b7b5f7a37a504099b061dcb25f26aae0bf7a413517",
+      "ball_sha256": "3ff0eb99f3a277d58a5f5a390a0926495945b1f8494e1d64553ff13e38c10614",
+      "bounce_frames": [
+        51,
+        84
+      ],
+      "bounce_review_windows": [
+        [
+          48,
+          54
+        ],
+        [
+          81,
+          87
+        ],
+        [
+          231,
+          237
+        ]
+      ]
+    },
+    {
+      "id": "match129",
+      "format": "doubles",
+      "frames": 300,
+      "fps": 29.97002997002997,
+      "video": "tennis/videos/match129_000.mp4",
+      "ball": "tennis/all/match129/csv/000_ball.csv",
+      "video_sha256": "9d697618acdf4a17b1c832fb5a65e015f379a8b75ca0d50f1bbc09d415e70498",
+      "ball_sha256": "d06fadc9b25005bfc10d8378272de2e58295648c1dc07b2a3ba69822d0b4ed2b",
+      "bounce_frames": [
+        236
+      ],
+      "bounce_review_windows": [
+        [
+          57,
+          63
+        ],
+        [
+          233,
+          242
+        ]
+      ]
+    },
+    {
+      "id": "match116",
+      "format": "singles",
+      "frames": 250,
+      "fps": 25,
+      "video": "tennis/videos/match116_000.mp4",
+      "ball": "tennis/all/match116/csv/000_ball.csv",
+      "video_sha256": "39e290951809a969aab505fe590443ed193f1ac7edf96b5bcfb7d9de2776d677",
+      "ball_sha256": "0b54e15759c08ec1eb5aaf3ed8dbfaf4da20f46f4a76d94a6ac2b2d5fa8b7178",
+      "bounce_frames": [],
+      "bounce_review_windows": [
+        [
+          147,
+          151
+        ]
+      ]
+    },
+    {
+      "id": "match132",
+      "format": "singles",
+      "frames": 249,
+      "fps": 25,
+      "video": "tennis/videos/match132_000.mp4",
+      "ball": "tennis/all/match132/csv/000_ball.csv",
+      "video_sha256": "b3a2797a58e2fce462e263142ef1e5d3a59d3f2881871a9d658038c9fa00c496",
+      "ball_sha256": "e5b10a57d7b28cf72a7742817e8b684a330af6a0e23bae84fbf35a2fc8012162",
+      "bounce_frames": [
+        47,
+        214
+      ],
+      "bounce_review_windows": [
+        [
+          43,
+          51
+        ],
+        [
+          57,
+          63
+        ],
+        [
+          211,
+          219
+        ]
+      ]
+    }
+  ]
+}

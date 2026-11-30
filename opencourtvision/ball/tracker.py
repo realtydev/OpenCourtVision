@@ -12,20 +12,29 @@ Per frame:
 At the end: per-frame HSV and TrackNet positions -> `reel.ball.frame_confidence` (1.0 agree / 0.7 TN / 0.6 HSV / 0.3
 disagree / 0) so the 9:16 camera keeps its scheme; then the live-ball filter blanks every non-live tracklet, and
 bounces are detected and cleaned (tennis-vision rules).
+
+The opt-in full-frame mode keeps TrackNet positions as anchors and runs the bounce
+heuristic on those tracks. The live filter can be enabled explicitly for this mode.
+The hybrid mode uses motion to select between conflicting strong peaks and
+recovers trajectory-supported weak peaks between full-frame detections.
 """
 import time
 from collections import Counter, deque
+from itertools import islice
+from math import hypot
 
 import numpy as np
 
 from ..reel.ball import frame_confidence
 from . import hsv as H
 from .bounce import clean_bounces, detect_bounces
-from .live import filter_live
+from .live import filter_live, tracklets
+from .tracknet3 import SEQ_LEN
 
 LOST_FRAMES = 4
 ROI_BASE, ROI_GROW, ROI_MAX = 28, 10, 160
 HIT_WIDEN = 2.0
+HYBRID_MAX_GAP = 8
 
 
 class Kalman:
@@ -76,12 +85,18 @@ def chain(blobs_per_frame, max_step=60.0, min_len=3):
 
 class BallEngine:
     def __init__(self, gate=None, tracknet=None, overlays=(), fps=30.0, t0=0.0, hits=(), players=None,
-                 use_size_gate=True, use_live_filter=True, reacquire="tracknet"):
+                 use_size_gate=True, use_live_filter=None, reacquire="tracknet", *, tracking_mode="roi"):
+        if tracking_mode not in ("roi", "tracknet_full", "tracknet_hybrid"):
+            raise ValueError(f"unknown ball tracking mode: {tracking_mode}")
+        if tracking_mode != "roi" and tracknet is None:
+            raise ValueError("full-frame tracking requires a TrackNet detector")
         self.gate, self.tn, self.fps, self.t0 = gate, tracknet, float(fps), float(t0)
         self.overlays = list(overlays)
         self.hits = np.asarray(sorted(hits), float)
         self.players = players
-        self.use_size_gate, self.use_live_filter, self.reacquire = use_size_gate, use_live_filter, reacquire
+        self.use_size_gate, self.reacquire = use_size_gate, reacquire
+        self.tracking_mode = tracking_mode
+        self.use_live_filter = tracking_mode == "roi" if use_live_filter is None else use_live_filter
         self.stats = dict(frames=0, roi_frames=0, full_hsv_frames=0, tn_windows=0, size_rejected=0, seeds=0, roi_px=0, frame_px=0)
 
     def _near_hit(self, i):
@@ -94,11 +109,14 @@ class BallEngine:
         self.stats["size_rejected"] += int((~ok).sum())
         return [c for c, k in zip(cands, ok) if k]
 
-    def run(self, frames):
-        """frames: iterable of BGR frames (same size). Returns dict with per-frame arrays and events."""
+    def run(self, frames, *, diagnostics=False):
+        """Track an iterable of same-size BGR frames. ROI diagnostics also return sampled frames and pre-chain peaks."""
         T0 = time.perf_counter()
+        if self.tracking_mode != "roi":
+            return self._run_full_frame(frames, T0)
         buf = deque(maxlen=8); greys = deque(maxlen=3)
         hsv_pos, tn_pos, hsv_d = [], [], []
+        tn_sampled, tn_top = [], []
         kf, miss, last_tn = None, 99, -99
         full = deque(maxlen=3)
         mask = None
@@ -110,6 +128,9 @@ class BallEngine:
             g = H.grey(f); greys.append(g); buf.append(f)
             prev2 = greys[0] if len(greys) == 3 else None
             hsv_pos.append((np.nan, np.nan)); tn_pos.append((np.nan, np.nan)); hsv_d.append(np.nan)
+            if diagnostics:
+                tn_sampled.append(False)
+                tn_top.append((np.nan, np.nan))
             got = False
             if kf is not None and miss <= LOST_FRAMES:
                 p = kf.predict()
@@ -129,6 +150,11 @@ class BallEngine:
                     blobs = self.tn.detect(list(buf)); last_tn = i; self.stats["tn_windows"] += 1
                     # blobs inside overlays are drawn graphics, not the ball
                     blobs = [[b for b in bl if mask[min(h - 1, int(b[1])), min(w - 1, int(b[0]))] > 0] for bl in blobs]
+                    if diagnostics:
+                        for k, candidates in enumerate(blobs, i - 7):
+                            tn_sampled[k] = True
+                            if candidates:
+                                tn_top[k] = candidates[0][:2]
                     ch = chain(blobs)
                     if ch:
                         base = i - 7
@@ -153,20 +179,103 @@ class BallEngine:
                             miss = 0; self.stats["seeds"] += 1; full.clear()
             if got: full.clear()
         hp, tp = np.array(hsv_pos, float).reshape(-1, 2), np.array(tn_pos, float).reshape(-1, 2)
+        output = self._finish(hp, tp, np.asarray(hsv_d, float), T0)
+        if diagnostics:
+            output["tracknet_sampled"] = np.asarray(tn_sampled, bool)
+            output["tracknet_top"] = np.asarray(tn_top, float).reshape(-1, 2)
+        return output
+
+    def _run_full_frame(self, frames, start):
+        frames = iter(frames)
+        hybrid = self.tracking_mode == "tracknet_hybrid"
+        weak_history = deque(maxlen=HYBRID_MAX_GAP + 1)
+        previous = None
+        mask = None
+        positions, recovered = [], []
+        for window in iter(lambda: list(islice(frames, SEQ_LEN)), []):
+            h, w = window[0].shape[:2]
+            if mask is None:
+                mask = H.overlay_mask(h, w, self.overlays)
+                if getattr(self.tn, "bg", None) is None:
+                    self.tn.set_background(window)
+            self.stats["frames"] += len(window)
+            self.stats["frame_px"] += len(window) * h * w
+            self.stats["tn_windows"] += 1
+            peaks = self.tn.detect_with_weak_peaks(window) if hybrid else ((blobs, ()) for blobs in self.tn.detect(window))
+            for anchors, weak in peaks:
+                index = len(positions)
+                candidates = [(x, y) for x, y, _ in anchors if mask[min(h - 1, int(y)), min(w - 1, int(x))]]
+                pos = candidates[0] if candidates else None
+                if hybrid and len(candidates) > 1 and previous == index - 1 and index >= 2:
+                    pos = self._select_anchor(candidates, positions, w / 960.0)
+                positions.append(pos if pos is not None else (np.nan, np.nan))
+                if not hybrid:
+                    continue
+                recovered.append(False)
+                weak_history.append(weak)
+                if pos is not None:
+                    if previous is not None and 1 < index - previous <= HYBRID_MAX_GAP + 1:
+                        self._recover_gap(weak_history, previous, index, positions, recovered, mask)
+                    previous = index
+        track = np.asarray(positions, float).reshape(-1, 2)
+        output = self._finish(np.full_like(track, np.nan), track, np.full(len(track), np.nan), start)
+        if hybrid:
+            recovered = np.asarray(recovered, bool)
+            output["tracknet_recovered"] = recovered
+            output["conf"][recovered & (output["conf"] > 0)] = 0.45
+            output["stats"]["tracknet_recovered"] = int(recovered.sum())
+        return output
+
+    def _select_anchor(self, candidates, positions, scale):
+        """Keep the top peak unless it jumps away from a supported moving alternative."""
+        top = candidates[0]
+        x, y = positions[-1]
+        dx, dy = x - positions[-2][0], y - positions[-2][1]
+        speed = hypot(dx, dy)
+        if not scale <= speed <= 70 * scale * 25 / self.fps:
+            return top
+        limit = max(8 * scale, speed)
+        top_error = hypot(top[0] - x - dx, top[1] - y - dy)
+        if top_error <= max(35 * scale, 3 * limit):
+            return top
+        return next((point for point in candidates[1:]
+                     if hypot(point[0] - x - dx, point[1] - y - dy) <= limit), top)
+
+    def _recover_gap(self, weak, before, after, positions, recovered, mask):
+        anchor = np.asarray(positions[before])
+        step = (np.asarray(positions[after]) - anchor) / (after - before)
+        scale = mask.shape[1] / 960.0
+        if not scale <= np.hypot(*step) <= 70 * scale * 25 / self.fps:
+            return
+        radius = max(3, 20 * scale)
+        offset = after + 1 - len(weak)
+        for index in range(before + 1, after):
+            center = anchor + (index - before) * step
+            near = [(x, y) for x, y, _ in weak[index - offset]
+                    if mask[int(y), int(x)] and np.hypot(*(center - (x, y))) <= radius]
+            if len(near) == 1:
+                positions[index] = near[0]
+                recovered[index] = True
+
+    def _finish(self, hp, tp, hsv_d, start):
         conf = frame_confidence(hp, tp)
         fused = np.where(~np.isnan(tp[:, :1]), tp, hp)             # TrackNet first, HSV fills (as the reel does)
         sizes = np.where(np.isnan(tp[:, 0]), np.array(hsv_d, float), np.nan)   # TrackNet heatmap blobs carry no ball size
         if self.use_live_filter:
             live, trs = filter_live(fused, self.fps, self.gate, self.hits, self.t0, self.players, sizes=sizes)
         else:
-            from .live import tracklets
             live, trs = fused, tracklets(fused)
+            if self.tracking_mode != "roi":
+                for tr in trs:
+                    tr.live = True
         conf = np.where(np.isnan(live[:, 0]), 0.0, conf)
-        bounces, dropped = clean_bounces(detect_bounces(trs, self.fps, self.hits, self.t0), self.fps, self.gate)
-        el = time.perf_counter() - T0
+        bounces, dropped = clean_bounces(detect_bounces(trs, self.fps, self.hits, self.t0,
+                                                        coherent_rebounds=self.tracking_mode == "tracknet_hybrid"), self.fps, self.gate)
+        el = time.perf_counter() - start
         st = dict(self.stats, seconds=round(el, 3), fps=round(self.stats["frames"] / el, 2) if el else None,
                   roi_pixel_frac=round(self.stats["roi_px"] / max(1, self.stats["frame_px"]), 4),
-                  tn_frame_frac=round(8 * self.stats["tn_windows"] / max(1, self.stats["frames"]), 3),
+                  tn_frame_frac=(1.0 if len(tp) else 0.0) if self.tracking_mode != "roi"
+                  else round(SEQ_LEN * self.stats["tn_windows"] / max(1, self.stats["frames"]), 3),
                   bounces_dropped=dropped,
                   tracklets_live=sum(t.live for t in trs if len(t.idx) >= 5),
                   rejected=dict(Counter(r for t in trs if len(t.idx) >= 5 and not t.live for r in t.reasons)))

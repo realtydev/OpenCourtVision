@@ -17,6 +17,7 @@ Sub-commands:
             o = occluded, x = out of frame, 0 = not visible with unknown reason.
             Space/n = next, b = back, s = save, q = save and quit. Needs a display.
   check     validate a labels CSV and print counts.
+  import-tracknet  convert a local tennis TrackNet Label.csv for benchmarking.
 
 Example:
   ocv-label-ball template --video match.mp4 --start 139.2 --end 149.0 --clip 16 --every 3 \\
@@ -25,9 +26,10 @@ Example:
 """
 import argparse
 import csv
+import math
 import os
 from dataclasses import dataclass
-from math import isfinite
+from pathlib import Path
 
 REQUIRED_COLS = ["clip", "frame", "t", "x", "y", "visibility", "status"]
 COLS = [*REQUIRED_COLS, "visibility_reason"]
@@ -68,22 +70,32 @@ def checked_label(row):
         x, y = float(row["x"]), float(row["y"])
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("visible ball needs finite coordinates") from exc
-    if not isfinite(x) or not isfinite(y):
+    if not math.isfinite(x) or not math.isfinite(y):
         raise ValueError("visible ball needs finite coordinates")
     return BallLabel((x, y), reason or "visible_unspecified")
 
 
-def reviewed_labels(rows):
+def reviewed_labels(rows, *, strict=False):
     """Map checked (clip, t) pairs to position and visibility reason."""
-    return {
-        (row.get("clip", ""), round(float(row["t"]), 4)): checked_label(row)
-        for row in rows if row.get("status") == "ok"
-    }
+    out = {}
+    for line, row in enumerate(rows, 2):
+        if row.get("status") != "ok":
+            continue
+        try:
+            key = (row.get("clip", ""), round(float(row["t"]), 4))
+            if strict and not math.isfinite(key[1]):
+                raise ValueError("reviewed timestamp must be finite")
+            if strict and key in out:
+                raise ValueError(f"duplicate reviewed label for clip {key[0]} at {key[1]:g}s")
+            out[key] = checked_label(row)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"line {line}: {exc}") from exc
+    return out
 
 
-def ground_truth(rows):
+def ground_truth(rows, *, strict=False):
     """{(clip, t): (x, y) or None} from rows with status 'ok'."""
-    return {key: label.xy for key, label in reviewed_labels(rows).items()}
+    return {key: label.xy for key, label in reviewed_labels(rows, strict=strict).items()}
 
 
 def _frames(video, start, end, size, fps):
@@ -192,6 +204,61 @@ def check(A):
     return 1 if bad else 0
 
 
+def import_tracknet(args):
+    """Convert the source annotations without renumbering frames or filling gaps."""
+    from ..events import Event, save
+
+    try:
+        width, height = (int(value) for value in args.size.lower().split("x"))
+        if min(width, height, args.fps) <= 0 or not math.isfinite(args.fps) or not math.isfinite(args.start) or args.start < 0:
+            raise ValueError("size and FPS must be positive and start must be non-negative")
+        paths = [args.input, args.out] + ([args.events_out] if args.events_out else [])
+        if len({Path(path).resolve() for path in paths}) != len(paths):
+            raise ValueError("source annotations and outputs need distinct files")
+        with open(args.input, encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            headers = {h.strip().lower().replace("-", " ").replace("_", " "): h for h in reader.fieldnames or ()}
+            columns = (
+                ("file name", "frame name"), ("visibility", "visibility class"),
+                ("x coordinate", "x"), ("y coordinate", "y"), ("status", "trajectory pattern"),
+            )
+            keys = [next((headers[key] for key in choices if key in headers), None) for choices in columns]
+            if None in keys:
+                raise ValueError("expected TrackNet frame name, visibility, x/y and trajectory columns")
+            rows, events = {}, []
+            for line, record in enumerate(reader, 2):
+                try:
+                    name, visibility, x, y, pattern = (record[key] for key in keys)
+                    frame = int(Path(name.strip()).stem)
+                    visibility = int(visibility)
+                    if frame < 0 or frame in rows or visibility not in (0, 1, 2, 3):
+                        raise ValueError
+                    t = args.start + frame / args.fps
+                    visible = visibility in (1, 2) or (visibility == 3 and args.include_occluded)
+                    if visible:
+                        x, y = float(x), float(y)
+                        if not (0 <= x < 1280 and 0 <= y < 720):
+                            raise ValueError
+                        x, y = x * width / 1280, y * height / 720
+                    skipped = visibility == 3 and not visible
+                    rows[frame] = dict(clip=args.clip, frame=frame, t=f"{t:.4f}", x=x if visible else "", y=y if visible else "",
+                                       visibility="" if skipped else int(visible), status="skip" if skipped else "ok")
+                    if args.events_out and pattern.strip() in ("1", "2"):
+                        kind = "contact" if pattern.strip() == "1" else "bounce"
+                        events.append(Event(kind, t, source="tracknet", attrs={"frame": frame, "visibility_class": visibility}))
+                except (AttributeError, TypeError, ValueError) as exc:
+                    raise ValueError(f"line {line}: invalid TrackNet frame, visibility or coordinates") from exc
+        if not rows:
+            raise ValueError("no annotations found")
+        write(args.out, [rows[frame] for frame in sorted(rows)])
+        if args.events_out:
+            Path(args.events_out).parent.mkdir(parents=True, exist_ok=True)
+            save(args.events_out, sorted(events, key=lambda event: event.t), dataset="tracknet-tennis", clip=args.clip, fps=args.fps)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"{args.input}: {exc}") from exc
+    return check(argparse.Namespace(labels=args.out))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="ocv-label-ball", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -200,10 +267,19 @@ def main(argv=None):
     t.add_argument("--prefill"); t.add_argument("--out", required=True)
     c = sub.add_parser("click"); c.add_argument("--video", required=True); c.add_argument("--labels", required=True)
     k = sub.add_parser("check"); k.add_argument("--labels", required=True)
+    i = sub.add_parser("import-tracknet")
+    i.add_argument("--input", required=True, help="local Label.csv from a TrackNet tennis clip")
+    i.add_argument("--out", required=True)
+    i.add_argument("--clip", default="0")
+    i.add_argument("--start", type=float, default=0.0, help="time of frame 0000 on the benchmark video clock")
+    i.add_argument("--size", default="1280x720", help="output coordinate size")
+    i.add_argument("--fps", type=float, default=30.0, help="source frame rate")
+    i.add_argument("--include-occluded", action="store_true", help="score visibility class 3 at the annotated estimated position")
+    i.add_argument("--events-out", help="optional ocv eval reference JSON for trajectory hit/bounce markers")
     for p in (t, c):
         p.add_argument("--size", default="960x540"); p.add_argument("--fps", type=float, default=30.0)
     A = ap.parse_args(argv)
-    return {"template": template, "click": click, "check": check}[A.cmd](A) or 0
+    return {"template": template, "click": click, "check": check, "import-tracknet": import_tracknet}[A.cmd](A) or 0
 
 
 if __name__ == "__main__":

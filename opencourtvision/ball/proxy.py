@@ -114,15 +114,30 @@ def false_track_stats(pos, fps, gate=None, min_len=5):
     return st
 
 
-def read_track_csv(path, t0, fps, n, scale=(1.0, 1.0)):
+def read_track_csv(path, t0, fps, n, scale=(1.0, 1.0), *, strict=False):
     """Baseline track CSV with columns t,x,y (proxy seconds, pixels; empty x = no ball) -> (n, 2) array on our frame grid."""
     import csv
     pos = np.full((n, 2), np.nan)
-    with open(path) as f:
-        for r in csv.DictReader(f):
-            if not r.get("x") or r["x"] in ("nan", "None"): continue
-            i = int(round((float(r["t"]) - t0) * fps))
-            if 0 <= i < n: pos[i] = (float(r["x"]) * scale[0], float(r["y"]) * scale[1])
+    seen = set()
+    with open(path, newline="") as f:
+        reader = csv.DictReader(f)
+        if strict and not {"t", "x", "y"}.issubset(reader.fieldnames or ()):
+            raise ValueError("expected t,x,y columns")
+        for line, r in enumerate(reader, 2):
+            missing = not r.get("x") or r["x"] in ("nan", "None")
+            if missing and not strict:
+                continue
+            try:
+                i = round((float(r["t"]) - t0) * fps)
+                xy = None if missing else (float(r["x"]) * scale[0], float(r["y"]) * scale[1])
+                if strict and (not 0 <= i < n or i in seen or (xy is not None and not np.isfinite(xy).all())):
+                    raise ValueError
+            except (KeyError, TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f"line {line}: invalid or duplicate track sample") from exc
+            if strict:
+                seen.add(i)
+            if xy is not None and 0 <= i < n:
+                pos[i] = xy
     return pos
 
 

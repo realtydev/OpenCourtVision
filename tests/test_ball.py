@@ -318,3 +318,133 @@ def test_transfer_homography_recovers_digital_crop():
     assert Hk is not None and abs(info["scale"] - 1.05) < 0.01
     pts = np.array([[5.0, 5.0], [10.0, 20.0]])
     np.testing.assert_allclose(apply(Hk, pts), apply(S @ H0, pts), atol=1.5)
+
+
+class _FullFrameDetector:
+    def __init__(self):
+        self.bg = None
+        self.background_calls = []
+        self.windows = []
+
+    def set_background(self, frames):
+        self.background_calls.append(len(frames))
+        self.bg = True
+
+    def detect(self, frames):
+        self.windows.append(len(frames))
+        return [[(1, 1, 0.99), (12, 25 - 2 * abs(5 - int(frame[0, 0, 0])), 0.8)] for frame in frames]
+
+
+def test_full_frame_engine_keeps_anchors_masks_overlays_and_handles_partial_window():
+    from opencourtvision.cli.bench_ball import _variant_runs
+
+    frames = [np.full((32, 32, 3), frame, np.uint8) for frame in range(11)]
+    tn = _FullFrameDetector()
+    engine = BallEngine(tracknet=tn, overlays=[(0, 0, 5, 5)], fps=25, t0=1, tracking_mode="tracknet_full")
+    result = engine.run(iter(frames))
+    assert tn.background_calls == [8]
+    assert tn.windows == [8, 3]
+    np.testing.assert_array_equal(result["pos"][:, 0], np.full(11, 12))
+    np.testing.assert_array_equal(result["raw"], result["pos"])
+    assert np.isnan(result["hsv"]).all()
+    assert result["stats"]["tn_frame_frac"] == 1
+    assert [(b["frame"], b["t"]) for b in result["bounces"]] == [(5, 1.2)]
+
+    runs = _variant_runs(["engine_tracknet_full", "engine_tracknet_full_live"], frames, 1, 25, None, (), [(0, 0, 5, 5)], tn)
+    np.testing.assert_array_equal(runs["engine_tracknet_full"][0], result["pos"])
+    assert runs["engine_tracknet_full_live"][2]["tn_windows"] == 2
+
+
+def test_full_frame_engine_requires_detector_and_handles_empty_input():
+    with pytest.raises(ValueError, match="requires a TrackNet detector"):
+        BallEngine(tracking_mode="tracknet_full")
+    tn = _FullFrameDetector()
+    result = BallEngine(tracknet=tn, tracking_mode="tracknet_full").run(iter(()))
+    assert result["pos"].shape == (0, 2)
+    assert result["bounces"] == []
+    assert not tn.windows
+
+
+def test_roi_diagnostics_record_sampled_frames_and_unfiltered_top_peak():
+    frames = [np.full((32, 32, 3), frame, np.uint8) for frame in range(11)]
+    tn = _FullFrameDetector()
+    result = BallEngine(tracknet=tn).run(frames, diagnostics=True)
+    assert tn.windows == [8]
+    assert result["tracknet_sampled"].tolist() == [True] * 8 + [False] * 3
+    np.testing.assert_array_equal(result["tracknet_top"][:8], np.ones((8, 2)))
+    assert np.isnan(result["tracknet_top"][8:]).all()
+
+
+def test_hybrid_recovers_only_supported_weak_peaks_across_windows():
+    class Detector:
+        bg = True
+
+        def detect_with_weak_peaks(self, frames):
+            missing = {5, 7, 8, *range(13, 22), 24, 25}
+            for frame in frames:
+                i = int(frame[0, 0, 0])
+                x = 100 + 7 * i
+                if i not in missing:
+                    yield [(x, 100, 0.9)], []
+                elif i == 5:
+                    yield [], [(x, 135, 0.4)]
+                elif i == 8:
+                    yield [], [(x, 100, 0.4), (x, 110, 0.4)]
+                else:
+                    yield [], [(x, 100, 0.4)]
+
+    frames = [np.full((160, 960, 3), i, np.uint8) for i in range(26)]
+    result = BallEngine(tracknet=Detector(), fps=25, tracking_mode="tracknet_hybrid").run(iter(frames))
+    np.testing.assert_array_equal(result["pos"][7], [149, 100])
+    assert result["tracknet_recovered"][7]
+    assert result["conf"][7] == 0.45
+    assert result["stats"]["tracknet_recovered"] == 1
+    assert np.isnan(result["pos"][[5, 8, *range(13, 22), 24, 25]]).all()
+    assert result["pos"][6].tolist() == [142, 100]
+    assert result["conf"][6] == 0.7
+
+
+def test_coherent_bounces_validate_peak_before_suppressing_it():
+    from opencourtvision.ball.bounce import detect_bounces
+    from opencourtvision.ball.live import tracklets
+
+    track = np.array([[581, 130], [580, 138], [578.4, 146.2], [578, 154.5], [577.4, 163.3],
+                      [576.6, 169.7], [576.8, 158.9], [577, 150.7], [577, 142], [577, 135]])
+    tracks = tracklets(track)
+    tracks[0].live = True
+    assert detect_bounces(tracks, 25) == []
+    assert [b["frame"] for b in detect_bounces(tracks, 25, coherent_rebounds=True)] == [5]
+    assert detect_bounces(tracks, 25, hits=[0.2], coherent_rebounds=True) == []
+
+    tracks = tracklets(np.array([[0, 0], [5, 5], [10, 10], [15, 15], [10, 10], [5, 5], [0, 0]]))
+    tracks[0].live = True
+    assert detect_bounces(tracks, 25, coherent_rebounds=True) == []
+
+
+def test_weak_decoder_preserves_full_frame_anchors():
+    from opencourtvision.ball.tracknet3 import TrackNetV3
+
+    heatmaps = np.zeros((2, 8, 8), dtype=np.float32)
+    heatmaps[0, 0, 0], heatmaps[0, 5, 5], heatmaps[1, 2, 2] = 0.8, 0.4, 0.4
+    detector = object.__new__(TrackNetV3)
+    detector.heatmaps = lambda _: heatmaps
+    frames = [np.zeros((288, 512, 3), np.uint8)] * 2
+    peaks = detector.detect_with_weak_peaks(frames)
+    assert [strong for strong, _ in peaks] == detector.detect(frames)
+    assert peaks[0][1] == []
+    assert peaks[1][1][0][:2] == (128, 72)
+
+
+def test_hybrid_keeps_moving_ball_when_stronger_peak_jumps_to_background():
+    class Detector:
+        bg = True
+
+        def detect_with_weak_peaks(self, frames):
+            for frame in frames:
+                i = int(frame[0, 0, 0])
+                ball = (100 - 4 * i, 40 + 2 * i, 0.65)
+                yield ([(220, 40, 0.9), ball] if i >= 4 else [ball]), []
+
+    frames = [np.full((100, 320, 3), i, np.uint8) for i in range(8)]
+    result = BallEngine(tracknet=Detector(), fps=30, tracking_mode="tracknet_hybrid").run(frames)
+    np.testing.assert_array_equal(result["pos"][4:], [[84, 48], [80, 50], [76, 52], [72, 54]])
