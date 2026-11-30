@@ -1,6 +1,10 @@
-"""Local-only HTTP server for `ocv ui` (stdlib only).
+"""Local-first HTTP server for `ocv ui` (stdlib only).
 
-Binds 127.0.0.1 only. Serves the single-page UI, registers local videos
+Binds 127.0.0.1 only unless the user explicitly opts into same-network
+access (allow_lan, issue #270), in which case it binds the requested
+network address so a phone on the same network can open the installable
+PWA. The UI has no sign-in: loopback stays the default because anyone who
+can reach a network bind can use the UI. Serves the single-page UI, registers local videos
 (upload or path), runs the existing pipeline as a background job, serves
 points / score timeline / labels, and applies one-tap corrections via
 opencourtvision.api.engine.reinfer. No accounts, no telemetry, no network
@@ -12,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,8 +33,15 @@ from .store import MAX_UPLOAD_BYTES, MatchStore
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 STATIC_ALLOW = {"app.js": "text/javascript; charset=utf-8",
                 "pages.js": "text/javascript; charset=utf-8",
+                "pwa.js": "text/javascript; charset=utf-8",
+                "sw.js": "text/javascript; charset=utf-8",
                 "tokens.css": "text/css; charset=utf-8",
-                "ocv-mark.svg": "image/svg+xml"}
+                "ocv-mark.svg": "image/svg+xml",
+                "manifest.webmanifest": "application/manifest+json",
+                "icon-192.png": "image/png",
+                "icon-512.png": "image/png",
+                "icon-maskable-512.png": "image/png",
+                "apple-touch-icon.png": "image/png"}
 CHUNK = 1 << 20
 MAX_JSON_BYTES = 10 * 1024 * 1024
 MAX_LABELS_BYTES = 50 * 1024 * 1024
@@ -132,7 +144,7 @@ def make_handler(store, runner, static_dir, ai_hook):
             pass
 
         # -- helpers ------------------------------------------------------
-        def _send(self, code, body, ctype="application/json"):
+        def _send(self, code, body, ctype="application/json", headers=None):
             if isinstance(body, (dict, list)):
                 body = json.dumps(body).encode()
             elif isinstance(body, str):
@@ -141,6 +153,8 @@ def make_handler(store, runner, static_dir, ai_hook):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -162,12 +176,12 @@ def make_handler(store, runner, static_dir, ai_hook):
                 return None, "expected a JSON object"
             return obj, None
 
-        def _static(self, name, ctype):
+        def _static(self, name, ctype, headers=None):
             path = os.path.join(static_dir, name)
             if not os.path.isfile(path):
                 return self._err(404, "not found")
             with open(path, "rb") as f:
-                return self._send(200, f.read(), ctype)
+                return self._send(200, f.read(), ctype, headers=headers)
 
         def _load_result(self, match):
             return store.load_result(match["id"])
@@ -224,6 +238,13 @@ def make_handler(store, runner, static_dir, ai_hook):
             parts = [p for p in urlsplit(self.path).path.split("/") if p]
             if not parts or parts == ["index.html"]:
                 return self._static("index.html", "text/html; charset=utf-8")
+            if parts == ["manifest.webmanifest"]:
+                return self._static("manifest.webmanifest", "application/manifest+json")
+            if parts == ["sw.js"]:
+                # Root path on purpose: a worker served from /static/ could
+                # only control /static/, never the app itself.
+                return self._static("sw.js", "text/javascript; charset=utf-8",
+                                    headers={"Service-Worker-Allowed": "/"})
             if len(parts) == 2 and parts[0] == "static" and parts[1] in STATIC_ALLOW:
                 return self._static(parts[1], STATIC_ALLOW[parts[1]])
             if parts == ["api", "health"]:
@@ -568,15 +589,20 @@ def make_handler(store, runner, static_dir, ai_hook):
 
 
 def create_server(host, port, data_dir, allow_roots=(), engine="real", static_dir=None,
-                  storage=None):
-    """Build (but do not start) the UI server. Host must be 127.0.0.1.
+                  storage=None, allow_lan=False):
+    """Build (but do not start) the UI server.
+
+    Host must be 127.0.0.1 unless `allow_lan` is set (the explicit opt-in
+    behind `ocv ui --lan`, issue #270): the UI has no sign-in, so a network
+    bind is never the default.
 
     `storage` is the backend the match JSON blobs persist through; when None
     it is built from the data dir's storage config (opencourtvision.storage
     .config), which defaults to local storage under the data dir.
     """
-    if host != "127.0.0.1":
-        raise ValueError("--host must be 127.0.0.1 (local-only)")
+    if host != "127.0.0.1" and not allow_lan:
+        raise ValueError("--host must be 127.0.0.1 (local-only; "
+                         "allow_lan opts into same-network access)")
     if storage is None:
         storage = make_storage_for_data_dir(data_dir)
     store = MatchStore(data_dir, allow_roots, storage=storage)
@@ -587,9 +613,26 @@ def create_server(host, port, data_dir, allow_roots=(), engine="real", static_di
     return server
 
 
+def _lan_ip():
+    """Best-effort primary LAN IPv4 of this machine, or None.
+
+    A UDP connect sends no traffic; it only picks the egress interface,
+    and the target address does not need to exist.
+    """
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("10.255.255.255", 1))
+            return sock.getsockname()[0]
+    except OSError:
+        return None
+
+
 def serve(host="127.0.0.1", port=8766, data_dir=None, allow_roots=(), engine="real",
-          no_open=False, static_dir=None, storage_config=None):
-    """Start the UI server on 127.0.0.1 and serve until Ctrl-C.
+          no_open=False, static_dir=None, storage_config=None, allow_lan=False):
+    """Start the UI server and serve until Ctrl-C.
+
+    Loopback-only unless `allow_lan` (with a non-loopback host) opts into
+    same-network access for phones (issue #270).
 
     `storage_config` (the `ocv ui --storage` JSON) overrides the data dir's
     configured storage backend; see opencourtvision.storage.config.
@@ -600,9 +643,16 @@ def serve(host="127.0.0.1", port=8766, data_dir=None, allow_roots=(), engine="re
     if storage_config is not None:
         storage = make_storage_for_data_dir(data_dir, config=storage_config)
     server = create_server(host, port, data_dir, allow_roots, engine, static_dir,
-                           storage=storage)
-    url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"OCV ui: {url}\nData:   {os.path.abspath(data_dir)}\nCtrl-C to stop.", flush=True)
+                           storage=storage, allow_lan=allow_lan)
+    port = server.server_address[1]
+    url = f"http://127.0.0.1:{port}/"
+    lines = [f"OCV ui: {url}", f"Data:   {os.path.abspath(data_dir)}"]
+    if allow_lan and host != "127.0.0.1":
+        lines.append(f"Network: http://{_lan_ip() or host}:{port}/ "
+                     "(same-network access is ON: anyone on this network "
+                     "can open the UI — it has no sign-in)")
+    lines.append("Ctrl-C to stop.")
+    print("\n".join(lines), flush=True)
     if not no_open:
         if os.uname().sysname == "Darwin" and os.path.exists("/Applications/Safari.app"):
             subprocess.Popen(["open", "-a", "Safari", url])

@@ -240,13 +240,16 @@ def test_host_must_be_loopback(tmp_path):
 
 def test_no_non_localhost_network():
     """Static guard: the ui package and its static files never call anywhere
-    but localhost, and never use a network client library."""
+    but localhost, and never use a network client library. The one allowed
+    exception is display text: the URL serve() prints for the opt-in
+    same-network bind (issue #270) — it is shown to the user, never called."""
     import opencourtvision.ui as ui_pkg
     root = os.path.dirname(ui_pkg.__file__)
     py_files = []
     for dirpath, _, names in os.walk(root):
         py_files += [os.path.join(dirpath, n) for n in names if n.endswith(".py")]
-    static = [os.path.join(root, "static", n) for n in ("index.html", "app.js", "tokens.css")]
+    static = [os.path.join(root, "static", n)
+              for n in ("index.html", "app.js", "tokens.css", "pwa.js", "sw.js")]
     for path in py_files:
         src = open(path).read()
         assert "import requests" not in src
@@ -254,7 +257,9 @@ def test_no_non_localhost_network():
         assert "http.client" not in src
         assert "https://" not in src
         for m in re.finditer(r"https?://", src):
-            assert src[m.start():].startswith("http://127.0.0.1"), path
+            rest = src[m.start():]
+            assert rest.startswith("http://127.0.0.1") or \
+                rest.startswith("http://{_lan_ip() or host}"), path
     for path in static:
         src = open(path).read()
         assert "http://" not in src and "https://" not in src, path
