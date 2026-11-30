@@ -206,3 +206,5 @@ Six warm repeats per clip used Core ML for both variants. Each report records th
 | [Canonical pilot](projected_rebound_m4/pilot.json) | 98.32% | 9/10 → 10/10 | 0 | 216.93 → 219.04 |
 | [Frozen pilot](projected_rebound_m4/pilot-frozen.json) | 98.32% | 9/10 → 9/10 | 0 | 216.93 → 219.04 |
 | [Holdout](projected_rebound_m4/holdout.json) | 96.76% | 5/5 → 5/5 | 0 | 181.51 → 179.99 |
+
+The [full-frame TrackNetV3 comparison](tracknet_comparison_m4/README.md) includes a paired run on the same Core ML backend, frame-level examples, and an exploratory BallTrack result on the public holdout.
