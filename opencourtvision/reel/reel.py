@@ -179,6 +179,9 @@ def build(cfg, work, out=None, tracknet_dir=None):
     if tracker == "legacy" and any((weights, device, coreml_cache)):
         raise ValueError("TrackNetV3 weights and backend options require the projected tracker")
     projected_mode = tracker == "projected"
+    split_tracking = bool(cfg.get("offline_switch_recovery"))
+    if split_tracking and not projected_mode:
+        raise ValueError("offline flight recovery requires the projected tracker")
     projected = None
     track_cache = None
     if cfg.get("projected_track_cache"):
@@ -211,7 +214,15 @@ def build(cfg, work, out=None, tracknet_dir=None):
             if worker is not None:
                 decoded = worker.submit(list, frames)
             projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
-        return projected.track(decoded.result() if decoded is not None else frames, FPS)
+        frames = decoded.result() if decoded is not None else frames
+        if not split_tracking:
+            return projected.track(frames, FPS)
+        from ..ball._fixed_camera.switch_flights import recover_switch_flights
+
+        analysis = frames if isinstance(frames, list) else list(frames)
+        steering = projected.track(analysis, FPS)
+        recovered, _, _ = recover_switch_flights(analysis, steering)
+        return np.stack((steering, recovered))
     for k, m in enumerate(resolve_moments(cfg, rallies, events)):
         name, a, b, ramps, punch = m["name"], m["a"], m["b"], m["ramps"], m["punch"]
         if aligned:
@@ -227,8 +238,8 @@ def build(cfg, work, out=None, tracknet_dir=None):
         weak_candidates = None
         if projected_mode:
             # Player motion and projected tracking read independent aligned frame streams.
-            cached = track_cache.moment_path(a, b, FPS) if track_cache is not None else None
-            detected = track_cache.read(cached) if cached is not None else None
+            cached = track_cache.moment_path(a, b, FPS, paired=split_tracking) if track_cache is not None else None
+            detected = track_cache.read(cached, paired=split_tracking) if cached is not None else None
             hit = detected is not None
             # On the first uncached moment, decode both streams while the model loads.
             with ThreadPoolExecutor(max_workers=2 if projected is None and not hit else 1) as worker:
@@ -238,11 +249,14 @@ def build(cfg, work, out=None, tracknet_dir=None):
                 if not hit:
                     detected = track_projected(a, b, worker)
                 _, act, fd, _, boxes = motion.result()
-            if hit and detected.shape != (len(act), 2):
+            expected_shape = (2, len(act), 2) if split_tracking else (len(act), 2)
+            if hit and detected.shape != expected_shape:
                 detected = track_projected(a, b)
                 hit = False
-            if cached is not None and not hit and detected.shape == (len(act), 2) and len(act):
-                track_cache.write(cached, detected)
+            if cached is not None and not hit and detected.shape == expected_shape and len(act):
+                track_cache.write(cached, detected, paired=split_tracking)
+            if split_tracking:
+                detected, offline_positions = detected
         elif dc and os.path.exists(dc):
             with open(dc, "rb") as f:
                 hsv_pos, tn_pos, act, fd, boxes = pickle.load(f)
@@ -387,8 +401,21 @@ def build(cfg, work, out=None, tracknet_dir=None):
             if act == "wide": wide, wide_why = True, why
             elif act == "reject": reject = why; stats.setdefault("reject_flagged", {})[name] = why
         n_wide += int(wide)
-        det = ~np.isnan(bx)
-        inn = det & (bx >= x + 20) & (bx <= x + cw - 20)
+        # Keep offline localization independent of the observations that steered the camera.
+        tracking_pos = pos
+        if split_tracking:
+            offline_valid = np.isfinite(offline_positions).all(axis=1)
+            changed = ~np.isclose(detected, offline_positions, equal_nan=True).all(axis=1)
+            tracking_pos = offline_positions * [AW / dw, AH / dh]
+            stats["det"][name].update(
+                projected_steering=stats["det"][name]["projected"],
+                offline_measured=int((changed & offline_valid).sum()),
+                offline_abstained=int((changed & ~offline_valid).sum()),
+                projected=round(float(offline_valid.mean()), 3),
+            )
+        tracking_x = tracking_pos[:, 0] * S
+        det = np.isfinite(tracking_x)
+        inn = det & (tracking_x >= x + 20) & (tracking_x <= x + cw - 20)
         stats["frames"] += n
         stats["ball_frames"] += int(det.sum())
         stats["ball_in_crop"] += int(inn.sum())
@@ -437,7 +464,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
         stats["fallback_frames"] = stats.get("fallback_frames", 0) + int(fbm.sum())
         plan = camera.crop_render(x, y, cw, ch, SW, SH)
         if aligned:
-            source_pos = pos * [SW / AW, SH / AH]
+            source_pos = tracking_pos * [SW / AW, SH / AH]
             trajectory.append(dict(
                 name=name, source_start_s=a, wide=bool(wide),
                 positions_source_px=[row.tolist() if np.isfinite(row).all() else None for row in source_pos],
@@ -451,7 +478,7 @@ def build(cfg, work, out=None, tracknet_dir=None):
             X, Wd = x[i] / S, cw[i] / S
             cv2.rectangle(im, (int(X), int(y[i] / S)), (int(X + Wd), int(min(AH - 1, (y[i] + ch[i]) / S))), (0, 255, 255), 3)
             if det[i]:
-                cv2.circle(im, (int(pos[i][0]), int(pos[i][1])), 12, (0, 0, 255), 3)
+                cv2.circle(im, (int(tracking_pos[i][0]), int(tracking_pos[i][1])), 12, (0, 0, 255), 3)
             cv2.putText(im, f'{name} t={dt:.1f} ball={"yes" if det[i] else "lost"}{" PLAYERS" if fbm[i] else ""} h={hfrac[i]:.2f}{" WIDE" if wide else ""}', (10, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3)
             dbg.append(cv2.resize(im, (640, 360)))
         if cfg.get("plan_only"):                                      # camera checks only: stats are computed above

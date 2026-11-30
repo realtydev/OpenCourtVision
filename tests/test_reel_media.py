@@ -87,6 +87,37 @@ def test_projected_cli_uses_frame_aligned_positions_for_the_crop(tmp_path, monke
     for key in ("win_x", "sw", "sh", "ox", "oy"):
         assert len(moment["render_transform"][key]) == len(tracked)
 
+    from opencourtvision.ball._fixed_camera import switch_flights
+    from opencourtvision.reel import projected_cache
+
+    baseline_transform = moment["render_transform"]
+    def correct(frames, steering):
+        assert len(frames) == len(tracked)
+        np.testing.assert_array_equal(steering, tracked)
+        updated = steering.copy()
+        updated[1] = [400., 300.]
+        updated[2] = np.nan
+        return updated, np.isfinite(updated[:, 0]), np.isnan(updated[:, 0])
+    monkeypatch.setattr(switch_flights, "recover_switch_flights", correct)
+    src, weights = tmp_path / "fake-media", tmp_path / "fake-weights"
+    src.touch()
+    weights.touch()
+    monkeypatch.setattr(projected_cache, "resolve_weights", lambda _: weights)
+    cfg.update(source=str(src), offline_switch_recovery=True, projected_track_cache=str(tmp_path / "cache"))
+    config.write_text(json.dumps(cfg))
+    for warm in (False, True):
+        decoded.clear()
+        main([str(config), "--work", str(tmp_path), "--ball-tracker", "projected",
+              "--tracknet-weights", "local.pt", "--tracknet-device", "cpu"])
+        assert len(decoded) == (1 if warm else 2)
+        saved, = json.loads((tmp_path / "crop_trajectory.json").read_text())["moments"]
+        assert saved["render_transform"] == baseline_transform
+        np.testing.assert_allclose(saved["positions_source_px"][1], [800., 600.])
+        assert saved["positions_source_px"][2] is None
+        stats = json.loads((tmp_path / "ball_stats.json").read_text())["det"]["point"]
+        assert stats["projected_cache_hit"] is warm
+        assert (stats["offline_measured"], stats["offline_abstained"]) == (1, 1)
+
 
 def test_render_crop_commands_use_the_same_fractional_frames_as_analysis(tmp_path):
     if not shutil.which(ffmpeg_bin()):

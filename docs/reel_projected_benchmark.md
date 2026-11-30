@@ -110,3 +110,16 @@ A second group was selected before viewing tracker output. Exact positions and c
 The fixed-camera pilot and holdout retained the same scored positions and bounce predictions. Prefetching analysis frames during first model startup reduced the median for the paired four-clip first-render panel from 28.5 to 26.8 seconds, with identical crop trajectories in the prefetch comparison. First render still takes longer than legacy.
 
 On Apple M4, limiting the projected VideoToolbox crop filters to two threads lowered the median combined segment and mux time from 8.67 to 8.53 seconds over three alternating repeats on the same four clips. Decoded video and audio hashes matched. That run isolated the renderer with the same camera commands and encoder settings. The first-pass tracking and render speed gap remains open.
+
+## Offline flight repair and camera steering
+
+Use `--ball-tracker projected --offline-switch-recovery` to export a second pass for abrupt switches to court markings or other objects. The pass measures moving pixels along locally supported flights. When two paths compete, it prefers the one that crosses fewer discontinuities. It records measured replacements and abstentions separately. The steering track feeds the crop planner, and the offline track feeds the exported ball positions and ball statistics.
+
+| Source | Ball F1 before → after | Visible truth in final crop |
+|---|---:|---:|
+| match84, zooming singles | 51.11% → 53.33% | 22/44 |
+| match25, low-angle singles | 70.97% → 73.91% | 36/44 |
+| match309, doubles | 82.98% → 93.48% | 41/44 |
+| match240, 60 fps transfer clip | 77.89% → 84.21% | 49/49 |
+
+Full source renders on both cold and warm position caches produced the same crop transforms as the preceding projected mode on those four clips. The tracker and repair share a decoded frame stream. Paired cache entries store both tracks atomically. A 12-clip independent replay moved pooled F1 from 90.97% to 91.52%, recovering three positions on match240 without replacing a previously correct reviewed position. The replay uses frozen detector outputs. A source audit flagged three match309 publisher rows for independent review, so the displayed scores use the publisher CSV. [RacketVision dataset at the recorded revision](https://huggingface.co/datasets/linfeng302/RacketVision/tree/85157ca21faa2abca96d837dd2b963738029bcc8/tennis/videos)

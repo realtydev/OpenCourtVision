@@ -23,6 +23,18 @@ def test_cache_rejects_changed_source_and_corrupted_entries(tmp_path, monkeypatc
     cache.write(path, positions)
     np.testing.assert_array_equal(open_cache().read(path), positions)
 
+    paired = cache.moment_path(0., 1., 25., paired=True)
+    assert paired != path
+    corrected = positions[::-1].copy()
+    cache.write(paired, np.stack((positions, corrected)), paired=True)
+    np.testing.assert_array_equal(open_cache().read(paired, paired=True), [positions, corrected])
+    assert cache.read(path, paired=True) is None
+    assert cache.read(paired) is None
+    paired.write_text(json.dumps(dict(schema="ocv.projected_switch_tracks.v1", steering=[[1, 2]], offline=[])))
+    assert cache.read(paired, paired=True) is None
+
+    path.write_text("[[42,NaN]]")
+    assert cache.read(path) is None
     path.write_text("[[42,")
     assert cache.read(path) is None
     cache.write(path, positions)

@@ -24,13 +24,15 @@ def main(argv=None):
     backend.add_argument("--tracknet-device", help="PyTorch device for the projected tracker")
     backend.add_argument("--tracknet-coreml-cache", help="local model export cache for the optional Core ML backend")
     ap.add_argument("--projected-track-cache", help="reuse local model positions when rebuilding the same source moment")
+    ap.add_argument("--offline-switch-recovery", action="store_true", default=None,
+                    help="export offline flight repairs without changing projected camera steering")
     ap.add_argument("--crop-trajectory", action="store_true", default=None,
                     help="synchronize analysis and render and write crop_trajectory.json (enabled for projected)")
     A = ap.parse_args(argv)
     with open(A.config) as f:
         cfg = json.load(f)
     for key in ("ball_tracker", "tracknet_weights", "tracknet_device", "tracknet_coreml_cache",
-                "projected_track_cache", "crop_trajectory"):
+                "projected_track_cache", "offline_switch_recovery", "crop_trajectory"):
         value = getattr(A, key)
         if value is not None:
             cfg[key] = value
