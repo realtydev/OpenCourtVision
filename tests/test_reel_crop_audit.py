@@ -25,3 +25,19 @@ def test_acceleration_can_prove_a_conflict_that_passes_the_pan_bound():
     bound = reachable_edge(5, 1, retained, 11, 300., 100., 20., 1.)
     assert bound["status"] == "bounded"
     assert bound["source_x"] < 180
+
+
+def test_frozen_and_reviewed_scores_use_visible_and_absent_rows(tmp_path):
+    from benchmarks.reel_crop_audit import audit_reference
+
+    moment = dict(wide=True, positions_source_px=[[70., 50.], [225., 50.], None], render_transform=None)
+    trail = dict(source_size=(300, 100), output_size=(100, 100), fps=25.)
+    frozen = tmp_path / "frozen.csv"
+    reviewed = tmp_path / "reviewed.csv"
+    header = "Frame,Visibility,X,Y\n"
+    frozen.write_text(header + "0,1,50,50\n1,0,0,0\n2,1,50,50\n")
+    reviewed.write_text(header + "0,1,70,50\n1,1,225,50\n")
+    a, b = [audit_reference(path, trail, moment, .5, 10., None) for path in (frozen, reviewed)]
+    assert a["detector"] == dict(tp=0, fp=2, fn=2, f1=0.)
+    assert b["detector"] == dict(tp=2, fp=0, fn=0, f1=1.)
+    assert a["reference_sha256"] != b["reference_sha256"]

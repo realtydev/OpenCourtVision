@@ -80,3 +80,26 @@ Four other clips were selected by camera view and match format before checking t
 A follow-up diagnostic supplied hand-selected source-resolution tiles for 12 missed visible positions on the two doubles clips. The same checkpoint produced a candidate within 20 source pixels on **1/12** using its eight strongest components above 0.15. That diagnostic uses known failure regions and is separate from the independent scores.
 
 On the four-clip timing panel, rebuilding the same moments with `--projected-track-cache` took **14.2 s**, compared with **15.8 s** for aligned legacy in the same pass. The first projected run with an empty position cache took **26.9 s** on Apple M4 with exported Core ML models available. The cold and warm projected runs produced identical ball positions and crop transforms. The cache fingerprints source footage, checkpoint, tracker code, decode settings and analysis frame timing. The warm result applies to repeat edits of the same moments.
+
+## Reconnected flights and audited crop bounds
+
+The projected mode now checks both directions when a track abruptly changes object. A repair requires the two paths to meet on measured, moving pixels. A separate check removes apparent detections during a visible offscreen flight when both the exit and reentry are supported. The reel can also adjust tilt for consecutive ball observations near a vertical edge, subject to its motion bounds and the vertical player framing of the original path.
+
+| Clip and reference | Previous ball F1 | New ball F1 | Labeled centers in crop |
+|---|---:|---:|---:|
+| match22, publisher | 89.80% | 95.92% | 43/50 → 50/50 |
+| match213, publisher | 71.64% | 81.36% | 31/31 → 30/31 |
+| match213, provisional source audit | 85.25% | 98.11% | 24/26 → 26/26 |
+
+The frozen match213 reference contains seven visible positions that follow a racket, hand or shoe. The source audit corrects or excludes those rows and adds the visible return at frame 70. The publisher reference remains the frozen comparison. Use `--reviewed-labels` on the crop audit to score a separate CSV and report both reference hashes. Match22 retained the same count of vertical player cuts. Its horizontal motion-box proxy showed one extra far-side exclusion and three extra frames with any exclusion, alongside ten fewer frames with an edge slicing a box.
+
+A second group was selected before viewing tracker output. Exact positions and crop counts were unchanged by this update.
+
+| Fresh to OpenCourtVision | Ball F1 | Labeled ball centers in crop |
+|---|---:|---:|
+| match303 doubles | 96.00% | 45/50 |
+| match309 doubles | 82.98% | 41/44 |
+| match326 doubles | 87.91% | 40/46 |
+| match25 singles, low angle | 70.97% | 36/44 |
+
+The fixed-camera pilot and holdout retained the same scored positions and bounce predictions. Prefetching analysis frames during first model startup reduced the median for the paired four-clip first-render panel from 28.5 to 26.8 seconds, with identical crop trajectories in the prefetch comparison. First render still takes longer than legacy.

@@ -12,6 +12,7 @@ from ._fixed_camera.bounce_filter import filter_bounces
 from ._fixed_camera.budget_crop import recover_from_budget_crop
 from ._fixed_camera.contact_observations import recover_contact_observations
 from ._fixed_camera.crop_recovery import recover_from_center_crop
+from ._fixed_camera.disrupted_flights import repair_track_switches, suppress_visible_edge_crossings
 from ._fixed_camera.faint_flight import recover_faint_flights
 from ._fixed_camera.fast_crop import recover_from_fast_crop
 from ._fixed_camera.flight_observations import recover_flight_observations
@@ -133,6 +134,10 @@ def run_recovery(variant, detector, detail, frames, fps, size):
     if variant == PROJECTED_REBOUND_VARIANT:
         pos, faint = recover_faint_flights(frames, pos, fps)
         sources["faint_flight_observation"] = faint
+        pos, switched = repair_track_switches(frames, pos, fps)
+        sources["reconnected_flight_observation"] = switched
+        pos, offscreen = suppress_visible_edge_crossings(frames, pos, fps)
+        sources["visually_offscreen_observation"] = offscreen
         bounces = recover_projected_rebounds(observed, wrapper.component_rows, bounces, fps)
     return pos, bounces, observed, sources, rejected
 

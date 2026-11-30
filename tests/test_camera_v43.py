@@ -146,3 +146,28 @@ def test_projected_pan_preserves_player_at_crop_edge_when_ball_reaches_outside()
     boxes = [[(350., 400., 30., 50., 90.)] for _ in range(n)]
     path = C.contain_ball_path(center, widths, ball, 1000, 25, boxes=boxes)
     np.testing.assert_array_equal(path, center)
+
+
+def test_projected_tilt_keeps_measured_edge_flight_and_player_extents():
+    n = 81
+    y = np.full(n, 150)
+    heights = np.full(n, 750)
+    top = np.full(n, 220.)
+    bottom = np.full(n, 680.)
+    ball = np.interp(np.arange(n), [0, 35, 65, 80], [330., 40., 330., 330.])
+    corrected = C.contain_ball_elevation(y, heights, ball, top, bottom, 25, 1080)
+    assert (ball >= corrected).all()
+    assert ((corrected <= top) & (corrected + heights >= bottom)).all()
+
+    bottom[:] = 890
+    np.testing.assert_array_equal(C.contain_ball_elevation(y, heights, ball, top, bottom, 25, 1080), y)
+
+
+def test_projected_tilt_ignores_one_unconfirmed_edge_observation():
+    n = 50
+    y = np.full(n, 150)
+    heights = np.full(n, 750)
+    ball = np.full(n, 400.)
+    ball[20] = 40.
+    players = np.full(n, np.nan)
+    np.testing.assert_array_equal(C.contain_ball_elevation(y, heights, ball, players, players, 25, 1080), y)

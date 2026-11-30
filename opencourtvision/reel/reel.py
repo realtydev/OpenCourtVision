@@ -201,13 +201,17 @@ def build(cfg, work, out=None, tracknet_dir=None):
     wide_flags = []
     clip_checks = {}
 
-    def track_projected(start, end):
+    def track_projected(start, end, worker=None):
         nonlocal projected
         from ..ball.fixed_camera import ANALYSIS_SIZE, ProjectedBallTracker
 
+        frames = ball.decode(src, start, end, *ANALYSIS_SIZE, FPS, hw, **frame_clock)
+        decoded = None
         if projected is None:
+            if worker is not None:
+                decoded = worker.submit(list, frames)
             projected = ProjectedBallTracker(weights=weights, device=device, coreml_cache=coreml_cache)
-        return projected.track(ball.decode(src, start, end, *ANALYSIS_SIZE, FPS, hw, **frame_clock), FPS)
+        return projected.track(decoded.result() if decoded is not None else frames, FPS)
     for k, m in enumerate(resolve_moments(cfg, rallies, events)):
         name, a, b, ramps, punch = m["name"], m["a"], m["b"], m["ramps"], m["punch"]
         if aligned:
@@ -226,12 +230,13 @@ def build(cfg, work, out=None, tracknet_dir=None):
             cached = track_cache.moment_path(a, b, FPS) if track_cache is not None else None
             detected = track_cache.read(cached) if cached is not None else None
             hit = detected is not None
-            with ThreadPoolExecutor(max_workers=1) as worker:
+            # On the first uncached moment, decode both streams while the model loads.
+            with ThreadPoolExecutor(max_workers=2 if projected is None and not hit else 1) as worker:
                 frames = ball.decode(src, a, b, AW, AH, FPS, hw, **frame_clock)
                 motion = worker.submit(ball.detect, frames, a, FPS, [a + (b - a) * 0.5],
                                        with_boxes=True, detect_ball=False)
                 if not hit:
-                    detected = track_projected(a, b)
+                    detected = track_projected(a, b, worker)
                 _, act, fd, _, boxes = motion.result()
             if hit and detected.shape != (len(act), 2):
                 detected = track_projected(a, b)
@@ -369,6 +374,8 @@ def build(cfg, work, out=None, tracknet_dir=None):
             y = np.zeros(n, int)                                       # the whole source frame
         else:
             y = camera.vertical_follow(top, bot, ch, FPS, SH, cam, punch_frames)
+            if projected_mode and not ct and not m.get("end_card"):
+                y = camera.contain_ball_elevation(y, ch, pos[:, 1] * SH / AH, top, bot, FPS, SH, cam, punch_frames)
         mode = m.get("mode", "auto")
         wide, wide_why = (mode == "wide"), "forced by config"
         if mode == "auto": wide, wide_why = camera.wide_trigger(sp, m.get("hits", []), FPS, SH, cam)

@@ -2,6 +2,8 @@
 
 import argparse
 import csv
+import hashlib
+import io
 import json
 from math import hypot, isfinite
 from pathlib import Path
@@ -45,7 +47,8 @@ def reachable_edge(frame, side, retained, n, source_width, max_width, pan_step, 
     return dict(status="bounded", source_x=float(solution.x[frame] + side * half))
 
 
-def audit(moment, source_size, output_size, labels, fps, pan_limit, position_tolerance, acceleration_limit=None):
+def audit(moment, source_size, output_size, labels, fps, pan_limit, position_tolerance,
+          acceleration_limit=None, absent=()):
     """Score visible labels. Label frame numbers are zero-based on the moment's pre-ramp grid."""
     sw, sh = source_size
     ow, oh = output_size
@@ -84,9 +87,37 @@ def audit(moment, source_size, output_size, labels, fps, pan_limit, position_tol
                 if edge["status"] == "bounded":
                     edge["conflict"] = side * (x - edge["source_x"]) > 1e-6
                 row["acceleration_bound"] = edge
-    return dict(visible=len(rows), retained=len(retained), matched=sum(r["detector_matched"] for r in rows),
+    matched = sum(row["detector_matched"] for row in rows)
+    if any(not 0 <= frame < len(positions) for frame in absent):
+        raise ValueError("Absent label outside the exported moment")
+    false_positions = sum(row["detector_error_px"] is not None and not row["detector_matched"] for row in rows)
+    false_positives = false_positions + sum(positions[frame] is not None for frame in absent)
+    false_negatives = len(rows) - matched
+    denominator = 2 * matched + false_positives + false_negatives
+    detector = dict(tp=matched, fp=false_positives, fn=false_negatives,
+                    f1=2 * matched / denominator if denominator else None)
+    return dict(visible=len(rows), retained=len(retained), matched=matched, detector=detector,
                 proven_conflicts=sum(r.get("pan_conflict") is not None or r.get("acceleration_bound", {}).get("conflict", False)
                                      for r in rows), frames=rows)
+
+
+def audit_reference(path, trail, moment, pan_limit, position_tolerance, acceleration_limit):
+    labels, absent, seen = [], [], set()
+    contents = path.read_bytes()
+    for row in csv.DictReader(io.StringIO(contents.decode("utf-8-sig"), newline="")):
+        frame = int(row["Frame"])
+        visibility = int(row["Visibility"])
+        if frame in seen or visibility not in (0, 1):
+            raise ValueError(f"{path}: invalid or repeated label at frame {frame}")
+        seen.add(frame)
+        if visibility:
+            labels.append((frame, float(row["X"]), float(row["Y"])))
+        else:
+            absent.append(frame)
+    result = audit(moment, trail["source_size"], trail["output_size"], labels, trail["fps"], pan_limit,
+                   position_tolerance, acceleration_limit, absent=absent)
+    result["reference_sha256"] = hashlib.sha256(contents).hexdigest()
+    return result
 
 
 def main():
@@ -94,6 +125,7 @@ def main():
     ap.add_argument("--trajectory", type=Path, required=True, help="crop_trajectory.json from ocv-reel")
     ap.add_argument("--moment", required=True)
     ap.add_argument("--labels", type=Path, required=True, help="Frame,Visibility,X,Y CSV, indexed on the moment grid")
+    ap.add_argument("--reviewed-labels", type=Path, help="compare a separate adjudicated CSV against the frozen reference")
     ap.add_argument("--pan-limit", type=float, required=True,
                     help="upper bound across this continuous shot, in full-height crop widths per second")
     ap.add_argument("--acceleration-limit", type=float,
@@ -112,13 +144,15 @@ def main():
     selected = [m for m in trail["moments"] if m["name"] == args.moment]
     if len(selected) != 1:
         ap.error("--moment must name exactly one exported shot")
-    with args.labels.open(newline="") as source:
-        labels = [(int(row["Frame"]), float(row["X"]), float(row["Y"])) for row in csv.DictReader(source)
-                  if int(row["Visibility"]) == 1]
-    if len({frame for frame, _, _ in labels}) != len(labels):
-        ap.error("labels contain repeated visible frames")
-    print(json.dumps(audit(selected[0], trail["source_size"], trail["output_size"], labels,
-                           trail["fps"], args.pan_limit, args.position_tolerance, args.acceleration_limit), indent=2))
+    def score(path):
+        return audit_reference(path, trail, selected[0], args.pan_limit, args.position_tolerance, args.acceleration_limit)
+
+    try:
+        frozen = score(args.labels)
+        output = dict(frozen=frozen, reviewed=score(args.reviewed_labels)) if args.reviewed_labels else frozen
+    except ValueError as exc:
+        ap.error(str(exc))
+    print(json.dumps(output, indent=2))
 
 
 if __name__ == "__main__":

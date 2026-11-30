@@ -625,7 +625,8 @@ def contact_gates(roles, boxes_scale, cw, n, fps, cfg=CAMERA, win=6):
 
 def gate_plan(gates, n, fps, cw, SW, fast=None, cfg=CAMERA, lead_s=0.35, win=6, w_slack=1000.0, w_pref=0.05,
               w_jmax=200.0, w_jerk=1.0, w_vel=0.2, ball_x=None, w_ball=1.0, ball_in=40.0, safety=2.0, w_lead=30.0,
-              mono=None, _round=0, w_soft=40.0, cuts=None, w_cut=3.0, keep=None, w_keep=1000.0, lead_by_gate=None, slow=None):
+              mono=None, _round=0, w_soft=40.0, cuts=None, w_cut=3.0, keep=None, w_keep=1000.0, lead_by_gate=None, slow=None,
+              center_bounds=None):
     """Crop-centre path (source px) through the contact gates, solved as one linear programme (scipy HiGHS):
       hard: |v| <= pan_fast (between verified contacts) / pan_max (elsewhere) * cw, |a| <= pan_acc * median(cw),
             crop inside the image;
@@ -701,7 +702,8 @@ def gate_plan(gates, n, fps, cw, SW, fast=None, cfg=CAMERA, lead_s=0.35, win=6, 
     cost[oz:oz + nz] = w_vel; cost[oJ] = w_jmax * n; cost[ob:ob + len(bi)] = w_ball; cost[oc:oc + len(cuts)] = [cu[3] if len(cu) > 3 else w_cut for cu in cuts]
     for r, row in enumerate(rows):
         if row[6] is not None: cost[os_ + r] = row[6]
-    bounds = [(cw[q] / 2, SW - cw[q] / 2) for q in range(n)] + [(0, None)] * (N - n)
+    bounds = center_bounds if center_bounds is not None else [(cw[q] / 2, SW - cw[q] / 2) for q in range(n)]
+    bounds = bounds + [(0, None)] * (N - n)
     left = _deadline_left(cfg)                           # v4.7: the LP never runs past the clip's planning budget
     res = linprog(cost, A_ub=Aub, b_ub=np.array(b), bounds=bounds, method="highs",
                   options=({"time_limit": max(0.2, left)} if left is not None else None))
@@ -714,11 +716,12 @@ def gate_plan(gates, n, fps, cw, SW, fast=None, cfg=CAMERA, lead_s=0.35, win=6, 
     if quick and _round < 6:                             # forbid each too-early reversal and re-solve
         return gate_plan(gates, n, fps, cw, SW, fast, cfg, lead_s, win, w_slack, w_pref, w_jmax, w_jerk, w_vel, ball_x,
                          w_ball, ball_in, safety, w_lead, list(mono or []) + segs, _round + 1, w_soft, cuts, w_cut, keep, w_keep,
-                         lead_by_gate, slow)
+                         lead_by_gate, slow, center_bounds)
     return x, [s_ < 0.5 for s_ in slack], slack
 
 
-def contain_ball_path(center, widths, ball_x, source_width, fps, cfg=CAMERA, fast=None, punch_frames=None, *, boxes=None, scale=1.):
+def contain_ball_path(center, widths, ball_x, source_width, fps, cfg=CAMERA, fast=None, punch_frames=None, *,
+                      boxes=None, scale=1., preserves_players=None):
     """Anticipate observed excursions on a no-contact crop, keeping already framed observations and the pan caps."""
     observed = np.flatnonzero(np.isfinite(ball_x))
     if len(center) < 4 or not len(observed) or np.any(punch_frames):
@@ -758,9 +761,63 @@ def contain_ball_path(center, widths, ball_x, source_width, fps, cfg=CAMERA, fas
         if np.any(prior & ~retained) or retained.sum() <= prior.sum():
             continue
         speed, acceleration, reversals = cap_report(candidate, widths, fps, fast, cfg)
-        if max(speed, acceleration) <= 1.000001 and not reversals and np.all(player_losses(candidate) <= baseline):
+        if (max(speed, acceleration) <= 1.000001 and not reversals
+                and np.all(player_losses(candidate) <= baseline)
+                and (preserves_players is None or preserves_players(candidate))):
             return candidate
     return center
+
+
+def contain_ball_elevation(y, heights, ball_y, top, bottom, fps, source_height, cfg=CAMERA, punch_frames=None):
+    """Tilt toward a measured excursion while keeping every previously framed player vertically in view."""
+    if len(y) < 4 or np.any(punch_frames):
+        return y
+    outside = (ball_y < y + 1) | (ball_y >= y + heights - 1)
+    if not outside.any():
+        return y
+    # An edge exit or re-entry must have two consecutive measured movements on the same flight.
+    step = np.diff(ball_y)
+    floor = 2. * source_height / 1080
+    flight = ((step[:-1] >= floor) & (step[1:] >= floor)) | ((step[:-1] <= -floor) & (step[1:] <= -floor))
+    supported = np.r_[flight, False, False] | np.r_[False, flight, False] | np.r_[False, False, flight]
+    if not (outside & supported).any():
+        return y
+    target = np.where(outside & ~supported, np.nan, ball_y)
+    baseline = (y > top + 1) | (y + heights < bottom - 1)
+
+    def preserves_players(center):
+        edge = np.clip(np.round(center - heights / 2), 0, source_height - heights)
+        clipped = (edge > top + 1) | (edge + heights < bottom - 1)
+        return not np.any(clipped & ~baseline)
+
+    tilt = dict(cfg, pan_max=cfg["tilt_max"], pan_acc=cfg["tilt_acc"], rel_margin=cfg["v_margin"])
+    tilt["_deadline"] = time.monotonic() + float(cfg["plan_budget_s"])
+    half = heights / 2
+    center = y + half
+    low, high = half.copy(), source_height - half
+    protected = ~baseline & np.isfinite(top) & np.isfinite(bottom)
+    low[protected] = np.maximum(low[protected], np.ceil(bottom[protected] - 1) - half[protected])
+    high[protected] = np.minimum(high[protected], np.floor(top[protected] + 1) + half[protected])
+    measured = np.isfinite(target)
+    margin = np.where(outside, 3., 1.)
+    ball_low = np.minimum(source_height - half, target - half + margin)
+    ball_high = np.maximum(half, target + half - margin)
+    low[measured] = np.maximum(low[measured], ball_low[measured])
+    high[measured] = np.minimum(high[measured], ball_high[measured])
+    if np.all(low <= high):
+        # Make measured edges and previously framed player extents hard constraints when they can coexist.
+        anchor = [(i, value, value, .01) for i, value in enumerate(center)]
+        try:
+            hard, _, _ = gate_plan([], len(y), fps, heights, source_height, cfg=tilt, keep=anchor,
+                                   center_bounds=list(zip(low, high, strict=True)))
+            speed, acceleration, reversals = cap_report(hard, heights, fps, cfg=tilt)
+            if max(speed, acceleration) <= 1.000001 and not reversals and preserves_players(hard):
+                return np.clip(np.round(hard - half), 0, source_height - heights).astype(int)
+        except (PlanTimeout, RuntimeError):
+            pass
+    corrected = contain_ball_path(y + heights / 2, heights, target, source_height, fps, tilt,
+                                  preserves_players=preserves_players)
+    return np.clip(np.round(corrected - heights / 2), 0, source_height - heights).astype(int)
 
 
 def cap_report(x, cw, fps, fast=None, cfg=CAMERA, detail=False):
